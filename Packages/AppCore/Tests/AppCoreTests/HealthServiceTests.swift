@@ -37,6 +37,7 @@ private actor FakeHealth: HealthWriting {
     private(set) var sleep: [String: HealthSleep] = [:]
     private(set) var workouts: [String: HealthWorkout] = [:]
     private(set) var writes: [[HealthItem]] = []
+    private(set) var sheets = 0
     private var permissions: [HealthKind: HealthPermission] = [:]
     private var writesLeft = Int.max
     private var takesWorkouts = true
@@ -46,7 +47,11 @@ private actor FakeHealth: HealthWriting {
     func lock(workouts: Bool) { takesWorkouts = !workouts }
 
     func permission(for kind: HealthKind) -> HealthPermission { permissions[kind] ?? .allowed }
-    func ask(for kinds: Set<HealthKind>) {}
+    /// iOS's sheet: the person allows everything that was not asked about.
+    func ask() {
+        sheets += 1
+        for (kind, permission) in permissions where permission == .unasked { permissions[kind] = .allowed }
+    }
 
     func write(_ items: [HealthItem], from device: HealthDevice) throws {
         guard writesLeft > 0 else { throw Refusal() }
@@ -246,6 +251,15 @@ private final class Fixture: Sendable {
     await service.set(.steps, isOn: true)
     try await service.send(from: store)
     #expect(await fixture.health.total(.steps) == 300)
+}
+
+@Test func oneSheetAsksForEveryKind() async throws {
+    let fixture = Fixture()
+    for kind in HealthKind.allCases { await fixture.health.set(kind, .unasked) }
+    let service = await fixture.on(.sleep)
+    #expect(await service.snapshot.on == [.sleep])
+    for kind in HealthKind.allCases { await service.set(kind, isOn: true) }
+    #expect(await fixture.health.sheets == 1)
 }
 
 @Test func aRefusedKindWaitsUntilItIsAllowed() async throws {

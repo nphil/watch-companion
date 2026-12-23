@@ -67,9 +67,9 @@ struct HealthKitWriter: HealthWriting {
         }
     }
 
-    func ask(for kinds: Set<HealthKind>) async {
+    func ask() async {
         // A refusal is no error: it shows in `permission`.
-        try? await health.requestAuthorization(toShare: Set(kinds.flatMap(Self.types)), read: [])
+        try? await health.requestAuthorization(toShare: Set(HealthKind.allCases.flatMap(Self.types)), read: [])
     }
 
     func write(_ items: [HealthItem], from watch: HealthDevice) async throws {

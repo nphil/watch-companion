@@ -31,7 +31,7 @@ final class HealthModel {
         kind == .steps && !countsFloors ? "Steps" : kind.name
     }
 
-    /// Switching a kind on for the first time asks iOS about it, then writes what is stored already.
+    /// Switching on the first kind asks iOS, about all of them; then what is stored already is written.
     func set(_ kind: HealthKind, isOn: Bool) {
         guard isAvailable else { return }
         // The switch moves at once.
