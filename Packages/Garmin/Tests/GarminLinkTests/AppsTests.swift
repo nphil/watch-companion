@@ -56,7 +56,7 @@ struct AppsTests {
 
     @Test(arguments: 0...20)
     func putsAnAppOnTheWatch(seed: UInt64) {
-        let wire = seed == 0 ? Wire() : Wire(lost: 0.03, doubled: 0.2, seed: seed)
+        let wire = seed == 0 ? Wire() : Wire(lost: 0.1, doubled: 0.2, seed: seed)
         let (events, watch) = talk(wire) { $0.install(Self.app) }
         #expect(watch.apps.files == [Self.app.bytes])
         #expect(end(events) == .installed(id: Self.id))

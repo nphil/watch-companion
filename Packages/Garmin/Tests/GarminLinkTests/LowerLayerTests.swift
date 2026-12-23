@@ -139,12 +139,36 @@ struct ReliableChannelTests {
         var channel = ReliableChannel(handle: 1, packetSize: 20), sends = 0
         channel.send([1])
         var now = 0.0
-        while !channel.isDead, channel.nextPacket(now: now) != nil {
+        while !channel.isDead(now: now), channel.nextPacket(now: now) != nil {
             sends += 1
-            if !channel.isDead { now = channel.deadline ?? now }
+            now = channel.deadline ?? now
         }
-        #expect(sends == 6)
-        #expect(now == 31)
+        #expect(sends == 5)
+        #expect(now == 31, "the last one had its time too")
+    }
+
+    /// A watch that answers is there. What got lost goes again after a second, not after ever longer pauses.
+    @Test func staysWithAWatchThatAnswers() {
+        var channel = ReliableChannel(handle: 1, packetSize: 20), now = 0.0
+        channel.send([1])
+        for _ in 0..<12 {
+            #expect(!channel.isDead(now: now) && channel.nextPacket(now: now) == [0x90, 0x00, 1])
+            #expect(channel.receive([0x90, 0x00], now: now + 0.1) == nil, "still waiting for the first packet")
+            now = channel.deadline ?? now
+        }
+        #expect(now < 14)
+        #expect(channel.receive([0x90, 0x40], now: now) == nil && channel.deadline == nil, "taken at last")
+    }
+
+    @Test func givesUpOnAWatchThatNeverTakesThePacket() {
+        var channel = ReliableChannel(handle: 1, packetSize: 20), now = 0.0
+        channel.send([1])
+        while !channel.isDead(now: now), now < 1000 {
+            _ = channel.nextPacket(now: now)
+            _ = channel.receive([0x90, 0x00], now: now + 0.1)
+            now = channel.deadline ?? 1000
+        }
+        #expect((30...40).contains(now))
     }
 
     @Test func waitsWithAcknowledgingUntilItIsWorthAPacket() {

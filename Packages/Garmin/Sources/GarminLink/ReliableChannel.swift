@@ -8,7 +8,8 @@ package struct ReliableChannel: Sendable {
     private static let ackDelay = 0.02
     private static let firstTimeout = 1.0
     private static let longestTimeout = 20.0
-    private static let patience = 4
+    private static let patience = 4  // repeats without an answer: 31 seconds
+    private static let mostRepeats = 30  // with answers, but without getting on
 
     private let header: UInt8
     private let room: Int
@@ -19,7 +20,8 @@ package struct ReliableChannel: Sendable {
     private var next = 0  // falls back to 0 to send everything unacknowledged again
     private var resendAt: Double?
     private var timeout = firstTimeout
-    private var attempts = 0
+    private var unanswered = 0
+    private var repeats = 0  // since the last progress
 
     private var expected: UInt8 = 0
     private var received = 0
@@ -30,8 +32,12 @@ package struct ReliableChannel: Sendable {
         room = max(1, packetSize - 2)
     }
 
-    /// The other side has not acknowledged anything for about half a minute.
-    package var isDead: Bool { attempts > Self.patience }
+    /// The other side has said nothing at all for half a minute, or it answers but never takes the next packet. Ask
+    /// before `nextPacket`, which would try once more.
+    package func isDead(now: Double) -> Bool {
+        guard let due = resendAt, due <= now else { return false }
+        return unanswered >= Self.patience || repeats >= Self.mostRepeats
+    }
 
     /// When `nextPacket` can have something new although nothing was received or queued.
     package var deadline: Double? {
@@ -58,6 +64,9 @@ package struct ReliableChannel: Sendable {
 
     /// The packet's data when it is the next in line. A repeat or a gap is answered with where we are.
     package mutating func receive(_ packet: [UInt8], now: Double) -> ArraySlice<UInt8>? {
+        // It is there. So something got lost on the way, which is no reason to wait longer and longer.
+        (unanswered, timeout) = (0, Self.firstTimeout)
+        resendAt = resendAt.map { min($0, now + timeout) }
         acknowledge(upTo: (packet[0] & 0x0F) << 2 | packet[1] >> 6, now: now)
         guard packet.count > 2 else { return nil }
         guard packet[1] & 0x3F == expected else {
@@ -74,7 +83,8 @@ package struct ReliableChannel: Sendable {
     package mutating func nextPacket(now: Double) -> [UInt8]? {
         if let due = resendAt, due <= now {
             next = 0
-            attempts += 1
+            unanswered += 1
+            repeats += 1
             timeout = min(timeout * 2, Self.longestTimeout)
             resendAt = now + timeout
         }
@@ -106,7 +116,7 @@ package struct ReliableChannel: Sendable {
         firstNumber = number
         sent -= count
         next = max(0, next - count)
-        (timeout, attempts) = (Self.firstTimeout, 0)
+        repeats = 0
         resendAt = sent > 0 ? now + timeout : nil
     }
 }

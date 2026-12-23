@@ -80,7 +80,7 @@ public struct GarminConversation: WatchConversation {
         apps.expire(now: now)
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
-        } else if channel?.isDead == true {
+        } else if channel?.isDead(now: now) == true {
             if let page = settings.pageAtRisk(now: now) { events.append(.settings(.lost(page: page))) }
             fail(.silent)
         } else if !control.isEmpty {
