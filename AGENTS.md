@@ -52,7 +52,7 @@ The app:
 - `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (90 s: it builds the neutral packages first; with `BUILD=<folder>` it keeps that build and takes seconds the next time). Run it before spending Mac minutes. Screens (files that import SwiftUI) are only checked by the Mac.
 - `python3 tools/check_brand.py` and `python3 tools/check_layers.py` before every commit. The forge runs the tests and these three on every push (`.gitea/workflows/checks.yml`).
 - The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy runs on every push that touches the app. Push to both remotes (`origin` is the forge, `github` the copy).
-- **Every TestFlight upload needs the owner's OK.** Start `testflight.yml` with `upload` set to true. Then start `app_store.yml`: the owner can install the build once its line says `VALID IN_BETA_TESTING`. A job that finds no free Mac fails after about 15 minutes with "not acquired by Runner"; start it again.
+- **TestFlight uploads need no OK** (the owner, 2026-12-23): upload what passed the checks, then tell him what changed. A release in the App Store still needs his OK. Start `testflight.yml` with `upload` set to true. Then start `app_store.yml`: the owner can install the build once its line says `VALID IN_BETA_TESTING`. A job that finds no free Mac fails after about 15 minutes with "not acquired by Runner"; start it again.
 
 ## Add another brand of watch
 

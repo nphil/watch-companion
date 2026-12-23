@@ -234,6 +234,7 @@ final class LinkModel {
         case .synced(let time):
             lastSync = time
             HomeModel.shared.send(.synced)
+            HealthModel.shared.send()
         case .awake:
             HomeModel.shared.send(.wake)
         case .event(.identified(let watch)):

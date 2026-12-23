@@ -1,6 +1,6 @@
 name: TestFlight
 
-# Only in the public GitHub copy, started by hand. Every upload needs the owner's OK first. Logs can be read by anyone:
+# Only in the public GitHub copy, started by hand (see AGENTS.md for when to upload). Logs can be read by anyone:
 # print no names or keys, and never keep the signed app as an artifact.
 # Signs with the Apple Distribution certificate; xcodebuild registers the app ID and makes the profile through the
 # App Store Connect key. Secrets: DIST_CERT_P12 (base64), DIST_CERT_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
