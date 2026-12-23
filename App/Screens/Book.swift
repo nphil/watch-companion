@@ -35,6 +35,8 @@ final class Book {
     private let home = HomeModel.shared
     private(set) var sample: SampleWatch?
     private var sampleVersion = 0
+    private var sampleSettings = SampleSettings()
+    private var sampleHasCalendar = false
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
@@ -96,6 +98,7 @@ final class Book {
         prepareSample(state, day: day)
         sample = await preparing?.watch.value
         preparing = nil
+        sampleSettings = SampleSettings()
     }
 
     /// Makes the made-up watch ahead of time, so that looking around opens at once.
@@ -112,6 +115,22 @@ final class Book {
     }
 
     func stopLookingAround() { sample = nil }
+
+    // MARK: The watch's settings
+
+    var settings: SettingsModel { isSample ? sampleSettings.model : link.settings }
+
+    /// Whether the watch gets the iPhone's calendar.
+    var hasCalendar: Bool { isSample ? sampleHasCalendar : PhoneCalendar.shared.isOn }
+    var isCalendarRefused: Bool { !isSample && PhoneCalendar.shared.isRefused }
+
+    func setCalendar(_ isOn: Bool) {
+        if isSample { sampleHasCalendar = isOn } else { PhoneCalendar.shared.set(isOn) }
+    }
+
+    func refreshCalendar() {
+        if !isSample { PhoneCalendar.shared.refresh() }
+    }
 
     // MARK: Doing
 

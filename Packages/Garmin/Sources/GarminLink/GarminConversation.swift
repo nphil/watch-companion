@@ -19,6 +19,7 @@ public struct GarminConversation: WatchConversation {
     private var decoder = FrameDecoder()
     private var exchange = StructuredExchange()
     private var sync: FileSync?
+    private var settings: SettingsExchange
     private var events: [WatchEvent] = []
     /// The abilities the watch listed. No screen needs them yet.
     package private(set) var features: WatchFeatures?
@@ -38,6 +39,7 @@ public struct GarminConversation: WatchConversation {
         self.options = options
         self.time = time
         cutOff = resuming as? FileSync.Partial
+        settings = SettingsExchange(locale: phone.locale)
     }
 
     public var leftover: (any Sendable)? { unfinished }
@@ -47,6 +49,7 @@ public struct GarminConversation: WatchConversation {
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
         (stage, channel, decoder, exchange, sync) = (.clearing, nil, FrameDecoder(), StructuredExchange(), nil)
+        settings = SettingsExchange(locale: phone.locale)
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
@@ -69,27 +72,56 @@ public struct GarminConversation: WatchConversation {
     public mutating func nextPacket(now: Double) -> Packet? {
         guard stage != .closed else { return nil }
         if let end = sync?.deadline, end <= now { perform(FileSync.failure) }
+        settings.expire(now: now)
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
         } else if channel?.isDead == true {
+            if let page = settings.pageAtRisk(now: now) { events.append(.settings(.lost(page: page))) }
             fail(.silent)
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
+        }
+        // One question about the settings at a time, after a sync.
+        if stage == .ready, sync == nil, let (job, message) = settings.next() {
+            settings.sent(job, as: ask(message), now: now)
         }
         return channel?.nextPacket(now: now).map { Packet($0) }
     }
 
     public func hasPacket(now: Double) -> Bool {
-        stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true)
+        stage != .closed && (!control.isEmpty || (stage == .ready && sync == nil && settings.isDue)
+            || channel?.hasPacket(now: now) == true)
     }
 
     public var deadline: Double? {
-        [channel?.deadline, introductionEnds, sync?.deadline].compactMap(\.self).min()
+        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline].compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
         defer { events.removeAll(keepingCapacity: true) }
-        return events
+        return events + settings.takeEvents().map(WatchEvent.settings)
+    }
+
+    // MARK: Settings and calendar
+
+    public mutating func askSettings(_ page: SettingsAddress?, now: Double) {
+        if stage == .ready { settings.ask(page) }
+    }
+
+    public mutating func refreshSettings(page: Int, now: Double) {
+        if stage == .ready { settings.refresh(page) }
+    }
+
+    public mutating func changeSetting(page: Int, row: Int, to change: SettingsChange, now: Double) {
+        if stage == .ready { settings.change(page: page, row: row, to: change) }
+    }
+
+    public func settingsPageAtRisk(now: Double) -> Int? { settings.pageAtRisk(now: now) }
+
+    public mutating func answerCalendar(_ request: CalendarRequest, with events: [CalendarEvent]) {
+        guard stage == .ready, let id = UInt16(exactly: request.id) else { return }
+        let first = exchange.begin(CalendarMessage.answer(events, to: request).bytes, answering: id)
+        send(first.kind, first.payload)
     }
 
     // MARK: Requests
@@ -151,6 +183,8 @@ public struct GarminConversation: WatchConversation {
         if sync != nil { events.append(.sync(.failed)) }
         (cutOff, sync) = (unfinished, nil)
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
+        events += settings.takeEvents().map(WatchEvent.settings)
+        settings = SettingsExchange(locale: phone.locale)
         events.append(.failed(failure))
     }
 
@@ -172,10 +206,19 @@ public struct GarminConversation: WatchConversation {
     }
 
     private mutating func trace(_ direction: String, _ message: Message) {
-        let shown = message.kind == .fileData ? "\(message.payload.count) bytes"
+        let shown = message.kind == .fileData || Self.isPrivate(message) ? "\(message.payload.count) bytes"
             : message.payload.prefix(96).map { String(format: "%02x", $0) }.joined()
                 + (message.payload.count > 96 ? "… (\(message.payload.count))" : "")
         events.append(.trace("\(direction) \(message.kind) \(shown)"))
+    }
+
+    /// The watch's settings and the owner's calendar go into the journal by their size only.
+    private static func isPrivate(_ message: Message) -> Bool {
+        guard message.kind == .structuredRequest || message.kind == .structuredReply else { return false }
+        var reader = ByteReader(message.payload)
+        guard let piece = try? StructuredExchange.Piece(message.kind, &reader) else { return false }
+        // A later piece does not say what it is part of. Else its first field: service 1 or 42.
+        return piece.offset > 0 || piece.bytes.starts(with: [0x0A]) || piece.bytes.starts(with: [0xD2, 0x02])
     }
 
     private mutating func send(_ kind: Message.Kind, _ payload: [UInt8] = []) {
@@ -214,7 +257,7 @@ public struct GarminConversation: WatchConversation {
             case .currentTime:
                 tellTime(reference: try reader.read())
             case .structuredRequest, .structuredReply:
-                try receiveStructured(message.kind, &reader)
+                try receiveStructured(message.kind, &reader, now: now)
             case .notificationSubscription:
                 // First byte: 0 means the app delivers notifications, 1 that it does not. iOS delivers them itself.
                 answer(message.kind, .ok, [1] + reader.rest())
@@ -314,19 +357,24 @@ public struct GarminConversation: WatchConversation {
         if kind == .structuredRequest || kind == .structuredReply, reader.remaining > 0 {
             let receipt = try StructuredExchange.Receipt(&reader)
             if let more = exchange.nextPiece(of: kind, after: receipt) { send(kind, more) }
+            if kind == .structuredRequest, !receipt.isKept { settings.refused(receipt.id) }
         }
     }
 
     // MARK: Structured messages
 
-    private mutating func ask(_ fields: Fields) {
+    /// Returns the number the answer will name.
+    @discardableResult
+    private mutating func ask(_ fields: Fields) -> UInt16 {
         let piece = exchange.begin(fields.bytes)
         send(piece.kind, piece.payload)
+        return piece.id
     }
 
-    private mutating func receiveStructured(_ kind: Message.Kind,
-                                            _ reader: inout ByteReader) throws(ByteReader.Truncated) {
+    private mutating func receiveStructured(_ kind: Message.Kind, _ reader: inout ByteReader,
+                                            now: Double) throws(ByteReader.Truncated) {
         let piece = try StructuredExchange.Piece(kind, &reader)
+        if kind == .structuredReply { settings.wait(for: piece.id, now: now) }
         guard let whole = exchange.collect(piece) else {
             return answer(kind, .ok, piece.receipt(.kept))  // more to come
         }
@@ -335,12 +383,16 @@ public struct GarminConversation: WatchConversation {
         }
         guard kind == .structuredRequest else {
             answer(kind, .ok, piece.receipt(.kept))
+            if let answer = fields[42], settings.answered(piece.id, answer, bytes: whole) { return }
             return receiveReply(fields)
         }
         if let reply = Self.reply(to: fields) {
             answer(kind)
             let first = exchange.begin(reply.bytes, answering: piece.id)
             send(first.kind, first.payload)
+        } else if let request = CalendarMessage.request(fields, id: piece.id) {
+            answer(kind)
+            events.append(.calendar(request))  // the app answers
         } else {
             answer(kind, .ok, piece.receipt(receiveNotice(fields) ? .kept : .unknown))
         }
@@ -361,9 +413,12 @@ public struct GarminConversation: WatchConversation {
             askBattery()
             return true
         }
+        if fields[42]?.has(7) == true {
+            events.append(.settings(.valuesChanged))
+            return true
+        }
         return fields[8]?.has(9) == true  // unlocked
             || fields[13]?.has(14) == true  // connection ready
-            || fields[42]?.has(7) == true  // settings changed on the watch
     }
 
     /// Nil when we have no answer; the watch then carries on without.

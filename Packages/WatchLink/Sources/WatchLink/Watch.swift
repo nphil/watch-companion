@@ -81,6 +81,8 @@ public enum WatchEvent: Equatable, Sendable {
     /// The watch asks for its data to be fetched.
     case syncWanted
     case sync(SyncEvent)
+    case settings(SettingsEvent)
+    case calendar(CalendarRequest)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
     /// One line for each message, both ways, while `isTracing` is on.

@@ -16,7 +16,7 @@ struct TestView: View {
                 if let readings, readings.newest != nil { Numbers(readings: readings) }
                 Section {
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
-                    ShareLink("Share report", items: [link.journal.file] + files)
+                    ShareLink("Share report", items: [link.journal.file] + [link.settingsAnswers].compactMap(\.self) + files)
                     Button("Reconnect") { link.reconnect() }
                     Button("Start over", role: .destructive) { trial.startOver() }
                 }

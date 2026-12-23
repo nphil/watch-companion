@@ -62,7 +62,7 @@ struct RootView: View {
         await book.lookAround(state, day: SampleWatch.pictureDay)
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
-        case "watch", "battery", "home", "health", "test": place = .watch
+        case "watch", "battery", "home", "health", "test", "settings", "choices", "wheel": place = .watch
         default: break
         }
     }

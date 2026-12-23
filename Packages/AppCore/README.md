@@ -6,6 +6,9 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `WatchStore.wish(for:)` / `keep(_:_:)`: what the watch's conversation is told about a piece; `keep` is true only
   once the piece is stored. `knownWatch` / `remember`: the watch's name, battery and last sync, kept with the data
   so that a launch without the watch can still send.
+- `SettingsMemory` (kept with the watch's data): the first page of the watch's settings as last read, and the pages
+  the link was lost over, per watch software, which are never asked again. `SettingsAnswers`: the newest answer of
+  each opened page in `settings-answers.json`, for Share report.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command
   does (`CommandHands`). Cancel the task of `send` when time runs out; what did not arrive goes next time.
 - `HealthService`: which kinds (`HealthKind`) are switched on and what Apple Health lacks, as neutral `HealthItem`s

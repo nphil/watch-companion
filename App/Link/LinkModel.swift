@@ -39,6 +39,7 @@ final class LinkModel {
     private(set) var dataVersion = 0
     let journal = Journal()
     let trial = Trial()
+    let settings = SettingsModel()
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
@@ -66,6 +67,7 @@ final class LinkModel {
         let stores = Stores(in: .applicationSupportDirectory.appending(path: "watches", directoryHint: .isDirectory))
         self.stores = stores
         radio = WatchRadio(phone: phone, kind: kind, stores: stores) { inbox.yield($0) }
+        settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }
 
@@ -112,6 +114,7 @@ final class LinkModel {
         (watchID, name, battery, software, sharesNotifications) = (nil, nil, nil, nil, nil)
         (store, lastSync, ringingUntil, fetching) = (nil, nil, nil, nil)
         changes?.cancel()
+        settings.reset()
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
         UserDefaults.standard.removeObject(forKey: Key.serial)
@@ -147,6 +150,12 @@ final class LinkModel {
         return store.map { HomeService.Source(store: $0, isConnected: phase == .ready) }
     }
 
+    /// The watch's answers about its settings, for the report. Nil before there are any.
+    var settingsAnswers: URL? {
+        let file = SettingsAnswers(folder: .applicationSupportDirectory).file
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
     // MARK: The watch's data
 
     /// The data of the watch met last, so that it is there before the watch is, also in the background.
@@ -169,6 +178,7 @@ final class LinkModel {
         lastSync = known?.synced ?? lastSync
         guard store !== self.store else { return }
         self.store = store
+        settings.load(store.settingsMemory, software: software ?? "")
         dataVersion += 1
         changes?.cancel()
         let updates = store.updates()
@@ -208,7 +218,10 @@ final class LinkModel {
             use(watch, kind, isFirstPairing: isPairing)
         case .phase(let phase):
             self.phase = phase
-            if phase != .ready { ringingUntil = nil }
+            if phase != .ready {
+                ringingUntil = nil
+                settings.disconnected()
+            }
             journal.note("Link: \(phase)")
             trial.link(is: phase)
         case .sharesNotifications(let shares):
@@ -226,6 +239,7 @@ final class LinkModel {
             HomeModel.shared.send(.wake)
         case .event(.identified(let watch)):
             (name, software) = (watch.name, watch.firmware)
+            settings.runs(software: watch.firmware)
             UserDefaults.standard.set(watch.serial, forKey: Key.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent
@@ -242,7 +256,26 @@ final class LinkModel {
             receive(event)
         case .event(.syncWanted):
             break
+        case .event(.settings(let event)):
+            receive(event)
+        case .event(.calendar):
+            journal.note("Calendar: the watch asked")
         }
+    }
+
+    /// The journal gets page numbers and sizes, never what a page holds.
+    private func receive(_ event: SettingsEvent) {
+        switch event {
+        case .answer(let page, let isValues, let bytes):
+            journal.note("Settings: \(isValues ? "values of page" : "page") \(page), \(bytes.count) bytes")
+        case .lost(let page):
+            journal.note("Settings: link lost over page \(page)")
+        case .unavailable(let address):
+            journal.note("Settings: no answer for page \(address.map { String($0.page) } ?? "one")")
+        default:
+            break
+        }
+        settings.receive(event)
     }
 
     private func receive(_ event: SyncEvent) {
@@ -267,4 +300,15 @@ final class LinkModel {
             journal.note("Sync: cut off")
         }
     }
+}
+
+extension LinkModel: SettingsSource {
+    func ask(_ address: SettingsAddress?) { radio.askSettings(address) }
+    func refresh(page: Int) { radio.refreshSettings(page: page) }
+
+    func change(page: Int, row: Int, to change: SettingsChange) {
+        radio.changeSetting(page: page, row: row, to: change)
+    }
+
+    func keep(_ memory: SettingsMemory) { radio.keep(memory) }
 }

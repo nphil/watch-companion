@@ -91,7 +91,7 @@ extension Row where Value == Text {
 
 /// A line of a card that is switched on or off.
 struct SwitchRow: View {
-    var symbol: String
+    var symbol: String?
     var title: String
     var note: String?
     @Binding var isOn: Bool
@@ -99,7 +99,9 @@ struct SwitchRow: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).foregroundStyle(Color.ink)
                     if let note { Text(note).font(.subheadline).foregroundStyle(Color.ink2) }

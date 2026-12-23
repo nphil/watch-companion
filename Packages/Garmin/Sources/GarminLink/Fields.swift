@@ -2,6 +2,8 @@
 package struct Fields: Equatable, Sendable {
     package enum Value: Equatable, Sendable {
         case number(UInt64)
+        /// Four bytes, which hold a number or a float.
+        case fixed32(UInt32)
         case bytes(ArraySlice<UInt8>)
     }
 
@@ -27,7 +29,7 @@ package struct Fields: Equatable, Sendable {
                 case 2:
                     guard let size = Int(exactly: try Self.varint(&reader)) else { return nil }
                     value = .bytes(try reader.take(size))
-                case 5: value = .number(UInt64(try reader.read(UInt32.self)))
+                case 5: value = .fixed32(try reader.read(UInt32.self))
                 default: return nil
                 }
                 all.append((Int(key >> 3), value))
@@ -42,9 +44,38 @@ package struct Fields: Equatable, Sendable {
         return Fields(bytes)
     }
 
+    /// Every message under this number, in order.
+    package func list(_ number: Int) -> [Fields] {
+        all.compactMap { field in
+            if field.number == number, case .bytes(let bytes) = field.value { Fields(bytes) } else { nil }
+        }
+    }
+
     package func number(_ number: Int) -> UInt64? {
-        guard case .number(let value)? = value(number) else { return nil }
-        return value
+        switch value(number) {
+        case .number(let value): value
+        case .fixed32(let value): UInt64(value)
+        default: nil
+        }
+    }
+
+    /// A number with its sign.
+    package func integer(_ number: Int) -> Int? {
+        self.number(number).map { Int(truncatingIfNeeded: $0) }
+    }
+
+    /// A float, or a whole number sent as one.
+    package func float(_ number: Int) -> Double? {
+        switch value(number) {
+        case .number(let value): Double(Int64(bitPattern: value))
+        case .fixed32(let value): Double(Float(bitPattern: value))
+        default: nil
+        }
+    }
+
+    package func data(_ number: Int) -> [UInt8]? {
+        guard case .bytes(let bytes)? = value(number) else { return nil }
+        return Array(bytes)
     }
 
     package func text(_ number: Int) -> String? {
@@ -71,6 +102,8 @@ package struct Fields: Equatable, Sendable {
     package func with(_ number: Int, _ value: UInt64) -> Fields { adding(number, .number(value)) }
     package func with(_ number: Int, _ text: String) -> Fields { adding(number, .bytes(Array(text.utf8)[...])) }
     package func with(_ number: Int, _ fields: Fields) -> Fields { adding(number, .bytes(fields.bytes[...])) }
+    package func with(_ number: Int, float: Float) -> Fields { adding(number, .fixed32(float.bitPattern)) }
+    package func with(_ number: Int, data: [UInt8]) -> Fields { adding(number, .bytes(data[...])) }
 
     private func adding(_ number: Int, _ value: Value) -> Fields {
         var copy = self
@@ -85,6 +118,9 @@ package struct Fields: Equatable, Sendable {
             case .number(let value):
                 Self.append(UInt64(number) << 3, to: &out)
                 Self.append(value, to: &out)
+            case .fixed32(let value):
+                Self.append(UInt64(number) << 3 | 5, to: &out)
+                out.append(little: value)
             case .bytes(let bytes):
                 Self.append(UInt64(number) << 3 | 2, to: &out)
                 Self.append(UInt64(bytes.count), to: &out)
