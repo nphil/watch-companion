@@ -14,7 +14,7 @@ final class Clicker {
     /// Call when a finger lands: the engine needs longer to start than the finger for the first step.
     func wake() {
         if engine == nil { make() }
-        engine?.start { _ in }
+        engine?.start(completionHandler: nil)
     }
 
     /// One that follows too closely to be felt by itself is left out.
@@ -29,8 +29,8 @@ final class Clicker {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics, let engine = try? CHHapticEngine() else { return }
         engine.playsHapticsOnly = true
         engine.isAutoShutdownEnabled = true
-        // iOS has started its haptics anew: ours are gone with it.
-        engine.resetHandler = { [weak self] in
+        // iOS has started its haptics anew: ours are gone with it. It says so on a thread of its own.
+        engine.resetHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.forget() }
         }
         self.engine = engine
