@@ -2,6 +2,7 @@
 // Rules (Lucent section 8): the finger leads one to one, letting go settles on a critically damped spring from the
 // finger's own speed, a new touch takes over mid-way, and only transform and opacity ever change.
 import { ic } from './icons.js';
+import { now } from './state.js';
 
 export { ic } from './icons.js';
 export const R = { snap: 260, page: 380, sheet: 420 }; // spring response in ms: small things, pushes, sheets
@@ -45,8 +46,8 @@ export function drag(el, { axis = 'x', start, move, end, tap, when = () => true,
 // A page scrolls natively. With a mouse it can also be thrown, so the desktop preview feels like the phone.
 export function scroller(page, { onScroll } = {}) {
   const s = page.querySelector('.scroll'); const bar = page.querySelector('.bar'); if (!s) return;
-  const edge = page.querySelector('.edge'); const mid = bar?.querySelector('.mid'); const from = +(page.dataset.title ?? 44); let shown = -1;
-  const paint = () => { const y = s.scrollTop; const a = clamp((y - 4) / 28, 0, 1); const b = clamp((y - from) / 16, 0, 1); if (a + b * 2 !== shown) { shown = a + b * 2; if (edge) edge.style.opacity = a; if (mid && !mid.dataset.fixed) mid.style.opacity = b; } onScroll?.(y); };
+  const edge = page.querySelector('.edge'); const mid = bar?.querySelector('.mid:not([data-fixed])'); const from = +(page.dataset.title ?? 44); let shown = -1;
+  const paint = () => { const y = s.scrollTop; const a = clamp((y - 4) / 28, 0, 1); const b = clamp((y - from) / 16, 0, 1); if (a + b * 2 !== shown) { shown = a + b * 2; if (edge) edge.style.opacity = a; if (mid) mid.style.opacity = b; } onScroll?.(y); };
   s.addEventListener('scroll', paint, { passive: true }); paint();
   let y0 = 0; let raf = 0;
   s.addEventListener('pointerdown', () => cancelAnimationFrame(raf));
@@ -68,13 +69,13 @@ export function pullToSync(page, app) {
 export const mark = '<svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.1 3.06A9 9 0 1 0 20.94 10.9 5.6 5.6 0 0 1 13.1 3.06Z"/><circle class="lit" cx="17.6" cy="6.4" r="3.1"/></svg>';
 export const syncMark = '<svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><circle class="lit" cx="19.2" cy="7" r="2.6"/></svg>';
 
-const sectionBar = (title, { back, right = '', fixed } = {}) => `<div class="edge"></div><header class="bar">${back ? `<button class="round glass tap" data-back aria-label="Back">${ic('chevron-left')}</button>` : '<span></span>'}<b class="mid" ${fixed ? 'data-fixed="1"' : ''}>${title}</b><span class="right"><i class="sync-g">${syncMark}</i>${right}</span></header>`;
-export const page = ({ title, back = true, right, body, cls = '', big = true, fixed }) => h(`<section class="page ${cls}" aria-label="${title}"><div class="scroll"><div class="lift">${big ? `<h1 class="big">${title}</h1>` : ''}${body}</div></div>${sectionBar(title, { back, right, fixed })}</section>`);
+const sectionBar = (title, { back, right = '', name } = {}) => `<div class="edge"></div><header class="bar">${back ? `<button class="round glass tap" data-back aria-label="Back">${ic('chevron-left')}</button>` : '<span></span>'}<b class="mid" ${name ? 'data-fixed' : ''}>${title}</b><span class="right"><i class="sync-g">${syncMark}</i>${right}</span></header>`;
+export const page = ({ title, back = true, right, body, cls = '', big = true, name = false }) => h(`<section class="page ${cls}" aria-label="${title}"><div class="scroll"><div class="lift">${big ? `<h1 class="big">${title}</h1>` : ''}${body}</div></div>${sectionBar(title, { back, right, name })}</section>`);
 
 export class App {
   constructor(screen, tabs, { onTab } = {}) {
     this.screen = screen; this.tabs = tabs; this.onTab = onTab; this.host = h('<div class="host"></div>'); screen.append(this.host); this.stacks = {}; this.cur = null; this.busySync = null;
-    this.bar = h(`<nav class="tabbar glass" aria-label="Main"><i class="lens"></i>${tabs.map((t) => `<button data-t="${t.id}">${ic(t.icon)}<span>${t.label}</span>${t.dot ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`); screen.append(h('<i class="tab-edge"></i>'), this.bar);
+    this.bar = h(`<nav class="tabbar glass" aria-label="Main"><i class="lens"></i>${tabs.map((t) => `<button data-t="${t.id}">${ic(t.icon)}<span>${t.label}</span>${t.dot ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`); screen.append(this.bar); this.bar.style.setProperty('--n', tabs.length);
     this.lens = new Spring((x) => { this.bar.firstElementChild.style.transform = `translate3d(${x}px,0,0) scale(${this.grip ? 1.08 : 1})`; }, 0, 300); const btn = () => [...this.bar.querySelectorAll('button')]; let x0 = 0;
     const near = (x) => { const r = this.bar.getBoundingClientRect(); return clamp(Math.floor((x - r.x - 4) / ((r.width - 8) / tabs.length)), 0, tabs.length - 1); };
     drag(this.bar, { axis: 'x', start: () => { this.grip = true; this.lens.stop(); x0 = this.lens.x; }, move: ({ dx, x }) => { this.lens.x = clamp(x0 + dx, -4, this.unit() * (tabs.length - 1) + 4); this.lens.v = 0; this.lens.paint(this.lens.x); btn().forEach((b, i) => b.classList.toggle('on', i === near(x))); }, end: ({ x }) => { this.grip = false; this.tab(tabs[near(x)].id); }, tap: ({ x }) => { const t = tabs[near(x)].id; buzz(); if (t === this.cur) this.again(); else this.tab(t); } });
@@ -112,20 +113,17 @@ export class App {
     scrim.addEventListener('click', () => end()); w.querySelector('[data-x-close]').addEventListener('click', () => end()); w.querySelector('[data-done]')?.addEventListener('click', () => { done(); end(); }); return { end, el: w };
   }
   cover(p) { this.screen.append(p); const H = this.screen.clientHeight; const sp = new Spring((y) => { p.style.transform = y ? `translate3d(0,${y}px,0)` : ''; }, H, R.sheet); sp.set(H); sp.go(0); return { end: () => sp.go(H, { done: () => p.remove() }), now: () => sp.set(0) }; }
-  sync() { if (!this.busySync) { this.screen.classList.add('syncing'); this.busySync = new Promise((r) => setTimeout(r, 1500)).then(() => { this.screen.classList.remove('syncing'); this.busySync = null; this.toast('Up to date'); }); } return this.busySync; }
-  quick() { clearTimeout(this.qt); this.screen.classList.add('syncing'); this.qt = setTimeout(() => this.screen.classList.remove('syncing'), 900); } // a setting going to the watch: only the small glyph
+  sync() { if (!this.busySync) { const far = now.id === 'away'; this.screen.classList.add('syncing'); this.busySync = new Promise((r) => setTimeout(r, 1500)).then(() => { this.screen.classList.remove('syncing'); this.busySync = null; if (far) this.toast('Watch not connected', 'watch-off'); else this.toast('Up to date'); }); } return this.busySync; }
+  quick() { if (now.id === 'away') { if (!this.told) this.toast('Waiting for watch', 'clock'); this.told = true; return; } clearTimeout(this.qt); this.screen.classList.add('syncing'); this.qt = setTimeout(() => this.screen.classList.remove('syncing'), 900); } // a setting going to the watch: only the small glyph
   toast(text, icon = 'check') { this.screen.querySelector('.toast')?.remove(); const t = h(`<div class="toast glass" role="status">${ic(icon)}<span>${text}</span></div>`); this.screen.append(t); const sp = new Spring((y) => { t.style.transform = `translate3d(-50%,${y}px,0)`; t.style.opacity = clamp(1 + y / 40, 0, 1); }, -40, R.page); sp.set(-40); sp.go(0); setTimeout(() => sp.go(-40, { done: () => t.remove() }), 1700); }
 }
 
+// The one kind of row: what it is, its value, and an arrow only when it opens something.
+export const line = (icon, name, v = '', { go, end = '', cls = '' } = {}) => `<${go ? `button data-go="${go}"` : 'div'} class="row ${cls}">${icon ? ic(icon) : ''}<span class="t">${name}</span>${v !== '' ? `<span class="v ${go ? '' : 'ink'}">${v}</span>` : ''}${end}${go ? ic('chevron-right', 'ch') : ''}</${go ? 'button' : 'div'}>`;
 // small controls
 export const sw = (on, name) => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${name}"><i>${ic('check')}</i></button>`;
 export function switches(root, fn) { root.addEventListener('click', (e) => { const b = e.target.closest('.sw'); if (!b) return; const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); buzz(); fn?.(b, on); }); }
-export const seg = (items, on = 0) => `<div class="seg" role="tablist" data-x><i></i>${items.map((t, i) => `<button role="tab" aria-selected="${i === on}">${t}</button>`).join('')}</div>`;
-export function bindSeg(el, fn, at = 0) { const b = [...el.querySelectorAll('button')]; const sp = new Spring((x) => { el.firstElementChild.style.transform = `translate3d(${x}px,0,0)`; }); const u = () => (el.clientWidth - 6) / b.length; let i = at; const go = (k, now) => { i = k; b.forEach((x, n) => x.setAttribute('aria-selected', n === k)); if (now) sp.set(u() * k); else sp.go(u() * k); }; el.style.setProperty('--n', b.length); b.forEach((x, k) => x.addEventListener('click', () => { if (k === i) return; go(k); buzz(); fn(k); })); new ResizeObserver(() => go(i, true)).observe(el); return { go }; }
 export function swap(box, make, dir) { const a = box.firstElementChild; const n = make(); box.replaceChildren(n); if (a && !still()) n.animate([{ opacity: 0, transform: `translate3d(${dir * 18}px,0,0)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.33,1,.68,1)' }); }
 // Text that changes while the finger moves: written only when it differs.
 export const put = (el, t) => { if (el.__t !== t) { el.__t = t; el.textContent = t; } };
 
-// A drawing that will only be moved from now on becomes a picture: moving a picture costs nothing, moving a canvas is copied each frame.
-export function freeze(c) { const turn = c.turn = (c.turn ?? 0) + 1; c.toBlob((b) => { if (!b || c.turn !== turn) return; const i = new Image(); i.alt = ''; i.draggable = false; i.src = URL.createObjectURL(b); i.decode().then(() => { URL.revokeObjectURL(i.src); if (c.turn !== turn || !c.isConnected) return; i.style.cssText = c.style.cssText; c.pic?.remove(); c.pic = i; c.after(i); c.style.display = 'none'; c.width = c.height = 0; }, () => {}); }); }
-export function thaw(c) { c.turn = (c.turn ?? 0) + 1; c.style.display = ''; c.pic?.remove(); c.pic = null; }
