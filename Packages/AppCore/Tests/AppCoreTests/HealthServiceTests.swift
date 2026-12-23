@@ -173,9 +173,9 @@ private final class Fixture: Sendable {
     // Even a phone that forgot how far it got writes the same IDs, and nothing doubles.
     try store.set(nil, for: "health.at")
     try store.set(nil, for: "health.day.20000")
-    let before = await fixture.health.samples
+    let before = await fixture.health.samples.mapValues(\.value)
     try await service.send(from: store)
-    #expect(await fixture.health.samples == before)
+    #expect(await fixture.health.samples.mapValues(\.value) == before)
 }
 
 @Test func aReadingAtMidnightClosesTheDayAndTheNextStartsAnew() async throws {

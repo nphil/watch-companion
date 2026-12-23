@@ -71,9 +71,9 @@ struct HealthPlan {
         for change in changes {
             switch change.item {
             case .samples(let metric, let hour):
-                if let (quantity, kind) = Self.series[metric] {
+                if case let (quantity, kind)? = Self.series[metric] {
                     if isNew(change, for: kind) { try series(quantity, metric, hour: hour, change.number, kind) }
-                } else if let (_, kind) = Self.totals[metric], isNew(change, for: kind) {
+                } else if case let (_, kind)? = Self.totals[metric], isNew(change, for: kind) {
                     // Local time lies within -12 and +14 hours of UTC.
                     for day in (hour * 3600 - 43200) / 86400...(hour * 3600 + 3599 + 50400) / 86400 {
                         note(day, change.number, in: &days)
@@ -138,14 +138,14 @@ struct HealthPlan {
         var wanted: [Wanted] = []
         if let record = try store.day(LocalDay(daysSince1970: day)) {
             let start = day * 86400 - record.utcOffset
-            let workouts = try workouts(around: start)
+            let workouts = try self.workouts(around: start)
             if managed.contains(.restingHeartRate), let rate = record.restingHeartRate, rate > 0 {
                 wanted.append(Wanted(id: "restingHeartRate-\(day)", quantity: .restingHeartRate, start: start,
                                      end: min(max(record.asOf, start), start + 86399), value: Double(rate)))
             }
-            let zone = try zone(around: start)
+            let zone = try self.zone(around: start, fallback: record.utcOffset)
             for (metric, (quantity, _)) in Self.totals where managed.contains(quantity) {
-                var slots = try slots(metric, day: day, zone: zone)
+                var slots = try self.slots(metric, day: day, zone: zone)
                 if quantity == .distance || quantity == .activeEnergy {
                     for workout in workouts {
                         guard let amount = quantity == .distance ? workout.distance : workout.energy,
@@ -238,9 +238,9 @@ struct HealthPlan {
         }
     }
 
-    private func zone(around time: Int) throws -> Zone {
+    private func zone(around time: Int, fallback: Int = 0) throws -> Zone {
         let points = try store.samples(.utcOffset, from: time - 2 * 86400, to: time + 3 * 86400)
-        return Zone(points: points, fallback: 0)
+        return Zone(points: points, fallback: fallback)
     }
 
     // MARK: Nights
@@ -314,7 +314,8 @@ struct HealthPlan {
         }
         items += saved
         if !saved.isEmpty || !gone.isEmpty {
-            records[key] = new.isEmpty ? Data?.none : try JSONEncoder().encode(new)
+            let kept: Data? = if new.isEmpty { nil } else { try JSONEncoder().encode(new) }
+            records[key] = kept
         }
     }
 
@@ -336,7 +337,7 @@ struct HealthPlan {
         if let written = try value(WorkoutRecord.self, Self.key(workout: id)), written.version >= number { return nil }
         guard let summary = try store.activity(id: id) else { return nil }
         // Without the watch's file there is still the summary.
-        let recording = (try? store.recording(ofActivity: id)) ?? nil
+        let recording = try? store.recording(ofActivity: id)
         let start = summary.start
         var end = start + max(summary.duration, 1)
         var route: [TrackPoint] = [], heartRate: [Point] = []
@@ -358,8 +359,8 @@ struct HealthPlan {
             guard let begin = lap.start, let length = lap.elapsedTime ?? lap.timerTime, length > 0 else { return nil }
             return DateInterval(start: begin, duration: length).intersection(with: span)
         } ?? []
-        var energy = summary.calories.map(Double.init)
-        if let calories = energy { energy = max(0, calories - (try restingPerSecond(at: start) ?? 0) * Double(end - start)) }
+        let resting = try restingPerSecond(at: start) ?? 0
+        let energy = summary.calories.map { max(0, Double($0) - resting * Double(end - start)) }
         records[Self.key(workout: id)] = try JSONEncoder().encode(
             WorkoutRecord(version: number, start: start, end: end, distance: summary.distance, energy: energy))
         return HealthWorkout(id: id, version: number, sport: summary.sport, start: start, end: end,

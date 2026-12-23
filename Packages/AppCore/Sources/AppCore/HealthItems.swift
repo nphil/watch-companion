@@ -1,4 +1,5 @@
 import Foundation
+import WatchData
 import WatchStore
 
 /// One switch of the Apple Health page, in the order shown. Energy score and stress have no place there.

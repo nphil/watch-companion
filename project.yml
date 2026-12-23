@@ -80,16 +80,16 @@ targets:
           NSAllowsLocalNetworking: true
         NSHealthUpdateUsageDescription: Saves your watch's data in Apple Health.
         NSHealthShareUsageDescription: Checks what it saved before, so nothing counts twice.
-    entitlements:
-      path: App/App.entitlements
-      properties:
-        com.apple.developer.healthkit: true
         # App Store Connect requires all four (iPad multitasking rule, error 90474) even for an iPhone-only target.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.developer.healthkit: true
     settings:
       base:
         PRODUCT_NAME: $(BRAND_NAME)
