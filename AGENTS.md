@@ -28,7 +28,7 @@ One package per brand:
 The app:
 
 - `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) finds the watch (`WatchSearch`), opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `Awakening` has iOS start the app now and then; `Journal` is the log of what happened while nobody looked.
-  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch and starts a sync.
+  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch, starts a sync and interviews the watch about its apps and settings (read only; raw answers in `InterviewFile`, Garmin README).
 - `App/Home`: `HomeModel` is what screens read about Home Assistant: its state, the kinds sent, pair and forget. `PhoneServices.swift`: Keychain, notifications, iOS background time.
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.

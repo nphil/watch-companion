@@ -191,6 +191,16 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
+    /// False when no watch is connected to be asked.
+    func interview() async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                done.resume(returning: keeper.interview(now: Self.now))
+                work()
+            }
+        }
+    }
+
     /// False when no watch is connected to be read.
     func syncNow() async -> Bool {
         await withCheckedContinuation { done in
