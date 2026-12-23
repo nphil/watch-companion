@@ -35,7 +35,8 @@ struct Wire {
     }
 
     /// Runs until both sides are quiet or the time is up. Returns everything the connection reported.
-    mutating func run(_ phone: inout WatchConnection, _ watch: inout PretendWatch, seconds: Double) -> [WatchEvent] {
+    mutating func run(_ phone: inout WatchConnection, _ watch: inout PretendWatch, seconds: Double,
+                      react: (inout WatchConnection, WatchEvent, Double) -> Void = { _, _, _ in }) -> [WatchEvent] {
         let end = now + seconds
         var events: [WatchEvent] = []
         while true {
@@ -48,8 +49,10 @@ struct Wire {
                 moved = true
                 for _ in 0..<arrivals(of: packet) { phone.receive(packet, now: now) }
             }
-            events += phone.takeEvents()
-            if moved { continue }
+            let new = phone.takeEvents()
+            for event in new { react(&phone, event, now) }
+            events += new
+            if moved || !new.isEmpty { continue }
             guard let next = [phone.deadline, watch.deadline].compactMap(\.self).min(), next <= end else {
                 now = end
                 return events

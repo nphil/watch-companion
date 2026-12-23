@@ -30,7 +30,16 @@ public struct WatchConnection: Sendable {
     private var channel: ReliableChannel?
     private var decoder = FrameDecoder()
     private var exchange = StructuredExchange()
+    private var sync: FileSync?
     private var events: [WatchEvent] = []
+
+    /// A file that a lost link cut off; give it to the next conversation.
+    package var unfinished: FileSync.Partial? {
+        get { sync?.unfinished ?? cutOff }
+        set { cutOff = newValue }
+    }
+
+    private var cutOff: FileSync.Partial?
 
     public init(phone: Phone, options: Options = Options(), time: @escaping @Sendable () -> PhoneTime = { PhoneTime() }) {
         self.phone = phone
@@ -43,7 +52,7 @@ public struct WatchConnection: Sendable {
     /// Start once the watch's packets reach us. `packetSize` is the most bytes one write can hold.
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
-        (stage, channel, decoder, exchange) = (.clearing, nil, FrameDecoder(), StructuredExchange())
+        (stage, channel, decoder, exchange, sync) = (.clearing, nil, FrameDecoder(), StructuredExchange(), nil)
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
@@ -57,7 +66,7 @@ public struct WatchConnection: Sendable {
             decoder.feed(data) { frames.append($0) }
             for frame in frames {
                 // A frame with a wrong checksum is dropped: the watch sends it again when nobody answers.
-                if let message = try? Message(frame: frame) { receive(message) }
+                if let message = try? Message(frame: frame) { receive(message, now: now) }
             }
         }
     }
@@ -65,6 +74,7 @@ public struct WatchConnection: Sendable {
     /// Call until nil whenever the radio has room, after every `receive` and request, and at `deadline`.
     public mutating func nextPacket(now: Double) -> [UInt8]? {
         guard stage != .closed else { return nil }
+        if let end = sync?.deadline, end <= now { perform(FileSync.failure) }
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
         } else if channel?.isDead == true {
@@ -81,10 +91,7 @@ public struct WatchConnection: Sendable {
     }
 
     public var deadline: Double? {
-        switch (channel?.deadline, introductionEnds) {
-        case let (a?, b?): min(a, b)
-        case let (a, b): a ?? b
-        }
+        [channel?.deadline, introductionEnds, sync?.deadline].compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
@@ -98,9 +105,50 @@ public struct WatchConnection: Sendable {
         ask(Fields().with(8, Fields().with(2, Fields())))
     }
 
+    /// Fetches the wanted files, one after the other. Marking them as synced hides them from Garmin's own app.
+    /// Does nothing before `ready` or while a sync is running.
+    public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchFile) -> FileWish, now: Double) {
+        guard stage == .ready, sync == nil else { return }
+        sync = FileSync(resuming: cutOff, marksSynced: marksSynced, wish: wish)
+        cutOff = nil
+        perform(sync?.start(now: now) ?? [])
+    }
+
+    public var isSyncing: Bool { sync != nil }
+
+    /// Answers `SyncEvent.received`: the file is safely on disk, or could not be kept.
+    public mutating func stored(_ isSafe: Bool, now: Double) {
+        perform(sync?.stored(isSafe, now: now) ?? [])
+    }
+
+    private mutating func perform(_ steps: [FileSync.Step]) {
+        for step in steps {
+            switch step {
+            case .ask(let request):
+                send(.download, request)
+            case .acknowledge(let status, let next):
+                var extra = [status]
+                extra.append(little: UInt32(next))
+                answer(.fileData, .ok, extra)
+            case .mark(let file):
+                var payload: [UInt8] = []
+                payload.append(little: file.index)
+                send(.fileFlags, payload + [WatchFile.syncedFlag])
+            case .report(let event):
+                events.append(.sync(event))
+            case .done(let isComplete):
+                tell(isComplete ? .syncComplete : .syncFailed)
+                cutOff = isComplete ? nil : sync?.unfinished
+                sync = nil
+            }
+        }
+    }
+
     // MARK: The conversation
 
     private mutating func fail(_ failure: LinkFailure) {
+        if sync != nil { events.append(.sync(.failed)) }
+        (cutOff, sync) = (unfinished, nil)
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
         events.append(.failed(failure))
     }
@@ -136,13 +184,19 @@ public struct WatchConnection: Sendable {
         send(.answer, payload + extra)
     }
 
-    private mutating func receive(_ message: Message) {
+    private mutating func receive(_ message: Message, now: Double) {
         if options.isTracing { events.append(.heard(message)) }
         var reader = ByteReader(message.payload)
         do throws(ByteReader.Truncated) {
             switch message.kind {
             case .answer:
-                try receiveAnswer(&reader)
+                try receiveAnswer(&reader, now: now)
+            case .fileData:
+                if sync == nil {
+                    answer(message.kind, .ok, [2, 0, 0, 0, 0])  // nobody asked: stop
+                } else {
+                    perform(try sync?.piece(&reader, now: now) ?? [])
+                }
             case .deviceInformation:
                 try introduce(&reader)
             case .configuration:
@@ -243,9 +297,13 @@ public struct WatchConnection: Sendable {
         answer(.currentTime, .ok, extra)
     }
 
-    private mutating func receiveAnswer(_ reader: inout ByteReader) throws(ByteReader.Truncated) {
+    private mutating func receiveAnswer(_ reader: inout ByteReader, now: Double) throws(ByteReader.Truncated) {
         let kind = Message.Kind(rawValue: try reader.read())
-        guard try reader.read(UInt8.self) == Verdict.ok.rawValue else { return }
+        guard try reader.read(UInt8.self) == Verdict.ok.rawValue else {
+            if kind == .download, sync != nil { perform(FileSync.failure) }
+            return
+        }
+        if kind == .download { perform(try sync?.opened(&reader, now: now) ?? []) }
         if kind == .structuredRequest || kind == .structuredReply, reader.remaining > 0,
            let more = exchange.nextPiece(of: kind, after: try StructuredExchange.Receipt(&reader)) {
             send(kind, more)

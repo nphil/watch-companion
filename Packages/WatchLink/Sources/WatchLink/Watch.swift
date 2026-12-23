@@ -49,6 +49,7 @@ public enum WatchEvent: Equatable, Sendable {
     case battery(Battery)
     /// The watch asks for its files to be fetched.
     case syncWanted
+    case sync(SyncEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
     /// Every message, both ways, while `isTracing` is on.

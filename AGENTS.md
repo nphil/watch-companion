@@ -9,8 +9,9 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 - `Config/Brand.xcconfig`: the app's name and its fixed identifiers. **Renaming the app = changing `BRAND_NAME`**, nothing else. `tools/check_brand.py` fails when the name turns up anywhere else, so use neutral names in code.
 - `project.yml`: XcodeGen project; the `.xcodeproj`, `Info.plist` and entitlements are generated, never committed.
 - `Packages/WatchLink`: everything about talking to the watch, without any Apple framework. It does no input or output and reads no clock, so every run is repeatable.
-  - `LinkKeeper`: when to connect, start over and slow down. `WatchConnection`: one conversation (introduction, time, battery, answers). `ReliableChannel`, `Framing`, `Message`, `LinkControl`, `StructuredExchange`, `Fields`: the layers below.
+  - `LinkKeeper`: when to connect, start over and slow down. `WatchConnection`: one conversation (introduction, time, battery, answers). `FileSync`: fetches the watch's files one by one, goes on in the middle after a lost link, marks a file as synced only after the app confirmed it is stored. `ReliableChannel`, `Framing`, `Message`, `LinkControl`, `StructuredExchange`, `Fields`: the layers below.
   - `PretendWatch`: the watch's side in software, for tests, screenshots and demo mode.
+- `Packages/WatchData`: turns the watch's files into health and activity data (its README lists what each message means and how certain that is).
 - `App/Link`: the thin iPhone part. `WatchRadio` (Core Bluetooth) obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
 - `App/FirstContact`: the screen of the first test build with six checks that tick themselves off. It goes away when the real screens come.
 - `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.

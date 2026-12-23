@@ -79,5 +79,5 @@ package enum Verdict: UInt8 {
 
 /// What the phone tells the watch happened.
 package enum SystemEvent: UInt8 {
-    case syncComplete = 0, pairComplete = 4, syncReady = 8, setupComplete = 14, timeUpdated = 16
+    case syncComplete = 0, syncFailed = 1, pairComplete = 4, syncReady = 8, setupComplete = 14, timeUpdated = 16
 }

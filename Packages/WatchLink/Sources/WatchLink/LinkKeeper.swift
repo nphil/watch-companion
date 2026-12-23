@@ -32,6 +32,7 @@ public struct LinkKeeper: Sendable {
     private var readySince: Double?
     private var failures = 0
     private var conversation: WatchConnection?
+    private var unfinished: FileSync.Partial?
     private var commands: [Command] = []
     private var events: [WatchEvent] = []
 
@@ -71,6 +72,17 @@ public struct LinkKeeper: Sendable {
         conversation?.askBattery()
     }
 
+    /// See `WatchConnection.startSync`. A file cut off by a lost link goes on where it stopped.
+    public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchFile) -> FileWish, now: Double) {
+        conversation?.startSync(marksSynced: marksSynced, wish: wish, now: now)
+        collect(now: now)
+    }
+
+    public mutating func stored(_ isSafe: Bool, now: Double) {
+        conversation?.stored(isSafe, now: now)
+        collect(now: now)
+    }
+
     // MARK: What the radio reports
 
     public mutating func radio(isOn: Bool) {
@@ -93,6 +105,7 @@ public struct LinkKeeper: Sendable {
         phase = .introducing
         openingEnds = nil
         conversation = WatchConnection(phone: phone, options: options, time: time)
+        conversation?.unfinished = unfinished
         conversation?.open(packetSize: packetSize, now: now)
     }
 
@@ -156,6 +169,10 @@ public struct LinkKeeper: Sendable {
 
     private mutating func end(as phase: Phase) {
         self.phase = phase
+        if let conversation {
+            unfinished = conversation.unfinished
+            if conversation.isSyncing { events.append(.sync(.failed)) }
+        }
         (conversation, openingEnds, readySince) = (nil, nil, nil)
     }
 

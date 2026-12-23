@@ -1,0 +1,156 @@
+import PretendWatch
+import Testing
+@testable import WatchLink
+
+struct FileSyncTests {
+    private static func content(_ size: Int, _ seed: Int) -> [UInt8] {
+        (0..<size).map { UInt8(truncatingIfNeeded: ($0 &* 31 ^ $0 >> 7) &+ seed) }
+    }
+
+    /// Sizes around the length of one piece, an empty file, and one that takes a while.
+    private static let files: [PretendWatch.File] = [
+        .init(index: 1, kind: .metrics, stamp: 100, bytes: content(417, 1)),
+        .init(index: 4, kind: .monitoring, stamp: 101, bytes: content(3969, 2)),
+        .init(index: 5, kind: .monitoring, stamp: 102, bytes: content(3970, 3)),
+        .init(index: 6, kind: .changes, stamp: 103, bytes: []),
+        .init(index: 9, kind: .activity, stamp: 104, bytes: content(60_000, 4)),
+    ]
+
+    private struct Run {
+        var events: [WatchEvent] = []
+        var received: [UInt16: [UInt8]] = [:]
+        var watch: PretendWatch
+        var phone: WatchConnection
+
+        var sync: [SyncEvent] { events.compactMap { if case .sync(let event) = $0 { event } else { nil } } }
+
+        var requests: [(index: UInt8, offset: Int)] {
+            watch.heard.filter { $0.kind == .download }.map {
+                ($0.payload[0], $0.payload[2..<6].reversed().reduce(0) { $0 << 8 | Int($1) })
+            }
+        }
+
+        var marked: [UInt8] { watch.heard.filter { $0.kind == .fileFlags }.map { $0.payload[0] } }
+    }
+
+    private func run(_ watch: PretendWatch, wire: Wire = Wire(), marks: Bool = false, seconds: Double = 600,
+                     resuming: FileSync.Partial? = nil, isSafe: Bool = true,
+                     wish: @escaping @Sendable (WatchFile) -> FileWish = { _ in .fetch }) -> Run {
+        var wire = wire, watch = watch, received: [UInt16: [UInt8]] = [:]
+        var phone = WatchConnection(phone: .test)
+        phone.unfinished = resuming
+        phone.open(packetSize: 147, now: 0)
+        let events = wire.run(&phone, &watch, seconds: seconds) { phone, event, now in
+            switch event {
+            case .ready:
+                phone.startSync(marksSynced: marks, wish: wish, now: now)
+            case .sync(.received(let file, let bytes)):
+                received[file.index] = bytes
+                phone.stored(isSafe, now: now)
+            default:
+                break
+            }
+        }
+        return Run(events: events, received: received, watch: watch, phone: phone)
+    }
+
+    private func watch(_ files: [PretendWatch.File] = files) -> PretendWatch {
+        var watch = PretendWatch()
+        watch.files = files
+        return watch
+    }
+
+    @Test(arguments: [0, 0.05, 0.1], [1, 2, 3] as [UInt64])
+    func fetchesEveryFileUnchanged(lost: Double, seed: UInt64) {
+        let run = run(watch(), wire: Wire(lost: lost, doubled: lost, seed: seed))
+        #expect(run.received == Dictionary(uniqueKeysWithValues: Self.files.map { ($0.file.index, $0.bytes) }))
+        #expect(run.sync.first == .started(Self.files.map(\.file)))
+        #expect(run.sync.last == .finished)
+        #expect(run.marked.isEmpty, "a trial leaves no trace on the watch")
+        #expect(run.phone.deadline == nil && !run.phone.isSyncing)
+        #expect(run.watch.heard.last == Message(.systemEvent, [SystemEvent.syncComplete.rawValue, 0]))
+    }
+
+    @Test func marksOnlyWhatIsSafelyStored() {
+        let wish: @Sendable (WatchFile) -> FileWish = { $0.index == 4 ? .have : $0.index == 6 ? .ignore : .fetch }
+        #expect(run(watch(), marks: true, wish: wish).marked == [4, 1, 5, 9])
+        #expect(run(watch(), marks: true, isSafe: false, wish: wish).marked == [4])
+        let again = run(run(watch(), marks: true, wish: wish).watch, marks: true, wish: { $0.isSynced ? .have : .ignore })
+        #expect(again.marked == [4, 1, 5, 9], "nothing is marked twice")
+    }
+
+    /// A long hike takes minutes to fetch; a lost link must not start it again.
+    @Test func goesOnWhereALostLinkStopped() throws {
+        let partial = try #require(cutOffHalfway())
+        #expect(partial.bytes.count > 30_000 && partial.bytes.count < 60_000)
+
+        let second = run(self.watch(), resuming: partial, wish: { $0.index == 9 ? .fetch : .have })
+        #expect(second.received[9] == Self.files[4].bytes)
+        #expect(second.requests.map(\.offset) == [0, partial.bytes.count])
+
+        var old = self.watch()
+        old.canResume = false
+        let third = run(old, resuming: partial, wish: { $0.index == 9 ? .fetch : .have })
+        #expect(third.received[9] == Self.files[4].bytes)
+        #expect(third.requests.map(\.offset) == [0, partial.bytes.count, 0])
+    }
+
+    private func cutOffHalfway() -> FileSync.Partial? {
+        var phone = WatchConnection(phone: .test), watch = watch(), now = 0.0
+        phone.open(packetSize: 147, now: now)
+        while (phone.unfinished?.bytes.count ?? 0) <= 30_000 {
+            now += 0.001
+            while let packet = phone.nextPacket(now: now) { watch.receive(packet, now: now) }
+            while let packet = watch.nextPacket(now: now) { phone.receive(packet, now: now) }
+            for event in phone.takeEvents() where event == .ready {
+                phone.startSync(marksSynced: false, wish: { $0.index == 9 ? .fetch : .ignore }, now: now)
+            }
+        }
+        return phone.unfinished
+    }
+
+    @Test func leavesOutWhatTheWatchRefuses() {
+        var watch = watch()
+        watch.refuses = [5]
+        let run = run(watch)
+        #expect(run.received.keys.sorted() == [1, 4, 6, 9])
+        #expect(run.sync.contains(.skipped(Self.files[2].file)))
+        #expect(run.sync.last == .finished)
+    }
+
+    @Test func neverKeepsADamagedFile() {
+        var watch = watch()
+        watch.damages = [5]
+        let run = run(watch)
+        #expect(run.received.keys.sorted() == [1, 4, 6, 9])
+        #expect(run.sync.last == .finished)
+    }
+
+    @Test func givesUpWhenTheWatchStopsSending() {
+        var watch = watch()
+        watch.stallsOn = 5
+        let run = run(watch)
+        #expect(run.sync.last == .failed)
+        #expect(run.received.keys.sorted() == [1, 4])
+        #expect(!run.events.contains { if case .failed = $0 { true } else { false } }, "the conversation goes on")
+        #expect(run.phone.deadline == nil && !run.phone.isSyncing)
+    }
+
+    @Test func reportsACutOffSyncOnce() {
+        var keeper = LinkKeeper(phone: .test), watch = watch(), now = 0.0, events: [WatchEvent] = []
+        keeper.start()
+        keeper.radio(isOn: true)
+        keeper.connected(now: now)
+        keeper.channelOpened(packetSize: 147, now: now)
+        while !events.contains(where: { if case .sync(.progress(_, let bytes)) = $0 { bytes > 20_000 } else { false } }) {
+            now += 0.001
+            while let packet = keeper.nextPacket(now: now) { watch.receive(packet, now: now) }
+            while let packet = watch.nextPacket(now: now) { keeper.receive(packet, now: now) }
+            let new = keeper.takeEvents()
+            if new.contains(.ready) { keeper.startSync(marksSynced: false, wish: { $0.index == 9 ? .fetch : .ignore }, now: now) }
+            events += new
+        }
+        keeper.dropped(now: now)
+        #expect(keeper.takeEvents() == [.sync(.failed)])
+    }
+}

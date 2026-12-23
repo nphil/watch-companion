@@ -52,30 +52,24 @@ struct RecordingTests {
         #expect(good == messages)
     }
 
-    /// Plays the watch's recorded side to our code. Its packet numbers are redone, because we send different packets.
+    /// The first recording holds a sync: our code must fetch the same files, and they must be whole.
+    @Test(.enabled(if: isPresent))
+    func fetchesTheRecordedFiles() throws {
+        let events = try Self.replay("01-pair-and-first-sync.btsnoop", 6)
+        let files = events.compactMap { if case .sync(.received(let file, let bytes)) = $0 { (file, bytes) } else { nil } }
+        #expect(files.map(\.0.kind) == [.monitoring, .metrics, .metrics, .changes, .device])
+        #expect(files.map(\.0.size) == [8637, 480, 417, 547, 2453])
+        for (file, bytes) in files {
+            #expect(bytes.count == file.size)
+            #expect(Array(bytes[8..<12]) == Array(".FIT".utf8))
+            #expect(Checksum.of(bytes) == 0, "a FIT file with its own checksum adds up to zero")
+        }
+        #expect(events.contains(.sync(.finished)))
+    }
+
     @Test(.enabled(if: isPresent), arguments: recordings)
     func holdsTheRecordedConversation(file: String, connection: Int, messages: Int) throws {
-        var options = WatchConnection.Options()
-        options.isTracing = true
-        var phone = WatchConnection(phone: .test, options: options)
-        phone.open(packetSize: 147, now: 0)
-        var watch: ReliableChannel?, events: [WatchEvent] = [], now = 0.0
-        for (fromWatch, bytes) in try Self.packets(file, connection) where fromWatch {
-            now += 0.01
-            if bytes[0] == 0 {
-                phone.receive(bytes, now: now)
-                if bytes[1] == 1 { watch = ReliableChannel(handle: bytes[13], packetSize: 200) }
-            } else if bytes.count > 2 {
-                watch?.send(Array(bytes[2...]))
-            }
-            while true {
-                let toWatch = phone.nextPacket(now: now), toPhone = watch?.nextPacket(now: now)
-                if let toWatch, toWatch[0] != 0 { _ = watch?.receive(toWatch, now: now) }
-                if let toPhone { phone.receive(toPhone, now: now) }
-                if toWatch == nil && toPhone == nil { break }
-            }
-            events += phone.takeEvents()
-        }
+        let events = try Self.replay(file, connection)
         #expect(!events.contains { if case .failed = $0 { true } else { false } })
         #expect(events.contains(.ready))
         #expect(events.contains(.battery(Battery(percent: 100))))
@@ -89,5 +83,38 @@ struct RecordingTests {
             let answered = answers.count { UInt16($0.payload[0]) | UInt16($0.payload[1]) << 8 == kind.rawValue }
             #expect(answered >= asked, "\(kind) left unanswered")
         }
+    }
+
+    /// Plays the watch's recorded side to our code. Its packet numbers are redone, because we send different packets.
+    private static func replay(_ file: String, _ connection: Int) throws -> [WatchEvent] {
+        var options = WatchConnection.Options()
+        options.isTracing = true
+        var phone = WatchConnection(phone: .test, options: options)
+        phone.open(packetSize: 147, now: 0)
+        var watch: ReliableChannel?, events: [WatchEvent] = [], now = 0.0
+        for (fromWatch, bytes) in try packets(file, connection) where fromWatch {
+            now += 0.01
+            if bytes[0] == 0 {
+                phone.receive(bytes, now: now)
+                if bytes[1] == 1 { watch = ReliableChannel(handle: bytes[13], packetSize: 200) }
+            } else if bytes.count > 2 {
+                watch?.send(Array(bytes[2...]))
+            }
+            while true {
+                let toWatch = phone.nextPacket(now: now), toPhone = watch?.nextPacket(now: now)
+                if let toWatch, toWatch[0] != 0 { _ = watch?.receive(toWatch, now: now) }
+                if let toPhone { phone.receive(toPhone, now: now) }
+                if toWatch == nil && toPhone == nil { break }
+            }
+            for event in phone.takeEvents() {
+                events.append(event)
+                switch event {
+                case .ready: phone.startSync(marksSynced: false, wish: { _ in .fetch }, now: now)
+                case .sync(.received): phone.stored(true, now: now)
+                default: break
+                }
+            }
+        }
+        return events
     }
 }
