@@ -124,7 +124,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         report(.search(.running))
         if let find = search.held(by: central) { return found(find, how: "held by iOS") }
         if !central.isScanning {
-            report(.note("Looking for what watches broadcast"))
+            report(.note("No watch among what iOS holds (\(search.candidates(heldBy: central))), looking for broadcasts"))
             central.scanForPeripherals(withServices: nil)
         }
         // iOS can take a watch back at any moment, and from then on it is silent.

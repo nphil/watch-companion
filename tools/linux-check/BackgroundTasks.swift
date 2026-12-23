@@ -7,5 +7,5 @@ open class BGTaskScheduler: NSObject, @unchecked Sendable {
     public class var shared: BGTaskScheduler { BGTaskScheduler() }
     @discardableResult open func register(forTaskWithIdentifier identifier: String, using queue: DispatchQueue?,
                                           launchHandler: @escaping (BGTask) -> Void) -> Bool { true }
-    open func submit(_ taskRequest: BGTaskRequest) throws {}
+    open func submitTaskRequest(_ taskRequest: BGTaskRequest, completionHandler: @escaping @Sendable ((any Error)?) -> Void) {}
 }
