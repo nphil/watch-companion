@@ -35,6 +35,7 @@ struct RingView: View {
                 .offset(y: -layout.radius - 6 + layout.size * 0.115)
         }
         .frame(width: layout.size, height: layout.size)
+        .accessibilityHidden(true)  // the page says all of it in one piece (`RingSpeech`)
         .contentShape(.circle)
         .gesture(turning)
         .overlay {
