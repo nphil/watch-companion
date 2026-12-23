@@ -6,28 +6,31 @@ import WatchStore
 /// is there at once next time, and the pages never to ask for again.
 public struct SettingsMemory: Codable, Equatable, Sendable {
     private var first: SettingsPage?
+    /// Pages the watch has answered for, each with its software of then.
+    private var read: [Int: String] = [:]
     /// Pages the link was lost over, each with the watch's software of then.
     private var lost: [Int: String] = [:]
-    /// The number of the first page, once it was read or blamed.
-    private var firstNumber: Int?
 
     public init() {}
 
-    /// The link was lost while `page` was asked for: not again with this software.
+    /// The link was lost while `page` was asked for: not again with this software. A page the watch has answered for
+    /// before is not to blame: someone walked away.
     public mutating func lost(page: Int, software: String) {
-        lost[page] = software
+        if read[page] != software { lost[page] = software }
     }
 
     public func avoids(_ page: Int, software: String) -> Bool { lost[page] == software }
 
-    public mutating func keep(first page: SettingsPage) {
-        first = page
-        firstNumber = page.number
+    public mutating func keep(_ page: SettingsPage, isFirst: Bool, software: String) {
+        if isFirst { first = page }
+        read[page.number] = software
     }
 
-    /// Whether to ask for the first page at all.
+    /// Whether to ask for the first page at all. Until it was read once, only it can have cost the link: every other
+    /// page is reached through it.
     public func asksFirstPage(software: String) -> Bool {
-        firstNumber.map { !avoids($0, software: software) } ?? true
+        guard let first else { return !lost.values.contains(software) }
+        return !avoids(first.number, software: software)
     }
 
     /// The first page as it was, nil when there is none to show.

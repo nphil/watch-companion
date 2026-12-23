@@ -14,7 +14,7 @@ struct SettingsMemoryTests {
 
     @Test func aPageTheLinkWasLostOverStaysAwayUntilNewSoftware() {
         var memory = SettingsMemory()
-        memory.keep(first: home)
+        memory.keep(home, isFirst: true, software: "12.25")
         memory.lost(page: 19, software: "12.25")
         #expect(memory.avoids(19, software: "12.25"))
         #expect(memory.firstPage(software: "12.25")?.rows.map(\.title) == ["System"], "and its header with it")
@@ -22,14 +22,24 @@ struct SettingsMemoryTests {
         #expect(memory.firstPage(software: "12.30") == home)
     }
 
-    @Test func theFirstPageItselfCanBeBlamed() {
+    /// Else the watch would be asked again after every reconnect, and restart every time.
+    @Test func aFirstPageThatNeverCameIsAskedForOnce() {
         var memory = SettingsMemory()
         #expect(memory.asksFirstPage(software: "12.25"))
-        memory.keep(first: home)
         memory.lost(page: 36352, software: "12.25")
         #expect(!memory.asksFirstPage(software: "12.25"))
-        #expect(memory.firstPage(software: "12.25") == nil)
         #expect(memory.asksFirstPage(software: "12.30"))
+    }
+
+    @Test func aPageReadBeforeIsNotToBlame() {
+        var memory = SettingsMemory()
+        memory.keep(home, isFirst: true, software: "12.25")
+        memory.lost(page: 36352, software: "12.25")
+        #expect(memory.asksFirstPage(software: "12.25"), "someone walked away")
+        #expect(memory.firstPage(software: "12.25") == home)
+        memory.lost(page: 36352, software: "12.30")
+        #expect(!memory.asksFirstPage(software: "12.30"), "never read with this software")
+        #expect(memory.firstPage(software: "12.30") == nil)
     }
 
     @Test func itIsKeptWithTheWatchsData() throws {
@@ -37,7 +47,7 @@ struct SettingsMemoryTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var memory = SettingsMemory()
-        memory.keep(first: home)
+        memory.keep(home, isFirst: true, software: "12.25")
         memory.lost(page: 19, software: "12.25")
         try WatchStore(folder: folder, reader: PretendReader()).remember(memory)
         #expect(try WatchStore(folder: folder, reader: PretendReader()).settingsMemory == memory)
