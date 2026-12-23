@@ -119,8 +119,8 @@ public enum HealthPermission: Sendable {
 public protocol HealthWriting: Sendable {
     /// Without bothering anyone.
     func permission(for kind: HealthKind) async -> HealthPermission
-    /// Shows iOS's sheet for what was not asked about yet.
-    func ask(for kinds: Set<HealthKind>) async
+    /// Shows iOS's sheet, once for every kind: one sheet, not one for each switch.
+    func ask() async
     /// Deletes first, then saves; returns only once everything is in Health. A workout replaces all that was
     /// written under its ID. Throws when not: it is tried again later.
     func write(_ items: [HealthItem], from device: HealthDevice) async throws

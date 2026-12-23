@@ -40,19 +40,17 @@ public actor HealthService {
         Snapshot(on: memory.on, refused: refused.intersection(memory.on), lastWritten: memory.lastWritten)
     }
 
-    /// Switching a kind on asks iOS about it, once. Switching it off leaves what is in Health.
+    /// The first kind switched on asks iOS, about all of them. Switching one off leaves what is in Health.
     public func set(_ kind: HealthKind, isOn: Bool) async {
         if isOn { memory.on.insert(kind) } else { memory.on.remove(kind) }
         save()
-        if isOn, await writer.permission(for: kind) == .unasked { await writer.ask(for: [kind]) }
+        if isOn, await writer.permission(for: kind) == .unasked { await writer.ask() }
         await checkPermissions()
     }
 
     /// For kinds that are on although iOS was never asked, as after a restore from a backup. In the front only.
     public func askAboutUnasked() async {
-        var unasked: Set<HealthKind> = []
-        for kind in memory.on where await writer.permission(for: kind) == .unasked { unasked.insert(kind) }
-        if !unasked.isEmpty { await writer.ask(for: unasked) }
+        for kind in memory.on where await writer.permission(for: kind) == .unasked { return await writer.ask() }
     }
 
     public func checkPermissions() async {
