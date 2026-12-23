@@ -4,7 +4,7 @@ import SwiftUI
 /// The first page: the day as a ring, its three measures, and the rest of the day in a sheet.
 struct TodayView: View {
     var book: Book
-    @State private var model = TodayModel()
+    @State private var model = TodayModel(clock: DisplayClock())
     @State private var lift = SheetLift()
     @State private var openSleep = false
 

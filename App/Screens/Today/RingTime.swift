@@ -1,7 +1,13 @@
 import Observation
-import QuartzCore
 import ScreenData
-import SwiftUI
+
+/// Calls before every picture the screen draws, from `start` to `stop`, with the moment that picture appears.
+@MainActor
+protocol FrameClock: AnyObject {
+    var now: Double { get }
+    func start(_ frame: @escaping @MainActor (Double) -> Void)
+    func stop()
+}
 
 /// The moment under the mark, and how it moves. Only `shown` changes with every frame; everything else changes when
 /// there is something new to draw.
@@ -25,9 +31,11 @@ final class RingTime {
 
     @ObservationIgnored private var glide: Glide?
     @ObservationIgnored private var began = 0.0
-    @ObservationIgnored private var frames: CADisplayLink?
     @ObservationIgnored private var pulled = 0.0
     @ObservationIgnored var isStill = false
+    private let clock: any FrameClock
+
+    init(clock: any FrameClock) { self.clock = clock }
 
     /// The first readings, or newer ones: from the newest it moves on to the new newest, elsewhere it stays.
     func set(_ new: ClosedRange<Double>, jumps: Bool) {
@@ -75,16 +83,12 @@ final class RingTime {
         }
         glide = new
         isResting = false
-        began = CACurrentMediaTime()
-        let frames = CADisplayLink(target: Step { [weak self] in self?.frame(at: $0) }, selector: #selector(Step.fire))
-        frames.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-        frames.add(to: .main, forMode: .common)
-        self.frames = frames
+        began = clock.now
+        clock.start { [weak self] in self?.frame(at: $0) }
     }
 
     private func stop() {
-        frames?.invalidate()
-        frames = nil
+        clock.stop()
         glide = nil
     }
 
@@ -118,11 +122,4 @@ final class RingTime {
     }
 
     private static let telling = 5.0
-
-    /// A display link holds its target; this one holds nothing.
-    private final class Step: NSObject {
-        let act: @MainActor (Double) -> Void
-        init(_ act: @escaping @MainActor (Double) -> Void) { self.act = act }
-        @MainActor @objc func fire(_ link: CADisplayLink) { act(link.targetTimestamp) }
-    }
 }

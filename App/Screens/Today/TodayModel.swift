@@ -11,10 +11,12 @@ final class TodayModel {
     private(set) var version = 0
     private(set) var measures = Ring().measures
     var measure = Measure.heart
-    let time = RingTime()
+    let time: RingTime
 
     @ObservationIgnored private var edition: Book.Edition?
     @ObservationIgnored private var isReading = false
+
+    init(clock: any FrameClock) { time = RingTime(clock: clock) }
 
     func load(_ book: Book) async {
         let edition = book.edition, today = book.today
