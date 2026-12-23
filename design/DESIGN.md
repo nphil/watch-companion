@@ -216,18 +216,18 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 - "Out of reach" on Today means that none answers. If only one is away, the Watch place says so for that one.
 
 ### Adding a watch
-iOS finds and shows the watch in its own sheet, for every kind the app knows at once, so there is **no page to choose a kind**. Ours stands behind it and names no watch. Each kind brings its own help line ("hold the middle left button...") and says whether the two numbers have to be compared; if not, that step is skipped.
+The app takes the watch the iPhone already holds, or finds one that waits to be paired; iOS asks once for Bluetooth and shows its own code. There is **no page to choose a kind** and none to compare numbers. Steps: Connect, Searching, Connecting, Connected. After 20 seconds of searching two lines appear: "Keep it near. Close other watch apps." and the kind's own help line. Why not Apple's accessory picker: `AGENTS.md`. "Look around" under Connect opens Today and Activities with made-up data, "Sample" beside the date; Watch then shows this page. A connected watch ends it.
 
 **Names.** A maker's name appears only inside the name a watch gives itself. The maker's own shop is "Store". Home Assistant and Apple Health are named because the person sends data there.
 
-**A new kind of watch needs** its list of abilities, its screen shape for the pictures, its help line, and its entry for the system sheet. No page changes.
+**A new kind of watch needs** its list of abilities, its screen shape for the pictures, its help line, and how to find it. No page changes.
 
 ## Days that are not normal
 A value that does not exist is left out together with its label. No empty chart, no dash, no zero that means "unknown".
 
 | State | What is shown |
 |---|---|
-| **Before pairing** `new` | Full screen, no tab bar, no way past it. The mark, "Connect your watch", one button **Connect**. Then: "Searching" with one line of help, "Same number on your watch?" with Yes and No (No searches again), "Connected" with Done, Today. A cross goes back to the start. After 20 s of searching the line changes in place: "Keep it near. Close other watch apps." The same steps, with a cross that closes them, add another watch (see Adding a watch). |
+| **Before pairing** `new` | Full screen, no tab bar, no way past it. The mark, "Connect your watch", one button **Connect**. Then: "Searching", "Connecting", "Connected" with Done, Today. A cross goes back to the start. After 20 s of searching two lines of help appear (see Adding a watch). The same steps, with a cross that closes them, add another watch (see Adding a watch). |
 | **First hours** `fresh` | The ring has bars only since pairing; the rest is dots with hours and daylight, so it reads as a day that has begun. Turning back stops at the first data. The sheet shows Steps; sleep, vitals and recovery are not there until they have a value. Activities: "No activities". Apps: Store and the sources. Watch: the battery ring alone with its percentage, no days, no Battery page. |
 | **No sleep recorded** `nosleep` | A stretch of dots while the watch was off, no sleep band. Turned there, the words say "Not worn" and the round window shows a crossed-out watch, no number. The sheet says "Sleep, Not worn"; the Sleep page adds from when to when; the seven nights leave that one empty. Vitals are left out for the day. |
 | **Watch out of reach** `away` | The ring rests on the last data: its time, and "2 hours ago" under it. A quiet crossed-out watch stands beside the date. Turned back, the button says **Latest** instead of Now. On Watch: "Not connected"; Find watch is dimmed and answers "Watch not connected"; settings still change and answer "Waiting for watch". Under 15 minutes nothing is shown. |
@@ -286,7 +286,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
-| Connecting | Connect your watch, Connect, Searching, Same number on your watch?, Yes, No, Connected, Done |
+| Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
 | Short answers | Up to date, Watch not connected, Waiting for watch, Source added, Source removed, Outland deleted |
 
 "Energy" is our word for the watch's body energy score, whose usual name is a maker's trademark.
@@ -302,7 +302,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Map | MapKit with own route line; the mock-up's relief shows the wanted calm, not a source |
 | Alarm time, switches, share | system wheel, `Toggle`, share sheet |
 | Abilities | one set per watch, a union for the person's day; views take the set, never the model |
-| Pairing | AccessorySetupKit, one picker with an item for each kind |
+| Connecting | own page, Core Bluetooth behind it; iOS asks for permission and shows the code |
 | Haptics | `.sensoryFeedback`: selection per hour, success when an app is on the watch |
 
 ## Icon

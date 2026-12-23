@@ -5,7 +5,7 @@ import SwiftUI
 struct Hypnogram: View {
     var night: NightOfDay.Slept
 
-    static func lane(_ stage: SleepStage) -> Double {
+    nonisolated static func lane(_ stage: SleepStage) -> Double {
         switch stage {
         case .awake: 0
         case .dreaming: 1

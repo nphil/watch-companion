@@ -46,7 +46,7 @@ private struct PieceView: View, Animatable {
     var layout: RingLayout
     var grown: Double
 
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { grown }
         set { grown = newValue }
     }

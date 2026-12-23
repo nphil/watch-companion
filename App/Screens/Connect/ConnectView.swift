@@ -172,7 +172,7 @@ private struct ArrivalRing: View {
 
     private struct Spokes: View, Animatable {
         var share: Double
-        var animatableData: Double {
+        nonisolated var animatableData: Double {
             get { share }
             set { share = newValue }
         }
