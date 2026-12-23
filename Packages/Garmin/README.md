@@ -7,6 +7,11 @@ Linux.
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
   It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
   watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
+  - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
+    `LinkOptions.webHosts`; everything else is refused as unknown, as are the watch's own requests (field 5: weather,
+    satellite data), which are not read yet. Headers and text travel as `WatchObject`, the watch apps' own value
+    format. The answer goes out in pieces as large as the watch's own (its message limit minus 38 bytes): 375 bytes
+    each, as other messages use, would be about ten times slower. Not yet tried on the real watch.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings.

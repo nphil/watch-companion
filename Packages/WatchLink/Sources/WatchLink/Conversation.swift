@@ -15,6 +15,8 @@ public struct LinkOptions: Equatable, Sendable {
     public var isFirstPairing = false
     /// What to say when the watch asks to receive notifications through the app instead of through iOS.
     public var sendsNotifications = false
+    /// Hosts whose web requests come out as `WatchEvent.web`. The watch hears of all others that we do not know them.
+    public var webHosts: Set<String> = []
     /// Report every message as a `WatchEvent.trace`.
     public var isTracing = false
 
@@ -48,6 +50,9 @@ public protocol WatchConversation: Sendable {
     var isSyncing: Bool { get }
     /// Answers `SyncEvent.received`: the piece is safely on disk, or could not be kept.
     mutating func stored(_ isSafe: Bool, now: Double)
+
+    /// Answers `WatchEvent.web`.
+    mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer)
 
     /// What to hand the next conversation after a lost link, so that it goes on where this one stopped.
     var leftover: (any Sendable)? { get }

@@ -55,6 +55,9 @@ public struct PretendGarmin: Sendable {
     /// Whether it rings when asked to, and for how many seconds it is ringing now.
     package var canRing = true
     package private(set) var ringing: Int?
+    /// The phone's answers to `fetch`, and in how many pieces the last one came.
+    package private(set) var webAnswers: [Fields] = []
+    package private(set) var piecesOfReply = 0
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -97,6 +100,12 @@ public struct PretendGarmin: Sendable {
     package mutating func ask(_ fields: Fields) {
         let piece = exchange.begin(fields.bytes)
         say(piece.kind, piece.payload)
+    }
+
+    /// An app on it asks for a page as plain text.
+    package mutating func fetch(_ address: String, headers: [WatchObject.Entry] = [], limit: UInt64 = 60_000) {
+        let request = Fields().with(1, address).with(2, 1).with(3, data: WatchObject.dictionary(headers).bytes)
+        ask(Fields().with(2, Fields().with(1, request.with(5, limit).with(8, 2))))
     }
 
     package mutating func closeConversation() {
@@ -145,7 +154,7 @@ public struct PretendGarmin: Sendable {
             receiveAnswer(ByteReader(message.payload))
         case .fileTypes:
             answer(message.kind, [0])
-        case .structuredRequest:
+        case .structuredRequest, .structuredReply:
             receiveStructured(message)
         case .download:
             open(ByteReader(message.payload))
@@ -225,7 +234,9 @@ public struct PretendGarmin: Sendable {
         var reader = ByteReader(message.payload)
         guard let piece = try? StructuredExchange.Piece(message.kind, &reader) else { return }
         answer(message.kind, piece.receipt(.kept))
+        if message.kind == .structuredReply { piecesOfReply = piece.offset == 0 ? 1 : piecesOfReply + 1 }
         guard let whole = exchange.collect(piece), let fields = Fields(whole[...]) else { return }
+        if let answer = fields[2]?[2] { webAnswers.append(answer) }
         if fields[8]?.has(2) == true {
             let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
             reply(Fields().with(8, Fields().with(3, level)), to: piece.id)

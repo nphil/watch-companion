@@ -1,6 +1,9 @@
 /// Carries structured messages, which can be longer than one message of the conversation, in numbered pieces.
 package struct StructuredExchange: Sendable {
-    private static let pieceSize = 375
+    /// Fits every watch.
+    package static let smallPiece = 375
+    /// What a message leaves for a piece, going by the pieces the watch itself sends.
+    private static let overhead = 38
     /// Enough for every reply seen; a longer one is damage.
     private static let limit = 1 << 20
 
@@ -49,30 +52,33 @@ package struct StructuredExchange: Sendable {
 
     private var lastID: UInt16 = 0
     private var incoming: [Key: [UInt8]] = [:]
-    private var outgoing: [Key: [UInt8]] = [:]
+    private var outgoing: [Key: (bytes: [UInt8], pieceSize: Int)] = [:]
 
     package init() {}
 
+    /// The largest piece for a watch that takes messages up to `limit` bytes.
+    package static func largePiece(for limit: Int) -> Int { max(smallPiece, limit - overhead) }
+
     /// The first piece to send. Without `answering` it is a request with a new number.
-    package mutating func begin(_ bytes: [UInt8], answering id: UInt16? = nil)
+    package mutating func begin(_ bytes: [UInt8], answering id: UInt16? = nil, pieceSize: Int = smallPiece)
         -> (kind: Message.Kind, id: UInt16, payload: [UInt8]) {
         let kind: Message.Kind = id == nil ? .structuredRequest : .structuredReply
         if id == nil { lastID = lastID == .max ? 1 : lastID + 1 }
         let id = id ?? lastID
-        if bytes.count > Self.pieceSize { outgoing[Key(kind: kind, id: id)] = bytes }
-        return (kind, id, Self.payload(id, bytes, from: 0))
+        if bytes.count > pieceSize { outgoing[Key(kind: kind, id: id)] = (bytes, pieceSize) }
+        return (kind, id, Self.payload(id, bytes, from: 0, pieceSize))
     }
 
     /// The next piece once the watch kept the one before it.
     package mutating func nextPiece(of kind: Message.Kind, after receipt: Receipt) -> [UInt8]? {
         let key = Key(kind: kind, id: receipt.id)
-        guard let bytes = outgoing[key] else { return nil }
-        let start = receipt.offset + Self.pieceSize
+        guard let (bytes, pieceSize) = outgoing[key] else { return nil }
+        let start = receipt.offset + pieceSize
         guard receipt.isKept, start < bytes.count else {
             outgoing[key] = nil
             return nil
         }
-        return Self.payload(receipt.id, bytes, from: start)
+        return Self.payload(receipt.id, bytes, from: start, pieceSize)
     }
 
     /// The whole message once its last piece arrived.
@@ -85,7 +91,7 @@ package struct StructuredExchange: Sendable {
         return whole.count >= piece.total ? whole : nil
     }
 
-    private static func payload(_ id: UInt16, _ bytes: [UInt8], from start: Int) -> [UInt8] {
+    private static func payload(_ id: UInt16, _ bytes: [UInt8], from start: Int, _ pieceSize: Int) -> [UInt8] {
         let piece = bytes[start..<min(start + pieceSize, bytes.count)]
         var out: [UInt8] = []
         out.reserveCapacity(piece.count + 14)

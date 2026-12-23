@@ -13,6 +13,8 @@ public struct GarminConversation: WatchConversation {
 
     private var stage = Stage.closed
     private var packetSize = 0
+    /// The largest message the watch takes.
+    private var messageLimit = 0
     private var introductionEnds: Double?
     private var control: [[UInt8]] = []
     private var channel: ReliableChannel?
@@ -122,6 +124,13 @@ public struct GarminConversation: WatchConversation {
         perform(sync?.stored(isSafe, now: now) ?? [])
     }
 
+    public mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer) {
+        guard stage == .ready, let id = UInt16(exactly: request.id) else { return }
+        let first = exchange.begin(WebMessage.answer(answer, to: request).bytes, answering: id,
+                                   pieceSize: StructuredExchange.largePiece(for: messageLimit))
+        send(first.kind, first.payload)
+    }
+
     private mutating func perform(_ steps: [FileSync.Step]) {
         for step in steps {
             switch step {
@@ -172,7 +181,7 @@ public struct GarminConversation: WatchConversation {
     }
 
     private mutating func trace(_ direction: String, _ message: Message) {
-        let shown = message.kind == .fileData ? "\(message.payload.count) bytes"
+        let shown = message.kind == .fileData || WebMessage.mayBe(in: message) ? "\(message.payload.count) bytes"
             : message.payload.prefix(96).map { String(format: "%02x", $0) }.joined()
                 + (message.payload.count > 96 ? "… (\(message.payload.count))" : "")
         events.append(.trace("\(direction) \(message.kind) \(shown)"))
@@ -240,7 +249,7 @@ public struct GarminConversation: WatchConversation {
         let product = try reader.read(UInt16.self)
         let unit = try reader.read(UInt32.self)
         let firmware = try reader.read(UInt16.self)
-        _ = try reader.read(UInt16.self)  // the largest message it takes
+        messageLimit = Int(try reader.read(UInt16.self))
         let name = try reader.text()
         _ = try reader.text()
         events.append(.identified(.garmin(product: product, unit: unit, firmware: firmware, name: name,
@@ -342,6 +351,10 @@ public struct GarminConversation: WatchConversation {
             answer(kind)
             let first = exchange.begin(reply.bytes, answering: piece.id)
             send(first.kind, first.payload)
+        } else if let request = WebMessage.request(fields, id: piece.id), let host = request.host,
+                  options.webHosts.contains(host) {
+            answer(kind)
+            events.append(.web(request))  // the app answers
         } else {
             answer(kind, .ok, piece.receipt(receiveNotice(fields) ? .kept : .unknown))
         }

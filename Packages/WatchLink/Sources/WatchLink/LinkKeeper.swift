@@ -99,6 +99,11 @@ public struct LinkKeeper: Sendable {
         collect(now: now)
     }
 
+    public mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer, now: Double) {
+        conversation?.answerWeb(request, with: answer)
+        collect(now: now)
+    }
+
     // MARK: What the radio reports
 
     public mutating func radio(isOn: Bool) {
