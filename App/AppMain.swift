@@ -8,7 +8,7 @@ struct AppMain: App {
 
     var body: some Scene {
         WindowGroup {
-            FirstContactView(link: .shared, trial: LinkModel.shared.trial, home: .shared)
+            RootView(book: .shared, link: .shared, home: .shared)
                 .asksBeforePairing(.shared)
         }
         .onChange(of: scenePhase) { _, phase in

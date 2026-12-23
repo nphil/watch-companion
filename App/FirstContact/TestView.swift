@@ -1,129 +1,34 @@
-import AppCore
 import SwiftUI
 import UserNotifications
 import WatchStore
 
 /// The screen of the first test build: find the watch, then tick off what has to work before anything else is built.
-struct FirstContactView: View {
+/// What has to work on a real watch, the numbers to hold against it, and what to send when something does not.
+struct TestView: View {
     @Bindable var link: LinkModel
     let trial: Trial
-    let home: HomeModel
-    @State private var showsJournal = false
     @State private var readings: Readings?
     @State private var files: [URL] = []
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section { StatusRow(link: link) }
-                if link.watchID == nil {
-                    FindWatch(link: link)
-                } else {
-                    Checks(link: link, trial: trial)
-                    if let readings, readings.newest != nil { Numbers(readings: readings) }
-                }
-                Section { HomeRow(home: home) }
+        List {
+            Checks(link: link, trial: trial)
+            if let readings, readings.newest != nil { Numbers(readings: readings) }
+            Section {
+                NavigationLink("Journal") { JournalView(journal: link.journal) }
+                ShareLink("Share report", items: [link.journal.file] + files)
+                Button("Reconnect") { link.reconnect() }
+                Toggle("Notifications through this app", isOn: $link.offersNotifications)
+                Button("Start over", role: .destructive) { trial.startOver() }
             }
-            .task(id: link.dataVersion) {
-                readings = await link.read { try Readings($0) }
-                files = await link.read { try $0.fileURLs() } ?? []
-            }
-            .animation(.snappy, value: trial.passed)
-            .navigationTitle("Watch test")
-            .navigationDestination(isPresented: $showsJournal) { JournalView(journal: link.journal) }
-            .toolbar {
-                if link.watchID != nil { ToolbarItem { menu } }
-            }
+            Section { NavigationLink("Licences") { LicencesView() } }
         }
-        .fontDesign(.rounded)
-    }
-
-    private var menu: some View {
-        Menu("More", systemImage: "ellipsis") {
-            ShareLink(items: [link.journal.file] + files) {
-                Label("Share report", systemImage: "square.and.arrow.up")
-            }
-            Button("Reconnect", systemImage: "arrow.clockwise") { link.reconnect() }
-            Toggle("Notifications through this app", systemImage: "bell", isOn: $link.offersNotifications)
-            Button("Journal", systemImage: "list.bullet") { showsJournal = true }
-            Divider()
-            Button("Start over", systemImage: "arrow.counterclockwise", role: .destructive) { trial.startOver() }
+        .task(id: link.dataVersion) {
+            readings = await link.read { try Readings($0) }
+            files = await link.read { try $0.fileURLs() } ?? []
         }
-    }
-}
-
-private struct StatusRow: View {
-    let link: LinkModel
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Image(link.kind.entries[0].picture)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 72, height: 72)
-                .opacity(link.phase == .ready ? 1 : 0.45)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(link.name ?? "Your watch")
-                    .font(.headline)
-                Text(status)
-                    .foregroundStyle(link.phase == .ready ? Color.green : Color.secondary)
-                    .contentTransition(.opacity)
-            }
-            Spacer()
-            if let battery = link.battery {
-                Text(battery, format: .percent)
-                    .font(.title2.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText(value: Double(battery)))
-                    .accessibilityLabel("Watch battery \(battery) percent")
-            }
-        }
-        .animation(.snappy, value: link.phase)
-        .animation(.snappy, value: link.battery)
-        .padding(.vertical, 6)
-    }
-
-    private var status: String {
-        if link.watchID == nil { return "Not connected" }
-        if let fetching = link.fetching { return "Syncing \(min(fetching.done + 1, fetching.of)) of \(fetching.of)" }
-        return switch link.phase {
-        case .ready: "Connected"
-        case .opening, .introducing: "Connecting"
-        case .connecting: "Searching"
-        case .radioOff: "Bluetooth is off"
-        case .idle: "Paused"
-        }
-    }
-}
-
-private struct FindWatch: View {
-    let link: LinkModel
-
-    var body: some View {
-        Section {
-            Button {
-                link.connect()
-            } label: {
-                Text(link.search == .running ? "Searching" : "Find my watch")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-        } header: {
-            Text("First turn off Bluetooth for \(link.kind.otherApp) in Settings.")
-                .textCase(nil)
-        } footer: {
-            switch link.search {
-            case .idle: EmptyView()
-            case .running: Text(link.kind.pairingHint)
-            case .bluetoothOff: Text("Bluetooth is off").foregroundStyle(.red)
-            case .notAllowed: Text("Bluetooth is off for this app").foregroundStyle(.red)
-            }
-        }
-        .disabled(link.search == .running)
+        .animation(.snappy, value: trial.passed)
+        .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -207,49 +112,6 @@ private struct Numbers: View {
     @ViewBuilder
     private func row(_ title: LocalizedStringKey, _ value: Int?) -> some View {
         if let value { LabeledContent(title) { Text(value, format: .number) } }
-    }
-}
-
-private struct HomeRow: View {
-    let home: HomeModel
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Home Assistant")
-                status
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            PasteButton(payloadType: String.self) { texts in
-                Task { @MainActor in
-                    if let text = texts.first { home.pair(text) }
-                }
-            }
-            .labelStyle(.iconOnly)
-        }
-        .swipeActions {
-            if home.state != .notSetUp {
-                Button("Forget", role: .destructive) { home.forget() }
-            }
-        }
-    }
-
-    private var status: Text {
-        if let problem = home.pairingProblem { return Text(problem) }
-        return switch home.state {
-        case .notSetUp: Text("Not set up")
-        case .waiting: Text("Waiting")
-        case .connected(let time): Text("Connected \(time, format: .dateTime.hour().minute())")
-        case .unreachable(let time): Text("Unreachable since \(time, format: .dateTime.hour().minute())")
-        case .needsAttention(.pairAgain): Text("Pair again")
-        case .needsAttention(.confirmInHomeAssistant): Text("Press Submit there")
-        case .needsAttention(.update): Text("Update needed")
-        case .needsAttention(.wrongWatch): Text("Other watch paired")
-        case .needsAttention(.phoneClock): Text("Check iPhone clock")
-        case .needsAttention(.appFault): Text("App error")
-        }
     }
 }
 

@@ -7,7 +7,7 @@
 | GRDB.swift, the database library | used by `Packages/WatchStore`, not copied here | MIT, © Gwendal Roué (github.com/groue/GRDB.swift) |
 | swift-crypto | used by `Packages/HomeLink` when built on Linux, not part of the app | Apache License 2.0, Apple Inc. |
 | Inter, the font | `design/mock/assets/inter-latin.woff2` | SIL Open Font License 1.1, `design/mock/assets/INTER-LICENSE.txt` |
-| Manrope, the font | `design/mock/assets/manrope-latin.woff2` | SIL Open Font License 1.1, `design/mock/assets/MANROPE-LICENSE.txt` |
+| Manrope, the font | `design/mock/assets/manrope-latin.woff2`, `Resources/Fonts` | SIL Open Font License 1.1, `design/mock/assets/MANROPE-LICENSE.txt` |
 | Lucide, the icons | `design/mock/js/icons.js` | ISC, `design/mock/assets/LUCIDE-LICENSE.txt` |
 | Trails, roads, places in the example hike | `design/mock/js/route.js`, `design/mock/assets/relief-*.webp` | © OpenStreetMap contributors, Open Database License (openstreetmap.org/copyright); US National Park Service, US Forest Service and US Geological Survey, public domain |
 | Ground relief in the example hike | `design/mock/assets/relief-*.webp` | US Geological Survey 3DEP through AWS Terrain Tiles, public domain |

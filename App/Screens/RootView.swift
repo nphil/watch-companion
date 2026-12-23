@@ -1,0 +1,67 @@
+import ScreenData
+import SwiftUI
+
+/// The three places, or the connecting page while there is no watch.
+struct RootView: View {
+    var book: Book
+    var link: LinkModel
+    var home: HomeModel
+    /// A watch was met before, and the person is past the connecting page.
+    @State private var isIn: Bool
+    @State private var place = Place.today
+
+    private enum Place { case today, activities, watch }
+
+    init(book: Book, link: LinkModel, home: HomeModel) {
+        (self.book, self.link, self.home) = (book, link, home)
+        _isIn = State(initialValue: link.watchID != nil)
+    }
+
+    var body: some View {
+        Group {
+            if book.isSample || isIn {
+                places
+            } else if Show.asked.sample == nil || Show.asked.sample == .new {
+                ConnectView(book: book, link: link, done: enter)
+            } else {
+                Color.ground.ignoresSafeArea()
+            }
+        }
+        .tint(.accent)
+        .animation(.easeInOut(duration: 0.25), value: book.isSample || isIn)
+        .onChange(of: link.watchID) { if $1 == nil { isIn = false } }
+        .onChange(of: link.phase, initial: true) { book.noteConnection() }
+        .task { await showAsked() }
+    }
+
+    private var places: some View {
+        TabView(selection: $place) {
+            Tab("Today", systemImage: "clock", value: .today) { TodayView(book: book) }
+            Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
+            Tab("Watch", image: "Watch", value: .watch) {
+                if isIn || Show.asked.sample != nil {
+                    WatchView(book: book, link: link, home: home)
+                } else {
+                    ConnectView(book: book, link: link, done: enter)
+                }
+            }
+        }
+        .id(book.isSample)
+    }
+
+    private func enter() {
+        isIn = true
+        place = .today
+        book.stopLookingAround()
+    }
+
+    private func showAsked() async {
+        guard let state = Show.asked.sample, state != .new, !book.isSample else { return }
+        await book.lookAround(state, day: SampleWatch.pictureDay)
+        switch Show.asked.page {
+        case "acts", "activity", "hike", "run": place = .activities
+        case "watch", "battery", "home": place = .watch
+        default: break
+        }
+    }
+}

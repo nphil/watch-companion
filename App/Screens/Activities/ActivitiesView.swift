@@ -1,0 +1,198 @@
+import ScreenData
+import SwiftUI
+
+/// The week in seven circles, one activity as its ring, and the earlier ones.
+struct ActivitiesView: View {
+    var book: Book
+    @State private var rows: [ActivityRow]?
+    /// How many are read; more when the end of the list comes near.
+    @State private var limit = 40
+    @State private var chosen: String?
+    @State private var hero: ActivityPage?
+    @State private var path: [ActivityRow] = []
+    @State private var answer: String?
+    @Namespace private var zoom
+
+    private struct Wanted: Equatable {
+        var edition: Book.Edition
+        var limit: Int
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            GeometryReader { space in
+                let size = min(space.size.width - 32, 0.4 * (space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom))
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        PageTitle("Activities").padding(.bottom, 16)
+                        if let rows {
+                            if rows.isEmpty {
+                                Text("No activities").font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 180)
+                            } else {
+                                WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
+                                if let hero { ring(hero, size).padding(.top, 26) }
+                                earlier(rows)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
+                }
+                .refreshable { answer = await book.sync() ? "Up to date" : "Watch not connected" }
+            }
+            .background(Color.ground)
+            .modifier(Answer(text: $answer))
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: ActivityRow.self) { row in
+                ActivityView(book: book, row: row, known: hero?.row.id == row.id ? hero : nil)
+                    .navigationTransition(.zoom(sourceID: row.id, in: zoom))
+            }
+        }
+        .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
+        .task(id: chosen) { await show() }
+        .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
+    }
+
+    private func load() async {
+        let limit = limit
+        rows = await book.read { try $0.activities(limit: limit) } ?? []
+        guard let rows, !rows.isEmpty else { return chosen = nil }
+        if chosen == nil || !rows.contains(where: { $0.id == chosen }) {
+            // The harder one of the newest day.
+            chosen = rows.filter { $0.day == rows[0].day }.max { $0.effort < $1.effort }?.id
+        }
+        switch Show.asked.page {
+        case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path = [row] }
+        case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path = [row] }
+        default: break
+        }
+    }
+
+    private func show() async {
+        guard let id = chosen else { return hero = nil }
+        let found = await book.read { try $0.activity(id) } ?? nil
+        guard !Task.isCancelled else { return }
+        withAnimation(hero == nil ? nil : .settle) { hero = found }
+    }
+
+    private func ring(_ page: ActivityPage, _ size: Double) -> some View {
+        let layout = ActivityLayout.hero(size, hasRoute: page.hasRoute), words = book.words, row = page.row
+        return Button { path = [row] } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    ActivityBars(bars: page.bars(layout.count), layout: layout)
+                    if page.hasRoute {
+                        RouteMap(route: page.route, dot: page.route.first).frame(width: layout.map, height: layout.map)
+                    } else {
+                        HeartInRing(row: row)
+                    }
+                }
+                .matchedTransitionSource(id: row.id, in: zoom) { $0.clipShape(.circle) }
+                Text(row.title).font(.head(27, like: .title)).foregroundStyle(Color.ink).titleSize()
+                    .multilineTextAlignment(.center).padding(.top, 12)
+                Text([words.day(row.day, today: book.today), row.distance.map(words.distance), words.length(row.length)]
+                    .compactMap(\.self).joined(separator: ", ")).foregroundStyle(Color.ink2)
+            }
+            .frame(maxWidth: .infinity).contentShape(.rect)
+        }
+        .buttonStyle(PressStyle()).id(row.id).transition(.opacity)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder
+    private func earlier(_ rows: [ActivityRow]) -> some View {
+        let rest = rows.filter { $0.id != hero?.row.id }
+        if !rest.isEmpty {
+            SectionTitle("Earlier")
+            ForEach(rest) { row in
+                Button { path = [row] } label: { EarlierRow(row: row, words: book.words, today: book.today) }
+                    .buttonStyle(PressStyle())
+                    .matchedTransitionSource(id: row.id, in: zoom)
+                    .onAppear { if row.id == rest.last?.id, rows.count >= limit { limit += 40 } }
+                if row.id != rest.last?.id { Hairline().padding(.leading, 54) }
+            }
+        }
+    }
+}
+
+extension ActivityRow {
+    var title: String { name ?? doing.title }
+}
+
+/// Without a route the average heart rate stands in the ring.
+struct HeartInRing: View {
+    var row: ActivityRow
+    var heart: Int?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: row.doing.symbol).font(.system(size: 24)).foregroundStyle(Color.accent).padding(.bottom, 6)
+            if let value = heart ?? row.averageHeart {
+                Text("\(value)").font(.figure(39)).monospacedDigit().foregroundStyle(Color.ink)
+                Text(heart == nil ? "avg bpm" : "bpm").font(.system(size: 15)).foregroundStyle(Color.ink2)
+            }
+        }
+    }
+}
+
+private struct WeekOfEffort: View {
+    var rows: [ActivityRow]
+    var today: Int
+    var words: Words
+    @Binding var chosen: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(today - 6...today, id: \.self) { day in
+                let hardest = rows.filter { $0.day == day }.max { $0.effort < $1.effort }
+                let isChosen = hardest != nil && rows.contains { $0.id == chosen && $0.day == day }
+                Button { if let hardest { chosen = hardest.id } } label: {
+                    VStack(spacing: 8) {
+                        Group {
+                            if let hardest {
+                                let size = 16 + hardest.effort.squareRoot() * 28
+                                Circle().fill(isChosen ? Color.accent : .stages[1]).frame(width: size, height: size)
+                            } else {
+                                Circle().fill(Color.ink3).frame(width: 6, height: 6)
+                            }
+                        }
+                        .frame(height: 46)
+                        Text(words.shortWeekday(day)).font(.system(size: 13, weight: isChosen ? .semibold : .regular))
+                            .foregroundStyle(isChosen ? Color.ink : .ink2).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity).contentShape(.rect)
+                }
+                .buttonStyle(PressStyle()).disabled(hardest == nil)
+                .accessibilityLabel(words.weekday(day)).accessibilityValue(hardest?.title ?? "")
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .animation(.settle, value: chosen).fixedPlaceSize()
+    }
+}
+
+private struct EarlierRow: View {
+    var row: ActivityRow
+    var words: Words
+    var today: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: row.doing.symbol).font(.system(size: 18)).foregroundStyle(Color.accent)
+                .frame(width: 40, height: 40).background(Color.raised, in: .rect(cornerRadius: 13, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).foregroundStyle(Color.ink)
+                Text(words.day(row.day, today: today)).font(.subheadline).foregroundStyle(Color.ink2)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(row.distance.map(words.distance) ?? words.length(row.length)).fontWeight(.semibold).foregroundStyle(Color.ink)
+                if let second = row.distance == nil ? row.averageHeart.map({ "\($0) bpm" }) : words.length(row.length) {
+                    Text(second).font(.subheadline).foregroundStyle(Color.ink2)
+                }
+            }
+            .monospacedDigit()
+        }
+        .padding(.vertical, 12).frame(minHeight: 64).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}

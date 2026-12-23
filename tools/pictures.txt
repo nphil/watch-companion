@@ -1,3 +1,40 @@
 # One picture per line: file name, then the launch arguments. `look=light` switches the simulator, `wait=3` waits longer.
-today-dark      -sample normal -page today
-today-light     -sample normal -page today look=light
+today-dark -sample normal -page today
+today-light -sample normal -page today look=light
+up-dark -sample normal -page up
+up-light -sample normal -page up look=light
+sleep-dark -sample normal -page sleep
+sleep-light -sample normal -page sleep look=light
+activities-dark -sample normal -page acts wait=5
+activities-light -sample normal -page acts look=light wait=5
+hike-dark -sample normal -page hike wait=5
+hike-light -sample normal -page hike look=light wait=5
+run-dark -sample normal -page run
+run-light -sample normal -page run look=light
+watch-dark -sample normal -page watch
+watch-light -sample normal -page watch look=light
+battery-dark -sample normal -page battery
+battery-light -sample normal -page battery look=light
+home-dark -sample normal -page home
+home-light -sample normal -page home look=light
+new-dark -sample new -page new
+new-light -sample new -page new look=light
+today-430 -sample normal -page today.430
+hike-held -sample normal -page hike.46 wait=5
+new-searching -sample new -page new.1
+new-connecting -sample new -page new.2
+new-connected -sample new -page new.3
+new-notallowed -sample new -page new.5
+fresh-today -sample fresh -page today
+fresh-acts -sample fresh -page acts
+fresh-watch -sample fresh -page watch
+nosleep-today -sample nosleep -page today.200
+nosleep-sleep -sample nosleep -page sleep
+away-today -sample away -page today
+away-watch -sample away -page watch
+syncing-today -sample syncing -page today
+nohome-home -sample nohome -page home
+nohome-watch -sample nohome -page watch
+today-large -sample normal -page today text=accessibility-large
+watch-large -sample normal -page watch text=accessibility-large
+sleep-large -sample normal -page sleep text=accessibility-large

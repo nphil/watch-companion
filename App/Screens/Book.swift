@@ -1,0 +1,148 @@
+import AppCore
+import Foundation
+import HomeLink
+import Observation
+import ScreenData
+import WatchStore
+
+/// What every page reads from: the chosen watch, or made-up data while someone looks around without one.
+@MainActor
+@Observable
+final class Book {
+    static let shared = Book()
+
+    /// The watch and Home Assistant as pages show them.
+    struct Watch {
+        var name: String
+        var battery: Int?
+        var software: String?
+        var isConnected: Bool
+        /// The first connection of this start is still being made.
+        var isConnecting: Bool
+        var isSyncing: Bool
+        var ringingUntil: Date?
+        var home: HomeState
+        var kinds: Set<DataKind>
+    }
+
+    /// Where data comes from and which edition of it: the cue to read again.
+    struct Edition: Equatable {
+        var isSample: Bool
+        var version: Int
+    }
+
+    private let link = LinkModel.shared
+    private let home = HomeModel.shared
+    private(set) var sample: SampleWatch?
+    private var sampleVersion = 0
+    @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
+
+    let words = Words()
+
+    var isSample: Bool { sample != nil }
+    var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : link.dataVersion) }
+
+    /// Now, on the watch's clock.
+    var now: Double {
+        sample?.now ?? Clock.minute(Int(Date.now.timeIntervalSince1970), offset: TimeZone.current.secondsFromGMT())
+    }
+    var today: Int { Clock.day(of: now) }
+
+    var watch: Watch {
+        if let state = sample?.state {
+            return Watch(
+                name: link.kind.entries[0].name, battery: 49, software: "11.09", isConnected: state != .away,
+                isConnecting: false, isSyncing: state == .syncing && sampleVersion == 0, ringingUntil: sampleRingsUntil,
+                home: state == .nohome ? .unreachable(since: Date(timeIntervalSince1970: (now - 451) * 60))
+                    : .connected(lastAnswer: Date(timeIntervalSince1970: (now - 2) * 60)),
+                kinds: sampleKinds)
+        }
+        return Watch(
+            name: link.name ?? link.kind.entries[0].name, battery: link.battery, software: link.software,
+            isConnected: link.phase == .ready,
+            isConnecting: [.connecting, .opening, .introducing].contains(link.phase) && !wasConnected,
+            isSyncing: link.fetching != nil, ringingUntil: link.ringingUntil, home: home.state, kinds: home.kinds)
+    }
+
+    private var sampleRingsUntil: Date?
+    private var sampleKinds = Set(DataKind.allCases)
+    /// A watch that was there once and went is away; before that it is only not there yet.
+    private(set) var wasConnected = false
+    func noteConnection() { if link.phase == .ready { wasConnected = true } }
+
+    // MARK: Reading
+
+    /// Reads away from the main thread. Nil without data.
+    func read<Value: Sendable>(_ body: @escaping @Sendable (Pages) throws -> Value) async -> Value? {
+        if let sample { return await Self.run(sample.pages, body) }
+        if pages == nil || pages?.watch != link.watchID {
+            let offset = TimeZone.current.secondsFromGMT()
+            pages = await link.read { Pages(store: $0, phoneOffset: offset) }.map { (link.watchID, $0) }
+        }
+        guard let pages = pages?.pages else { return nil }
+        return await Self.run(pages, body)
+    }
+
+    @concurrent
+    private static func run<Value: Sendable>(_ pages: Pages, _ body: @Sendable (Pages) throws -> Value) async -> Value? {
+        try? body(pages)
+    }
+
+    // MARK: Made-up data
+
+    /// Shows a made-up day. Without `day` it is today's.
+    func lookAround(_ state: SampleWatch.State = .normal, day: Int? = nil) async {
+        let day = day ?? Clock.day(of: Clock.minute(Int(Date.now.timeIntervalSince1970),
+                                                    offset: TimeZone.current.secondsFromGMT()))
+        sample = await Self.make(state, day: day)
+    }
+
+    @concurrent
+    private static func make(_ state: SampleWatch.State, day: Int) async -> SampleWatch? {
+        try? SampleWatch(state, day: day, folder: .temporaryDirectory.appending(path: "sample"))
+    }
+
+    func stopLookingAround() { sample = nil }
+
+    // MARK: Doing
+
+    /// Asks the watch for what is new. False when it is not there.
+    func sync() async -> Bool {
+        guard let sample else {
+            let before = link.lastSync
+            guard await link.syncNow() else { return false }
+            return await withTaskGroup { group in
+                group.addTask { @MainActor [link] in
+                    for await (last, isThere) in Observations({ (link.lastSync, link.phase == .ready) }) {
+                        if last != before { return true }
+                        if !isThere { return false }
+                    }
+                    return false
+                }
+                // A long first sync goes on by itself; the page does not wait for its end.
+                group.addTask { (try? await Task.sleep(for: .seconds(30))) != nil }
+                defer { group.cancelAll() }
+                return await group.next() ?? false
+            }
+        }
+        guard sample.state == .syncing else { return sample.state != .away }
+        try? sample.finishSync()
+        sampleVersion += 1
+        return true
+    }
+
+    /// False when no watch answers.
+    func ring() async -> Bool {
+        guard isSample else { return await link.ringWatch() }
+        guard watch.isConnected else { return false }
+        sampleRingsUntil = .now + 30
+        return true
+    }
+
+    func stopRinging() { isSample ? sampleRingsUntil = nil : link.stopRinging() }
+
+    func send(_ kind: DataKind, isOn: Bool) {
+        guard isSample else { return home.set(kind, isOn: isOn) }
+        if isOn { sampleKinds.insert(kind) } else { sampleKinds.remove(kind) }
+    }
+}

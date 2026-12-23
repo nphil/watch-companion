@@ -1,0 +1,149 @@
+import Foundation
+import WatchData
+import WatchStore
+
+/// A watch with made-up data in a store of its own, read the same way as a real one.
+public final class SampleWatch: Sendable {
+    /// The days that are not normal, by the names the design uses.
+    public enum State: String, CaseIterable, Sendable {
+        case normal, fresh, away, nosleep, syncing, nohome, new
+    }
+
+    /// The day all pictures show: Tuesday, December 22, 2026.
+    public static let pictureDay = 20_809
+
+    public let state: State
+    public let store: WatchStore
+    public let pages: Pages
+    /// The moment it is, on the watch's clock.
+    public let now: Double
+    private let world: SampleWorld
+
+    /// Files go into `folder`, which is emptied first. `day` in days since 1970 becomes the last day.
+    public init(_ state: State, day: Int, folder: URL) throws {
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        self.state = state
+        world = SampleWorld(day: day)
+        store = try WatchStore(folder: folder, reader: SampleReader(world: world, state: state))
+        pages = Pages(store: store, phoneOffset: SampleWorld.offset)
+        now = Double(day) * 1440 + (state == .away ? 18 * 60 + 20 : 16 * 60 + 12)
+        for week in stride(from: SampleWorld.days / 7, through: 0, by: -1) { try add("days \(week)") }
+        guard state != .fresh else { return }
+        for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
+        for outing in world.outings.indices.reversed() { try add("outing \(outing)") }
+    }
+
+    /// Brings what was still on its way.
+    public func finishSync() throws { if state == .syncing { try add("rest 0") } }
+
+    private func add(_ piece: String) throws {
+        _ = try store.importFile(Array(piece.utf8), source: piece, defaultUTCOffset: SampleWorld.offset)
+    }
+}
+
+/// Its files hold only the name of a piece of the made-up world.
+struct SampleReader: WatchReader {
+    let world: SampleWorld
+    let state: SampleWatch.State
+    let version = 1
+
+    static let newest = 16 * 60 + 10, beforeSync = 15 * 60 + 20
+
+    func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool { false }
+
+    func read(_ bytes: [UInt8], defaultUTCOffset: Int) -> WatchReport? {
+        let words = String(decoding: bytes, as: UTF8.self).split(separator: " ")
+        guard words.count == 2, let number = Int(words[1]) else { return nil }
+        var report = WatchReport(key: String(decoding: bytes, as: UTF8.self), utcOffset: SampleWorld.offset)
+        switch words[0] {
+        case "days": days(number, &report)
+        case "rest": report.monitoring = monitoring(from: Self.beforeSync, to: Self.newest)
+        case "night": night(world.nights[number], &report)
+        case "outing": report.activity = world.recording(of: number)
+        default: return nil
+        }
+        return report
+    }
+
+    private func days(_ week: Int, _ report: inout WatchReport) {
+        let end = week == 0 ? (state == .syncing ? Self.beforeSync : Self.newest) : (1 - week * 7) * 1440 - 5
+        let from = state == .fresh ? 14 * 60 + 45 : max((-week * 7 - 6) * 1440, world.first)
+        guard from < end else { return }
+        report.monitoring = monitoring(from: from, to: end)
+        // Charged twenty days ago; how much light each day since had.
+        let light = [0.5, 0.3, 0.9, 1.7, 1.2, 0.4, 0.3, 0.6, 0.2, 0.5, 1.8, 1.4, 0.4, 0.3, 0.5, 0.4, 0.7, 1.9, 0.5, 0.4, 2.1]
+        guard state != .fresh else { return report.battery = [BatteryReading(time: world.date(Double(end)), level: 49)] }
+        for t in stride(from: from, through: end, by: 180) {
+            let days = Double(t - (-20 * 1440 + 9 * 60)) / 1440
+            if days < 0 {
+                report.battery.append(BatteryReading(time: world.date(Double(t)), level: max(12, 44 + (days + 10) * -3.4)))
+                continue
+            }
+            let saved = light.prefix(Int(days)).reduce(0, +) * 1.1
+            report.battery.append(BatteryReading(time: world.date(Double(t)), level: (100 - days * 3.4 + saved).rounded()))
+            let hour = (t % 1440 + 1440) % 1440 / 60
+            if (9...16).contains(hour) {
+                let share = light[min(Int(days + 0.375), 20)] / 2.1
+                report.solar.append(SolarReading(time: world.date(Double(t)), level: Int(share * 90)))
+            }
+        }
+    }
+
+    /// Off the wrist from ten in the evening until after breakfast.
+    private func isOff(_ t: Int) -> Bool { state == .nosleep && t >= -115 && t < 440 }
+
+    private func monitoring(from: Int, to: Int) -> Monitoring {
+        var result = Monitoring()
+        result.utcOffset = SampleWorld.offset
+        result.restingEnergyPerDay = 1757
+        result.stepGoal = 8000
+        var before = (steps: 0.0, floors: 0.0, calories: 0.0)
+        if state == .fresh {
+            let i = (from - world.first) / 5
+            before = (world.steps[i], world.floors[i], world.calories[i])
+        }
+        for t in stride(from: from, through: to, by: 5) {
+            let i = (t - world.first) / 5, time = world.date(Double(t))
+            guard !isOff(t) else { continue }
+            result.heartRate.append(Sample(time: time, value: Int(world.heart[i].rounded())))
+            result.bodyBattery.append(Sample(time: time, value: Int(world.energy[i].rounded())))
+            result.stress.append(Sample(time: time, value: Int(world.stress[i].rounded())))
+            let day = LocalDay(time, utcOffset: SampleWorld.offset)
+            let steps = world.steps[i] - before.steps
+            result.totals.append(ActivityTotal(
+                time: time, day: day, activity: .walking, steps: Int(steps), distance: steps * 0.74,
+                activeCalories: Int(world.calories[i] - before.calories)))
+            result.climbTotals.append(ClimbTotal(
+                time: time, day: day, ascent: (world.floors[i] - before.floors) * 3.05, descent: 0))
+            if let night = world.nights.first(where: { Double(t) >= $0.start && Double(t) < $0.end }), t % 10 == 0 {
+                result.breathing.append(Sample(time: time, value: night.breathing + 0.3 * sin(Double(t) / 9)))
+                result.bloodOxygen.append(Sample(time: time, value: BloodOxygen(percent: night.oxygen)))
+            }
+        }
+        if state != .fresh {
+            for day in Int((Double(from) / 1440).rounded(.down))...Int((Double(to) / 1440).rounded(.down)) {
+                let value = [48, 50, 53, 49, 47, 48, 51][abs(day) % 7]
+                let t = min(max(day * 1440 + 420, from), to)
+                result.restingHeartRate.append(RestingHeartRate(time: world.date(Double(t)), today: value))
+            }
+        }
+        return result
+    }
+
+    private func night(_ night: SampleWorld.Rest, _ report: inout WatchReport) {
+        var sleep = Sleep()
+        sleep.start = world.date(night.start)
+        sleep.end = world.date(night.end)
+        sleep.score = SleepScore(overall: night.score)
+        sleep.stages = night.stages.map {
+            WatchData.SleepStage(start: world.date($0.start), end: world.date($0.end), level: $0.level)
+        }
+        report.sleep = sleep
+        var variability = HeartRateVariability()
+        variability.summary = HRVSummary(
+            time: world.date(night.end), weeklyAverage: 60, lastNightAverage: Double(night.variability),
+            baselineBalancedLower: 52, baselineBalancedUpper: 71, status: .balanced)
+        report.heartRateVariability = variability
+    }
+}
