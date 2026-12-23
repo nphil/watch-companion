@@ -121,7 +121,7 @@ struct AddSourceSheet: View {
     }
 
     private var field: some View {
-        TextField("Link", text: $link)
+        TextField("Link", text: $link, prompt: Text("Link").foregroundStyle(Color.ink2))
             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .submitLabel(.done).focused($isTyping).onSubmit(add)
             .padding(.horizontal, 16).frame(minHeight: 54)

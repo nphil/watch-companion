@@ -12,6 +12,7 @@ struct AppPageView: View {
     @State private var asksToDelete = false
     @State private var isDeleting = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let app: ListedApp? = book.apps.list.app(id, from: source)
@@ -60,7 +61,9 @@ struct AppPageView: View {
     @ViewBuilder
     private func about(_ app: ListedApp) -> some View {
         if let text: String = app.offer?.about, !text.isEmpty {
-            Text(text).foregroundStyle(Color.ink).lineLimit(2).padding(.top, 20).padding(.horizontal, 2)
+            // At the large accessibility sizes two lines hold only a few words: then it is shown whole.
+            let lines: Int? = textSize.isAccessibilitySize ? nil : 2
+            Text(text).foregroundStyle(Color.ink).lineLimit(lines).padding(.top, 20).padding(.horizontal, 2)
         }
     }
 

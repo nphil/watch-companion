@@ -18,7 +18,7 @@ enum SampleApps {
         let folder = URL.temporaryDirectory.appending(path: "sample-apps", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: folder)
         let web = SampleWeb(isSlow: held == nil && Show.asked.page == nil)
-        let link = SampleLink(isAway: state == .away, held: held)
+        let link = SampleLink(isAway: state == .away, isFresh: state == .fresh, held: held)
         let shop = try? AppShop(folder: folder.appending(path: "apps"), web: web, hands: link) { bytes in
             sizes[bytes.count].map { ($0, WatchApp.Kind.app) }
         }
@@ -29,7 +29,7 @@ enum SampleApps {
         let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil) { _ in }
         link.model = model
         model.meet(serial: "sample", product: watchNumber)
-        if state != .fresh { model.heard(.list(link.apps)) }
+        model.heard(.list(link.apps))
         await model.read()
         return model
     }
@@ -178,9 +178,10 @@ private final class SampleLink: AppsLink {
     private let held: Double?
     private var installs: [String: Task<Void, Never>] = [:]
 
-    init(isAway: Bool, held: Double?) {
+    /// A fresh watch has no apps yet.
+    init(isAway: Bool, isFresh: Bool, held: Double?) {
         (self.isAway, self.held) = (isAway, held)
-        let made: [(Int, String, Int)] = [
+        let made: [(Int, String, Int)] = isFresh ? [] : [
             (1, "Outland", 470_000), (2, "Sundial", 60_000), (3, "Camp Timer", 40_000), (4, "Pace Band", 110_000),
             (9, "Breadcrumbs", 75_000),
         ]

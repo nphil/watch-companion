@@ -145,7 +145,7 @@ struct AppGetButton: View {
     }
 }
 
-/// An app as it looks on the watch: its source's picture, else a calm tile from its name and kind.
+/// An app as it looks on the watch: its source's picture, else a calm tile with its initials.
 struct AppPicture: View {
     var app: ListedApp
     var size: CGFloat
@@ -159,12 +159,7 @@ struct AppPicture: View {
     private var tile: some View {
         ZStack {
             Circle().fill(Color.raised)
-            VStack(spacing: size * 0.05) {
-                Text(initials).font(.figure(size * 0.28, .semibold)).foregroundStyle(Color.ink)
-                if size > 50 {
-                    Image(systemName: app.kind.symbol).font(.system(size: size * 0.12)).foregroundStyle(Color.ink2)
-                }
-            }
+            Text(initials).font(.figure(size * 0.28, .semibold)).foregroundStyle(Color.ink)
         }
     }
 
@@ -233,16 +228,6 @@ extension WatchApp.Kind {
         case .field: "Data field"
         case .widget: "Widget"
         case .audio: "Audio"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .app, .other: "app"
-        case .face: "clock"
-        case .field: "number"
-        case .widget: "rectangle.on.rectangle"
-        case .audio: "music.note"
         }
     }
 }
