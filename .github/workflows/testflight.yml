@@ -1,6 +1,7 @@
 name: TestFlight
 
-# Only in the private GitHub copy, started by hand. Every upload needs the owner's OK first.
+# Only in the public GitHub copy, started by hand. Every upload needs the owner's OK first. Logs can be read by anyone:
+# print no names or keys, and never keep the signed app as an artifact.
 # Signs with the Apple Distribution certificate; xcodebuild registers the app ID and makes the profile through the
 # App Store Connect key. Secrets: DIST_CERT_P12 (base64), DIST_CERT_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
@@ -53,7 +54,7 @@ jobs:
           security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$DIST_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" > /dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          security find-identity -v -p codesigning "$KC"
+          security find-identity -v -p codesigning "$KC" | grep -c "Apple Distribution"
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
           echo "KEYCHAIN_PATH=$KC" >> "$GITHUB_ENV"

@@ -2,7 +2,9 @@
 
 A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 Solar 45 mm. Order of priorities: great design and UX, performance, reliability, a joy to use. The plan, the protocol notes and the recordings of the real watch live in the notes repository (`/data/home/garmin`, this checkout is its `iphone/` folder): start with `docs/IPHONE-APP-PLAN.md` there.
 
-**Private.** This repository is the source of truth and lives on the forge only. Its GitHub copy is private too and exists only to build on a Mac: no issues, no pull requests, never public.
+**Everything committed here can be read by anyone.** The forge repository is the source of truth and private; its copy `nphil/watch-companion` on GitHub is public since 2026-12-22, because GitHub's Macs are free for public code. The owner may close it again. So: no keys, addresses, serial numbers, recordings, health data or unreleased plans in files, commit messages, run logs or artifacts, and never a signed app as an artifact.
+
+**All rights reserved** (`LICENSE`): never add an open-source licence, never bring in code whose licence would bind the app (GPL, AGPL, LGPL). List what comes from others in `THIRD-PARTY-NOTICES.md`. No issues, no pull requests.
 
 ## Layout
 
@@ -23,7 +25,7 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 - Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchLink --scratch-path $CODY_SCRATCH/wl` (needs `libncurses6`; under a minute). Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
 - `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (15 s). Run it before spending Mac minutes.
 - `python3 tools/check_brand.py` before every commit. The forge runs both on every push (`.gitea/workflows/checks.yml`).
-- The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy, started by hand because Mac minutes cost money (about $0.50 a run beyond the free ones; the owner set a limit of $10 a month). Collect changes, then build once.
+- The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy runs on every push that touches the app. Push to both remotes (`origin` is the forge, `github` the copy).
 - **Every TestFlight upload needs the owner's OK.**
 
 ## Rules

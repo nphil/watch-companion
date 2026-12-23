@@ -1,8 +1,20 @@
 name: Compile
 
-# Only in the private GitHub copy, started by hand: it costs Mac minutes.
+# Only in the public GitHub copy, whose Macs are free. Logs and artifacts can be read by anyone.
 on:
+  push:
+    paths:
+      - App/**
+      - Config/**
+      - Packages/**
+      - Resources/**
+      - project.yml
+      - .github/workflows/compile.yml
   workflow_dispatch:
+
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
