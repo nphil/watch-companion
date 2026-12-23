@@ -118,7 +118,7 @@ extension WatchStore {
     public func recording(ofActivity id: String) throws -> Activity? {
         guard let row = try database.read({
             try Row.fetchOne($0, sql: """
-                SELECT file.path, file.utc_offset FROM activity JOIN file ON file.key = activity.file WHERE id = ?
+                SELECT file.path, file.utc_offset FROM activity JOIN file ON file.key = activity.file WHERE activity.id = ?
                 """, arguments: [id])
         }) else { return nil }
         let bytes = [UInt8](try Data(contentsOf: files.appending(path: row[0] as String)))
