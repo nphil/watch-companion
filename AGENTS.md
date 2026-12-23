@@ -19,7 +19,7 @@ Neutral, the same for every watch (no Apple framework, none may name a brand):
 - `Packages/WatchData`: health and activity data as every watch delivers it (`WatchReport`), and `WatchReader`, which each brand implements to turn a piece into a report. `PretendData`: a made-up reader for tests.
 - `Packages/WatchStore`: the app's memory: the pieces and everything computed from them in SQLite, what screens read, and what each destination still has to get (README). One store per watch.
 - `Packages/HomeLink`: the client of the LibreWatch integration for Home Assistant: pairing, signed messages, batches, commands, actions, which kinds of data are sent (README).
-- `Packages/ScreenData`: turns a `WatchStore` into what pages show (`Pages`), with the arithmetic of the ring (`RingLayout`, `Glide`), the words for numbers and times (`Words`) and the made-up watch (`SampleWatch`). All times are minutes on the watch's own clock, never the phone's time zone.
+- `Packages/ScreenData`: turns a `WatchStore` into what pages show (`Pages`), training included, with the arithmetic of the ring (`RingLayout`, `Glide`), the words for numbers and times (`Words`) and the made-up watch (`SampleWatch`). All times are minutes on the watch's own clock, never the phone's time zone.
 - `Packages/AppCore`: what the app decides, away from Apple's frameworks (README).
 
 One package per brand:
@@ -35,7 +35,7 @@ The app:
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/Screens`: the pages of the design, one folder per place. `RootView` shows the connecting page or the three places. `Book` is what every page reads from: the chosen watch, or a made-up one while someone looks around without a watch (or a picture is taken). `Kit` holds colours, type and shared pieces.
   - Today: `RingTime` is the one moving value; `RingDisc` is sixteen pieces that are drawn once and only rotated. Nothing that follows a finger may read data.
-- `App/FirstContact`: the page **Test** at the end of Watch: checks on the real watch that tick themselves off, numbers, journal, report and licences.
+- `App/FirstContact`: the page **Test** at the end of Watch: checks on the real watch that tick themselves off, numbers, journal, the interview of the watch (**Ask the watch**, while connected), report (journal, answers and the watch's files) and licences.
 - `design/`: `DESIGN.md` is the specification of every page, state and word; `mock/` is the same as a clickable iPhone (`node design/check/serve.mjs`, port 8181, `/mock/`); `check/` presses every control and checks layout, texts and motion. A screen is done when it matches the mock.
 - `Resources/Fonts`: Manrope in two weights, Latin letters only. `Resources/Licences`: the texts the app shows under Licences.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.

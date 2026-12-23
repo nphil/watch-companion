@@ -51,6 +51,8 @@ public struct Words: Sendable {
     public func shortWeekday(_ day: Int) -> String { style(day, .dateTime.weekday(.abbreviated)) }
     public func date(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated).day()) }
 
+    public func month(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated)) }
+
     private func style(_ day: Int, _ format: Date.FormatStyle) -> String {
         var format = format.locale(locale)
         format.timeZone = .gmt
@@ -61,6 +63,11 @@ public struct Words: Sendable {
     public func length(_ minutes: Double) -> String {
         let m = Int(minutes.rounded())
         return m < 60 ? "\(m)\u{A0}min" : "\(m / 60)\u{A0}h\u{A0}\(m % 60)\u{A0}m"
+    }
+
+    /// "40 min", "34 h": how long something still takes.
+    public func left(_ minutes: Double) -> String {
+        minutes < 60 ? length(max(minutes, 1)) : "\(Int((minutes / 60).rounded()))\u{A0}h"
     }
 
     /// "20 min ago", "2 hours ago".

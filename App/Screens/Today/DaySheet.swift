@@ -1,12 +1,15 @@
 import ScreenData
 import SwiftUI
 
+/// What a row of the day opens.
+enum DayPage: Hashable { case sleep, training }
+
 /// The rest of the shown day: its night, its steps and, today, the vitals.
 struct DaySheet: View {
     var book: Book
     var model: TodayModel
     var lift: SheetLift
-    @Binding var openSleep: Bool
+    @Binding var opened: DayPage?
     /// What the tab bar covers.
     var bottom: CGFloat
     @State private var fits = true
@@ -51,9 +54,9 @@ struct DaySheet: View {
             switch day.night {
             case .none: EmptyView()
             case .slept(let night):
-                Button { openSleep = true } label: { SleepRow(night: night, words: book.words) }.buttonStyle(PressStyle())
+                Button { opened = .sleep } label: { SleepRow(night: night, words: book.words) }.buttonStyle(PressStyle())
             case .notWorn:
-                Button { openSleep = true } label: {
+                Button { opened = .sleep } label: {
                     HStack {
                         DayTitle("Sleep")
                         Text("Not worn").foregroundStyle(Color.ink2)
@@ -65,6 +68,18 @@ struct DaySheet: View {
             }
             StepsRow(day: day, hour: Int(Clock.ofDay(model.time.told) / 60), words: book.words)
             if isToday && !model.vitals.isEmpty { VitalsRows(vitals: model.vitals, words: book.words) }
+            if isToday, let training = model.training {
+                let (title, value) = training.headline(book.words)
+                Button { opened = .training } label: {
+                    HStack(spacing: 14) {
+                        DayTitle(title)
+                        Text(value).font(.system(.headline)).monospacedDigit().foregroundStyle(Color.ink)
+                        Chevron()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(PressStyle())
+            }
         }
     }
 

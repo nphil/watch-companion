@@ -35,13 +35,8 @@ struct HomeView: View {
                     SectionTitle("Send")
                     Card {
                         ForEach(DataKind.allCases, id: \.self) { kind in
-                            Toggle(isOn: Binding { watch.kinds.contains(kind) } set: { book.send(kind, isOn: $0) }) {
-                                HStack(spacing: 14) {
-                                    Image(systemName: kind.symbol).font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
-                                    Text(kind.title).foregroundStyle(Color.ink)
-                                }
-                            }
-                            .tint(.accent).padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 60)
+                            SwitchRow(symbol: kind.symbol, title: kind.title,
+                                      isOn: Binding { watch.kinds.contains(kind) } set: { book.send(kind, isOn: $0) })
                         }
                     }
                     if !book.isSample {

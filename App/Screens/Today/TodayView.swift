@@ -6,7 +6,7 @@ struct TodayView: View {
     var book: Book
     @State private var model = TodayModel(clock: DisplayClock())
     @State private var lift = SheetLift()
-    @State private var openSleep = false
+    @State private var opened: DayPage?
 
     var body: some View {
         NavigationStack {
@@ -18,8 +18,11 @@ struct TodayView: View {
             }
             .background(Color.ground)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $openSleep) {
-                SleepView(book: book, day: Clock.day(of: model.time.told))
+            .navigationDestination(item: $opened) { page in
+                switch page {
+                case .sleep: SleepView(book: book, day: Clock.day(of: model.time.told))
+                case .training: TrainingView(book: book)
+                }
             }
         }
         .task(id: book.edition) { await model.load(book) }
@@ -43,7 +46,7 @@ struct TodayView: View {
             .frame(maxWidth: .infinity)
             .offset(y: top + 60)
             .modifier(BehindSheet(lift: lift))
-            DaySheet(book: book, model: model, lift: lift, openSleep: $openSleep, bottom: bottom)
+            DaySheet(book: book, model: model, lift: lift, opened: $opened, bottom: bottom)
                 .frame(height: max(size.height - top - 56, 0))
                 .modifier(Lifted(lift: lift, open: top + 56, closed: buttons + 46 + 16))
             LinearGradient(stops: BarFade.stops(.panel), startPoint: .top, endPoint: .bottom)
@@ -69,7 +72,8 @@ struct TodayView: View {
         switch asked.page {
         case "today": if let minute = asked.value { model.time.go(to: Double(Clock.day(of: book.now)) * 1440 + minute) }
         case "up": lift.settle(open: true)
-        case "sleep": openSleep = true
+        case "sleep": opened = .sleep
+        case "training": opened = .training
         default: break
         }
     }

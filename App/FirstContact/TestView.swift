@@ -2,33 +2,55 @@ import SwiftUI
 import UserNotifications
 import WatchStore
 
-/// The screen of the first test build: find the watch, then tick off what has to work before anything else is built.
 /// What has to work on a real watch, the numbers to hold against it, and what to send when something does not.
 struct TestView: View {
     @Bindable var link: LinkModel
     let trial: Trial
     @State private var readings: Readings?
     @State private var files: [URL] = []
+    /// For a picture of a running interview.
+    private let asked = Show.asked.page == "test" ? Show.asked.value.map { (done: Int($0), of: 80) } : nil
 
     var body: some View {
         List {
-            Checks(link: link, trial: trial)
-            if let readings, readings.newest != nil { Numbers(readings: readings) }
-            Section {
-                NavigationLink("Journal") { JournalView(journal: link.journal) }
-                ShareLink("Share report", items: [link.journal.file] + files)
-                Button("Reconnect") { link.reconnect() }
-                Toggle("Notifications through this app", isOn: $link.offersNotifications)
-                Button("Start over", role: .destructive) { trial.startOver() }
+            Group {
+                Checks(link: link, trial: trial)
+                if let readings, readings.newest != nil { Numbers(readings: readings) }
+                Section {
+                    NavigationLink("Journal") { JournalView(journal: link.journal) }
+                    ShareLink("Share report", items: [link.journal.file] + [link.interviewFile].compactMap(\.self) + files)
+                    if link.phase == .ready || asked != nil { InterviewRow(link: link, progress: asked ?? link.interviewed) }
+                    Button("Reconnect") { link.reconnect() }
+                    Toggle("Notifications through this app", isOn: $link.offersNotifications)
+                    Button("Start over", role: .destructive) { trial.startOver() }
+                }
+                Section { NavigationLink("Licences") { LicencesView() } }
             }
-            Section { NavigationLink("Licences") { LicencesView() } }
+            .listRowBackground(Color.panel)
         }
+        .scrollContentBackground(.hidden).background(Color.ground)
         .task(id: link.dataVersion) {
             readings = await link.read { try Readings($0) }
             files = await link.read { try $0.fileURLs() } ?? []
         }
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct InterviewRow: View {
+    let link: LinkModel
+    let progress: (done: Int, of: Int)?
+
+    var body: some View {
+        Button { Task { await link.interview() } } label: {
+            LabeledContent {
+                if let (done, all) = progress { Text("\(done) of \(all)").monospacedDigit() }
+            } label: {
+                Text("Ask the watch").foregroundStyle(Color.accentColor)
+            }
+        }
+        .disabled(progress != nil)
     }
 }
 

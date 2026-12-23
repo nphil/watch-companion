@@ -37,6 +37,16 @@ struct SampleTests {
         #expect(vitals.map { $0.value.rounded() } == [48, 64, 14, 95])
     }
 
+    @Test func training() throws {
+        let sample = try Self.sample(.normal)
+        let page = try #require(try sample.pages.training(now: sample.now))
+        #expect(page.recovery?.left == 34 * 60 && page.recovery?.end == Self.midnight + 2 * 1440 + 132)
+        #expect((0.04...0.06).contains(page.recovery?.share ?? 0))
+        #expect(page.load?.weeks == [286, 341, 305, 392, 418, 377, 446, 512] && page.load?.optimal == 320...560)
+        #expect(page.fitness?.course.count == 12 && page.fitness?.value == 49)
+        #expect(try Self.sample(.fresh).pages.training(now: sample.now) == nil)
+    }
+
     @Test func sleepAndActivities() throws {
         let sample = try Self.sample(.normal), pages = sample.pages
         let ring = try pages.ring(around: nil, keeping: Ring(), isNew: false)

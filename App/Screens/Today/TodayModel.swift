@@ -7,6 +7,7 @@ import ScreenData
 final class TodayModel {
     private(set) var ring = Ring()
     private(set) var vitals: [Vital] = []
+    private(set) var training: TrainingPage?
     /// Goes up when the ring's data changed.
     private(set) var version = 0
     private(set) var measures = Ring().measures
@@ -19,18 +20,19 @@ final class TodayModel {
     init(clock: any FrameClock) { time = RingTime(clock: clock) }
 
     func load(_ book: Book) async {
-        let edition = book.edition, today = book.today
+        let edition = book.edition, today = book.today, now = book.now
         guard edition != self.edition, !isReading else { return }
         isReading = true
         let old = edition.isSample == self.edition?.isSample ? ring : Ring()
         let around = old.range == nil || time.isLive ? nil : time.told
         let found = await book.read { pages in
-            (try pages.ring(around: around, keeping: old, isNew: true), try pages.vitals(on: today))
+            (try pages.ring(around: around, keeping: old, isNew: true), try pages.vitals(on: today), try pages.training(now: now))
         }
         isReading = false
         if let found {
             take(found.0, jumps: old.range == nil)
             vitals = found.1
+            training = found.2
         }
         // Before the first data the ring is empty and stands at this minute.
         if ring.range == nil { time.set(book.now...book.now, jumps: true) }

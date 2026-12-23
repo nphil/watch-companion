@@ -109,7 +109,7 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - Below: name, day and times, three figures, "Heart rate zones" with the time in each of the same four steps and colours, counted from the same readings, then rows: speed or pace, heart rate, calories.
 - VoiceOver: adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %.
 
-**Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot.
+**Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
 
 ## Apps
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
@@ -145,7 +145,7 @@ A change is made at once on the phone and sent by itself; only the small sync gl
 Nothing is lost and nothing has to be pressed: while home does not answer, the phone keeps everything and sends it later by itself. That is **never** shown on Today and never as an alert, because being away is normal.
 
 ### Apple Health
-Only the switches, one for each kind of reading. Energy and stress are not in the list; Apple Health has no place for them.
+Only the switches, one for each kind of reading the watch has given: Heart rate, HRV, Sleep, Steps and floors, Distance, Calories, Activities, Blood oxygen, Breathing. Under one that is on but forbidden in the iPhone's settings stands "Not allowed". Energy and stress are not in the list; Apple Health has no place for them.
 
 ## What the watch can do
 The app is not made for one watch. Each watch comes with a list of what it can do; a page asks **"can it?"**, never "which watch is it?". `mock/js/watches.js` holds the lists.
@@ -160,7 +160,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | HRV, breathing, blood oxygen | That row leaves Vitals, Sleep and Apple Health. Resting heart rate always stays. |
 | Sleep stages | The night is one colour on the ring and one bar in Sleep, without the four lengths. |
 | Floors | The day's row keeps calories. "Steps, floors" becomes "Steps". |
-| Training load | Recovery on Today and in Activities, and the Training page, leave. |
+| Training load | Its card leaves. Without recovery and VO2 max too, the row on Today and in Activities and the Training page leave. |
 | Height | An activity shows heart bars alone; the climb comes from the map when there is a route. |
 | Apps | The Apps place leaves the tab bar: three places, each wider. |
 | Find watch | The button leaves; Sync follows the battery. |
@@ -182,7 +182,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Today: Sleep; sleep stages on the ring | watch file | "Sleep, Not worn", or no row at all in the first hours |
 | Vitals, their value | watch file | the row leaves; with none left, Vitals leaves |
 | Vitals, the pale usual range | HRV: watch file; the others computed after three weeks | only the value |
-| Recovery on Today, Activities, Training | watch file | the rows and the Recovery card leave |
+| Recovery on Today, Activities, Training | watch file | the card leaves; the rows name the next value of Training, or leave |
 | Sleep: length, stages, score, lowest heart rate | watch file | "Not worn" and the hours; no score, no line for it |
 | Sleep: usual length, last 7 nights | computed | no tick and no key; empty nights |
 | Activities: name, route, distance, climb, time, heart rate, calories, laps | watch file | the figure leaves; without a route the ring stands in the map's place |
