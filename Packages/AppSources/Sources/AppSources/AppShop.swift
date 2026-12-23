@@ -92,15 +92,21 @@ public actor AppShop {
         changed()
     }
 
-    /// Reads every list again. One that does not answer stays as it was.
-    public func refresh() async {
+    /// Reads every list again. One that does not answer stays as it was, and the result is false.
+    @discardableResult
+    public func refresh() async -> Bool {
+        var isRead = true
         for address in memory.sources.map(\.address) {
-            guard var source = try? await fetch(address),
-                  let index = memory.sources.firstIndex(where: { $0.address == address }) else { continue }
+            guard var source = try? await fetch(address) else {
+                isRead = false
+                continue
+            }
+            guard let index = memory.sources.firstIndex(where: { $0.address == address }) else { continue }
             source.isAutomatic = memory.sources[index].isAutomatic
             memory.sources[index] = source
         }
         changed()
+        return isRead
     }
 
     private func find(_ url: URL) async throws -> AppSource {

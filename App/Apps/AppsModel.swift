@@ -54,7 +54,7 @@ final class AppsModel {
     @ObservationIgnored private var leaving: Set<String> = []
     @ObservationIgnored private var mapTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var refreshed = Date.distantPast
-    /// The person asked for this app just now: open it when it has arrived.
+    /// The person asked for this app just now: open it once it has arrived.
     @ObservationIgnored private var wish: (id: String, until: Date)?
 
     /// What the shop hears, one after the other in the order it happened.
@@ -139,18 +139,15 @@ final class AppsModel {
             watchApps = apps
             keep(apps)
             settle()
-            // An app that was new to the watch is known only now.
-            if let wish { openIfWished(wish.id) }
             if let shop {
                 let product = product
                 Task { await shop.updateByItself(apps.apps, on: product) }
             }
         case .sending:
             break
-        case .installed(let id):
+        case .installed:
             note("Apps: installed")
             installs += 1
-            openIfWished(id)
             Task { await link.askApps() }
         case .failed(_, let failure):
             note("Apps: not installed, \(failure.rawValue)")
@@ -176,12 +173,17 @@ final class AppsModel {
 
     // MARK: What the screens do
 
-    /// Reads the sources again, unless that happened within `age` seconds.
-    func refresh(olderThan age: TimeInterval = 0) async {
-        guard let shop, Date.now.timeIntervalSince(refreshed) > age else { return }
+    /// Reads the sources again, unless that happened within `age` seconds. False when one does not answer: the next
+    /// call tries again, however soon.
+    @discardableResult
+    func refresh(olderThan age: TimeInterval = 0) async -> Bool {
+        guard let shop, Date.now.timeIntervalSince(refreshed) > age else { return true }
         refreshed = .now
-        await shop.refresh()
+        // A task of its own: leaving the page must not cut it off.
+        let isRead = await Task { await shop.refresh() }.value
+        if !isRead { refreshed = .distantPast }
         await read()
+        return isRead
     }
 
     /// The page Apps came up, or the watch came or went while it is up.
@@ -190,10 +192,10 @@ final class AppsModel {
         await refresh(olderThan: 300)
     }
 
-    /// Pulling a page down.
-    func pull() async {
+    /// Pulling a page down. False when a source does not answer.
+    func pull() async -> Bool {
         await link.askApps()
-        await refresh()
+        return await refresh()
     }
 
     /// Get, Update and Try again.
@@ -279,9 +281,11 @@ final class AppsModel {
                 mapJobs[map.id] = nil
                 maps = shelf.maps
                 note("Outland: map added")
-                if isWatchThere, Date.now < until {
-                    wish = (app, until)
-                    openIfWished(app)
+                if isWatchThere {
+                    switch list.app(app)?.button {
+                    case .moving, .waiting: wish = (app, until)  // on its way itself: once it has arrived
+                    default: open(app, until: until)
+                    }
                 }
             } catch {
                 // Stopped by the person: the job is gone already.
@@ -336,6 +340,8 @@ final class AppsModel {
         }
         if next != before { list = next }
         if cards != self.cards { self.cards = cards }
+        // Not before: while an update is on its way, the list shows the version before it.
+        if let wish, next.app(wish.id)?.button == .installed { open(wish.id, until: wish.until) }
     }
 
     private func leave(_ id: String) {
@@ -350,13 +356,13 @@ final class AppsModel {
         if case .moving(let before) = mapJobs[id], share > before { mapJobs[id] = .moving(share) }
     }
 
-    /// Opening an app changes what the watch shows, so only right after the person asked for it, with the app in front.
-    private func openIfWished(_ id: String) {
-        guard let wish, wish.id == id else { return }
-        guard Date.now < wish.until, UIApplication.shared.applicationState != .background,
+    /// Opens Outland on the watch, where it takes the maps that wait for it. That changes what the watch shows, so only
+    /// right after the person asked for something, with this app in front.
+    private func open(_ id: String, until: Date) {
+        wish = nil
+        guard Date.now < until, UIApplication.shared.applicationState != .background,
               list.app(id)?.offer?.feature == Self.outland, list.app(id)?.onWatch != nil,
               shelf?.isWaitingForWatch == true else { return }
-        self.wish = nil
         Task { await link.openApp(id: id) }
     }
 

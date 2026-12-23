@@ -111,9 +111,10 @@ struct AppsView: View {
     }
 
     private func pull() async {
-        let synced: Bool = await book.sync()
-        await book.apps.pull()
-        book.apps.answer = synced ? "Up to date" : "Watch not connected"
+        async let sync: Book.SyncResult = book.sync()
+        let isRead: Bool = await book.apps.pull()
+        let result: Book.SyncResult = await sync
+        book.apps.answer = !isRead && result != .away ? "No connection" : result.words
     }
 
     private func showAsked() async {

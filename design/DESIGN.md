@@ -236,7 +236,7 @@ A value that does not exist is left out together with its label. No empty chart,
 | **Syncing** `syncing` | The last data stays, with "Syncing" and the small turning glyph beside the date. When the rest has arrived the ring turns itself up to now, once. If a finger is on it, or it was turned back, it stays where it is. |
 | **Home not answering** `nohome` | Today is unchanged. Only Watch and the Home Assistant page say "Not connected". |
 
-Opening the app starts a sync. Pulling down on Activities, Apps or Watch asks for one: the glyph fills with the pull, turns, and answers once with "Up to date" or "Watch not connected".
+Opening the app starts a sync. Pulling down on Activities, Apps or Watch asks for one: the glyph fills with the pull, turns, and answers once with "Up to date" or "Watch not connected". Apps reads the sources as well, and says "No connection" when one does not answer. While an app is on its way to the watch, the sync follows it. One that is not done after 30 s goes on by itself, and the pull ends without an answer: "Up to date" is said only when it is true.
 
 ## Shared rules
 **Colour.** `mock/css/tokens.css` is the only source, for both themes. Heart is rose, energy and battery teal, stress peach, sun gold, the accent is for the one main button and for selection, `s0` to `s3` are awake, light, REM, deep. Text keeps 4.5:1 and marks 3:1 on background and card.
@@ -289,7 +289,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
-| Short answers | Up to date, Watch not connected, Waiting for watch, Source added, Source removed, Outland deleted, Not deleted |
+| Short answers | Up to date, Watch not connected, No connection, Waiting for watch, Source added, Source removed, Outland deleted, Not deleted |
 
 "Energy" is our word for the watch's body energy score, whose usual name is a maker's trademark.
 

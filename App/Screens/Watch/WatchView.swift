@@ -147,8 +147,8 @@ struct WatchView: View {
     }
 
     private func pull() async {
-        let synced: Bool = await book.sync()
-        answer = synced ? "Up to date" : "Watch not connected"
+        let result: Book.SyncResult = await book.sync()
+        answer = result.words
     }
 
     private func openSettings() {

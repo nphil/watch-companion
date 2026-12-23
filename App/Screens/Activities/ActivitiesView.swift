@@ -51,7 +51,7 @@ struct ActivitiesView: View {
                     .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
                 }
                 .fadesUnderBar()
-                .refreshable { answer = await book.sync() ? "Up to date" : "Watch not connected" }
+                .refreshable { answer = await book.sync().words }
             }
             .background(Color.ground)
             .modifier(Answer(text: $answer))

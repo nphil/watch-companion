@@ -143,6 +143,19 @@ struct AppShopTests {
         #expect(street.hands.cancelled.withLock { $0 } == [outland] && street.hands.got.withLock { $0.isEmpty })
     }
 
+    @Test func saysWhenASourceDoesNotAnswer() async throws {
+        let street = Street(), shop = try street.shop()
+        #expect(await shop.refresh(), "nothing to read")
+        street.publish([("0.3", appFile())])
+        try await shop.add(Street.address)
+        #expect(await shop.refresh())
+        let known = await shop.sources
+        street.web.pages.withLock { $0 = [:] }
+        let isRead = await shop.refresh()
+        #expect(!isRead)
+        #expect(await shop.sources == known && known.count == 1)
+    }
+
     @Test func findsUpdatesByTheSizeOfTheFile() async throws {
         let street = Street(), shop = try street.shop()
         street.publish([("0.3", appFile()), ("0.2", appFile(size: 400))])

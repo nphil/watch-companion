@@ -21,6 +21,8 @@ public struct GarminConversation: WatchConversation {
     private var decoder = FrameDecoder()
     private var exchange = StructuredExchange()
     private var sync: FileSync?
+    /// Asked for while an app was on its way: it follows the app.
+    private var nextSync: (marksSynced: Bool, wish: @Sendable (WatchPiece) -> PieceWish)?
     private var settings: SettingsExchange
     private var apps = AppsExchange()
     private var events: [WatchEvent] = []
@@ -51,7 +53,8 @@ public struct GarminConversation: WatchConversation {
 
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
-        (stage, channel, decoder, exchange, sync) = (.clearing, nil, FrameDecoder(), StructuredExchange(), nil)
+        (stage, channel, decoder, exchange) = (.clearing, nil, FrameDecoder(), StructuredExchange())
+        (sync, nextSync) = (nil, nil)
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
         introductionEnds = now + Self.introductionTime
@@ -86,6 +89,9 @@ public struct GarminConversation: WatchConversation {
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
         }
+        if let next = nextSync, !apps.isInstalling {
+            startSync(marksSynced: next.marksSynced, wish: next.wish, now: now)
+        }
         // One question about the settings and one about the apps at a time, after a sync. An app on its way goes first.
         if stage == .ready, sync == nil {
             if !apps.isUploading, let (job, message) = settings.next() {
@@ -104,7 +110,8 @@ public struct GarminConversation: WatchConversation {
 
     public func hasPacket(now: Double) -> Bool {
         stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true
-            || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading) || apps.isDue(now: now))))
+            || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading) || apps.isDue(now: now)
+                || (nextSync != nil && !apps.isInstalling))))
     }
 
     public var deadline: Double? {
@@ -165,7 +172,9 @@ public struct GarminConversation: WatchConversation {
 
     /// Offers the watch's FIT files; its other files are of no use to the app.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double) {
-        guard stage == .ready, sync == nil, !apps.isUploading else { return }
+        guard stage == .ready, sync == nil else { return }
+        guard !apps.isInstalling else { return nextSync = (marksSynced, wish) }
+        nextSync = nil
         sync = FileSync(resuming: cutOff, marksSynced: marksSynced) { $0.kind.type == 128 ? wish($0.piece) : .ignore }
         cutOff = nil
         perform(sync?.start(now: now) ?? [])
@@ -211,7 +220,7 @@ public struct GarminConversation: WatchConversation {
 
     private mutating func fail(_ failure: LinkFailure) {
         if sync != nil { events.append(.sync(.failed)) }
-        (cutOff, sync) = (unfinished, nil)
+        (cutOff, sync, nextSync) = (unfinished, nil, nil)
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
         events += settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
         events += apps.installing.map { .apps(.failed(id: $0, .interrupted)) }

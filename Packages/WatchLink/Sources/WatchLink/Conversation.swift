@@ -43,7 +43,7 @@ public protocol WatchConversation: Sendable {
     mutating func findWatch(seconds: Int)
     mutating func stopFinding()
     /// Fetches the wanted pieces, one after the other. Marking them as synced hides them from the maker's own app.
-    /// Does nothing before `ready` or while a sync is running.
+    /// Does nothing before `ready` or while a sync is running; an app on its way to the watch goes first.
     mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double)
     var isSyncing: Bool { get }
     /// Answers `SyncEvent.received`: the piece is safely on disk, or could not be kept.

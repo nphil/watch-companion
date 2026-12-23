@@ -25,6 +25,22 @@ final class Book {
         var kinds: Set<DataKind>
     }
 
+    /// How asking the watch for what is new went.
+    enum SyncResult {
+        case done, away
+        /// It takes longer and goes on by itself.
+        case underWay
+
+        /// The short answer to pulling a page down.
+        var words: String? {
+            switch self {
+            case .done: "Up to date"
+            case .away: "Watch not connected"
+            case .underWay: nil
+            }
+        }
+    }
+
     /// Where data comes from and which edition of it: the cue to read again.
     struct Edition: Equatable {
         var isSample: Bool
@@ -140,19 +156,19 @@ final class Book {
 
     // MARK: Doing
 
-    /// Asks the watch for what is new. False when it is not there.
-    func sync() async -> Bool {
+    /// Asks the watch for what is new.
+    func sync() async -> SyncResult {
         guard let sample else {
             let before = link.lastSync
-            guard await link.syncNow() else { return false }
-            let arrival = Task { [link] in
+            guard await link.syncNow() else { return .away }
+            let arrival = Task { [link] () -> SyncResult in
                 for await (last, isThere) in Observations({ (link.lastSync, link.phase == .ready) }) {
-                    if last != before { break }
-                    if !isThere { return false }
+                    if last != before { return .done }
+                    if !isThere { return .away }
                 }
-                return true
+                return .underWay
             }
-            // A long first sync goes on by itself; the page does not wait for its end.
+            // The first sync is long, and one behind a big app waits: the page does not stay for the end.
             let limit = Task {
                 try await Task.sleep(for: .seconds(30))
                 arrival.cancel()
@@ -160,10 +176,10 @@ final class Book {
             defer { limit.cancel() }
             return await arrival.value
         }
-        guard sample.state == .syncing else { return sample.state != .away }
+        guard sample.state == .syncing else { return sample.state == .away ? .away : .done }
         try? sample.finishSync()
         sampleVersion += 1
-        return true
+        return .done
     }
 
     /// False when no watch answers.

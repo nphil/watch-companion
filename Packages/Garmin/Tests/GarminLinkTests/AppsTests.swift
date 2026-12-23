@@ -139,24 +139,38 @@ struct AppsTests {
         #expect(end(tooLate.events) == .installed(id: Self.id))
     }
 
-    /// Reading the watch and sending to it never overlap.
-    @Test func waitsForASync() {
+    /// Reading the watch and sending to it never overlap, and neither is forgotten.
+    @Test func takesTurnsWithASync() {
         let file = PretendGarmin.File(index: 9, kind: .monitoring, stamp: 1, bytes: Array(repeating: 1, count: 9000))
-        var order: [String] = []
-        _ = talk(prepare: { $0.files = [file] }, react: { phone, event, now in
-            switch event {
-            case .sync(.received): phone.stored(true, now: now)
-            case .sync(.finished): order.append("sync")
-            case .apps(.sending(_, 0)):
-                order.append("app")
-                phone.startSync(marksSynced: false, wish: { _ in .fetch }, now: now)  // not now
-            default: break
-            }
-        }) {
-            $0.startSync(marksSynced: false, wish: { _ in .fetch }, now: 60)
-            $0.install(Self.app)
+        /// A sync is asked for before an app, and again while that is on its way.
+        func turns(cancels: Bool = false, _ prepare: (inout PretendGarmin) -> Void = { _ in }) -> [String] {
+            var order: [String] = []
+            let watch = talk(prepare: { $0.files = [file]; prepare(&$0) }, react: { phone, event, now in
+                switch event {
+                case .sync(.received): phone.stored(true, now: now)
+                case .sync(.finished): order.append("sync")
+                case .apps(.sending(_, 0)):
+                    order.append("app")
+                    phone.startSync(marksSynced: false, wish: { _ in .fetch }, now: now)
+                    if cancels { phone.cancelInstall(id: Self.id) }
+                case .apps(.installed): order.append("installed")
+                case .apps(.failed): order.append("failed")
+                default: break
+                }
+            }) {
+                $0.startSync(marksSynced: false, wish: { _ in .fetch }, now: 60)
+                $0.install(Self.app)
+            }.watch
+            // The watch hears how the app ended before the next sync begins.
+            let told = watch.heard.filter { $0.kind == .systemEvent }.compactMap(\.payload.first)
+            let isInOrder = told.last == SystemEvent.syncComplete.rawValue
+            return isInOrder ? order : order + ["told too late"]
         }
-        #expect(order == ["sync", "app"])
+        #expect(turns() == ["sync", "app", "installed", "sync"])
+        #expect(turns(cancels: true) == ["sync", "app", "failed", "sync"])
+        #expect(turns { $0.apps.takesFiles = false } == ["sync", "app", "failed", "sync"])
+        #expect(turns { $0.apps.stallsAt = FileUpload.pieceSize } == ["sync", "app", "failed", "sync"])
+        #expect(turns { $0.apps.looksUntilListed = 100 } == ["sync", "app", "failed", "sync"])
     }
 
     @Test func removesAndOpens() {

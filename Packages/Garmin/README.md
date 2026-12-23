@@ -22,7 +22,8 @@ Linux.
     format. The answer goes out in pieces as large as the watch's own (its message limit minus 38 bytes): 375 bytes
     each, as other messages use, would be about ten times slower. Not yet tried on the real watch.
   - **Apps** (`AppsExchange`, structured exchange service 3; `FileUpload`): list, open, remove, and put one on the
-    watch, one thing at a time and never beside a sync. An app travels as a file of kind 255/17: ask for a place
+    watch, one thing at a time and never beside a sync: one asked for meanwhile starts once the app was seen on the
+    watch, or failed. An app travels as a file of kind 255/17: ask for a place
     (message 5005), ask where to start (5003), then pieces of 3969 bytes (5004), each with the checksum of everything
     so far. It counts as installed once the watch lists its ID with the exact size of the file, which also tells an
     update from the version before. The way of the message pieces is the one Gadgetbridge took with this watch

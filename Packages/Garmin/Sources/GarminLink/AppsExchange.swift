@@ -34,6 +34,8 @@ struct AppsExchange: Sendable {
 
     /// A file is on its way: other questions wait.
     var isUploading: Bool { upload != nil }
+    /// From the start of a file until its app was seen on the watch, or the watch heard that it ends: a sync waits.
+    var isInstalling: Bool { upload != nil || unseen != nil || !outbox.isEmpty }
 
     var deadline: Double? {
         [question?.until, upload?.file.deadline, question == nil ? unseen?.next : nil].compactMap(\.self).min()
