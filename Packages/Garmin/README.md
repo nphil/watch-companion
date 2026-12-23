@@ -27,8 +27,10 @@ Linux.
     (message 5005), ask where to start (5003), then pieces of 3969 bytes (5004), each with the checksum of everything
     so far. It counts as installed once the watch lists its ID with the exact size of the file, which also tells an
     update from the version before. The way of the message pieces is the one Gadgetbridge took with this watch
-    (0.9 MB in 24 s, 2026-12-19); **not yet tried from here on the real watch**. The watch also knows a second, faster
-    way (a data channel of its own), which is not built. Hand-installed apps have version 0 in the list.
+    (0.9 MB in 24 s, 2026-12-19), and it works from here on the real watch: the app updated Outland (24 KB,
+    2026-12-23). A new app, a large file and an interrupted one were only tried with `PretendGarmin`. The watch also
+    knows a second, faster way (a data channel of its own), which is not built. Hand-installed apps have version 0 in
+    the list.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
