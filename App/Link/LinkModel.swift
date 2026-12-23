@@ -175,6 +175,9 @@ final class LinkModel {
         return store.map { HomeService.Source(store: $0, isConnected: phase == .ready) }
     }
 
+    /// Asks the watch for the settings pages that no screen shows yet. Its answers go into the report.
+    func readForReport() { settings.readForReport(kind.pagesForReport) }
+
     /// The watch's answers about its settings, for the report. Nil before there are any.
     var settingsAnswers: URL? {
         let file = SettingsAnswers(folder: .applicationSupportDirectory).file

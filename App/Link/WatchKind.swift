@@ -45,4 +45,7 @@ struct WatchKind: Sendable {
     let appFile: AppShop.Reader?
     /// Nil for a brand without a store.
     let appStore: AppStoreAddresses?
+    /// Settings pages no screen of the app leads to yet: the page Test reads them for the report. Only pages the
+    /// maker's own app opens, too.
+    let pagesForReport: [Int]
 }

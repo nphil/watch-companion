@@ -71,6 +71,16 @@ final class SettingsModel {
         source?.ask(address)
     }
 
+    /// Pages asked for only to be in the report, and how many of them are through.
+    private(set) var forReport: [Int] = []
+    var readForReport: Int { forReport.count { live.contains($0) || failed.contains($0) } }
+
+    func readForReport(_ pages: [Int]) {
+        forReport = pages.filter { !memory.avoids($0, software: software) }
+        live.subtract(forReport)
+        for page in forReport { open(SettingsAddress(page: page)) }
+    }
+
     func appeared(_ page: Int) {
         onScreen.append(page)
     }
@@ -107,6 +117,7 @@ final class SettingsModel {
     func disconnected() {
         live = []
         failed = []
+        forReport = []
         (hasAskedFirst, message, leaving) = (false, nil, nil)
     }
 

@@ -16,6 +16,7 @@ struct TestView: View {
                 if let readings, readings.newest != nil { Numbers(readings: readings) }
                 Section {
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
+                    ReadSettings(link: link)
                     ShareLink("Share report", items: [link.journal.file] + [link.settingsAnswers].compactMap(\.self) + files)
                     Button("Reconnect") { link.reconnect() }
                     Button("Start over", role: .destructive) { trial.startOver() }
@@ -32,6 +33,21 @@ struct TestView: View {
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
         .settles("test")
+    }
+}
+
+/// Reads the watch's settings pages for the report, and says how far it is.
+private struct ReadSettings: View {
+    let link: LinkModel
+
+    var body: some View {
+        let all: Int = link.settings.forReport.count, done: Int = link.settings.readForReport
+        Button { link.readForReport() } label: {
+            LabeledContent("Read settings") {
+                if all > 0 { Text(done < all ? "\(done) of \(all)" : "Done").monospacedDigit() }
+            }
+        }
+        .disabled(link.phase != .ready || done < all)
     }
 }
 
