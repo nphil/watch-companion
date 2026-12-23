@@ -5,13 +5,7 @@ import Testing
 import WatchData
 @testable import WatchStore
 
-/// `PretendReader` with lines of its own for training values and a workout:
-///
-///     recovery <time> <minutes>
-///     acute <time> <load>
-///     week <time> <load> <band's low> <band's high>
-///     vo2 <time> <value> <sport>
-///     workout <start> <seconds> <lowest heart rate>    a point every 20 s: the lowest, 2 more, 4 more
+/// `PretendReader`, or what the first store made of the same pieces.
 struct TrainingReader: WatchReader {
     var version = 1
     /// False reads as the first store did: no training values, and nothing from a recording but its summary.
@@ -19,36 +13,12 @@ struct TrainingReader: WatchReader {
     var workouts = true
 
     func read(_ bytes: [UInt8], defaultUTCOffset: Int) -> WatchReport? {
-        var rest: [Substring] = []
-        var metrics = TrainingMetrics()
-        var activity: Activity?
-        for line in String(decoding: bytes, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false) {
-            let words = line.split(separator: " ")
-            let numbers = words.dropFirst().compactMap { Int($0) }
-            let time = Date(timeIntervalSince1970: Double(numbers.first ?? 0))
-            switch words.first {
-            case "recovery": metrics.recovery.append(RecoveryTime(start: time, minutes: numbers[1]))
-            case "acute": metrics.load.append(TrainingLoad(time: time, acute: numbers[1]))
-            case "week":
-                metrics.status.append(TrainingStatus(time: time, weeklyLoad: numbers[1], targetLoadMinimum: numbers[2],
-                                                     targetLoadMaximum: numbers[3]))
-            case "vo2":
-                metrics.vo2Max.append(VO2Max(time: time, value: Double(numbers[1]), sport: numbers[2]))
-            case "workout":
-                var recording = Activity()
-                recording.sessions = [ActivitySession(sport: .running, start: time, timerTime: Double(numbers[1]))]
-                for second in stride(from: 0, to: learned ? numbers[1] : 0, by: 20) {
-                    recording.track.append(TrackPoint(time: time + Double(second),
-                                                      heartRate: numbers[2] + second % 60 / 10))
-                }
-                activity = recording
-            default: rest.append(line)
-            }
+        guard var report = PretendReader().read(bytes, defaultUTCOffset: defaultUTCOffset) else { return nil }
+        if !learned {
+            report.metrics = nil
+            report.activity?.track = Track()
         }
-        guard var report = PretendReader().read(Array(rest.joined(separator: "\n").utf8),
-                                                defaultUTCOffset: defaultUTCOffset) else { return nil }
-        if learned, metrics != TrainingMetrics() { report.metrics = metrics }
-        if workouts { report.activity = activity }
+        if !workouts { report.activity = nil }
         return report
     }
 
@@ -64,14 +34,14 @@ private func at(_ day: Int, _ hour: Int = 12) -> Int { unixMidnight + day * 8640
 
 struct TrainingValueTests {
     @Test func nothingIsKnownWithoutAWatchSayingIt() throws {
-        let store = try Scratch().store
+        let scratch = try Scratch(), store = scratch.store
         #expect(try store.recovery() == nil)
         #expect(try store.trainingLoad(weeks: 8, before: at(0)).isEmpty)
         #expect(try store.vo2Max(from: 0, to: .max).isEmpty)
     }
 
     @Test func theNewestRecoveryCountsAlsoWhenItEnded() throws {
-        let scratch = try Scratch(reader: TrainingReader()), store = scratch.store
+        let scratch = try Scratch(), store = scratch.store
         try store.importFile(file(["recovery \(at(0)) 90"], created: at(0)), defaultUTCOffset: 0)
         try store.importFile(file(["recovery \(at(-3)) 600"], created: at(1)), defaultUTCOffset: 0)
         let recovery = try #require(try store.recovery())
@@ -79,7 +49,7 @@ struct TrainingValueTests {
     }
 
     @Test func oneLoadAWeekWithItsBand() throws {
-        let scratch = try Scratch(reader: TrainingReader()), store = scratch.store
+        let scratch = try Scratch(), store = scratch.store
         try store.importFile(file([
             "acute \(at(-18)) 100",
             "week \(at(-6, 0)) 200 150 300", "week \(at(-1)) 250 160 320", "acute \(at(0)) 999",
@@ -97,7 +67,7 @@ struct TrainingValueTests {
     }
 
     @Test func oneVO2MaxADayAndCyclingApart() throws {
-        let scratch = try Scratch(reader: TrainingReader()), store = scratch.store
+        let scratch = try Scratch(), store = scratch.store
         try store.importFile(file(["vo2 \(at(-9, 8)) 45 1", "vo2 \(at(-9, 9)) 46 1", "vo2 \(at(-9, 10)) 60 2",
                                    "vo2 \(at(0)) 47 1"], created: at(0)), defaultUTCOffset: 0)
         #expect(try store.vo2Max(from: 0, to: at(1)) == [Point(time: at(-9, 9), value: 46),
@@ -111,7 +81,7 @@ struct WorkoutHeartRateTests {
     let workout = file(["workout \(at(0, 10)) 300 150"], created: at(0, 10))
 
     @Test func theRecordingFillsOnlyWhatTheAllDayDataLacks() throws {
-        let scratch = try Scratch(reader: TrainingReader()), store = scratch.store
+        let scratch = try Scratch(), store = scratch.store
         try store.importFile(workout, defaultUTCOffset: 0)
         #expect(try store.samples(.heartRate, from: 0, to: .max / 2)
             == (0..<5).map { Point(time: at(0, 10) + $0 * 60, value: 152) })
@@ -137,7 +107,7 @@ struct WorkoutHeartRateTests {
     }
 
     @Test func theMinutesVanishWithTheirActivity() throws {
-        let scratch = try Scratch(reader: TrainingReader()), store = scratch.store
+        let scratch = try Scratch(), store = scratch.store
         try store.importFile(monitoring([Minute(at: 36060, heart: 100, steps: 0)]), defaultUTCOffset: 0)
         try store.importFile(workout, defaultUTCOffset: 0)
         #expect(try store.samples(.heartRate, from: 0, to: .max / 2).count == 5)
@@ -175,7 +145,7 @@ struct UpgradeTests {
         try old.confirm(.homeAssistant, through: all[all.count / 2].number)
         let waiting = try old.pending(.homeAssistant, limit: 1000)
 
-        let store = try scratch.open(TrainingReader())
+        let store = try scratch.open()
         let new = Change.Item.samples(.heartRate, hour: unixMidnight / 3600 + 14)
         #expect(try store.pending(.health, limit: 1000).map(\.item) == [new])
         let pending = try store.pending(.homeAssistant, limit: 1000)
