@@ -40,7 +40,7 @@ private struct StatusRow: View {
                 Text(link.identity?.name ?? "Your watch")
                     .font(.headline)
                 Text(status)
-                    .foregroundStyle(link.phase == .ready ? .green : .secondary)
+                    .foregroundStyle(link.phase == .ready ? Color.green : Color.secondary)
                     .contentTransition(.opacity)
             }
             Spacer()
@@ -123,10 +123,10 @@ private struct Checks: View {
                 let isPassed = trial.passed[check] != nil
                 VStack(alignment: .leading, spacing: 10) {
                     Label {
-                        Text(check.title).foregroundStyle(isPassed ? .secondary : .primary)
+                        Text(check.title).foregroundStyle(isPassed ? Color.secondary : Color.primary)
                     } icon: {
                         Image(systemName: isPassed ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isPassed ? .green : .secondary)
+                            .foregroundStyle(isPassed ? Color.green : Color.secondary)
                             .contentTransition(.symbolEffect(.replace))
                     }
                     if check == trial.next {
@@ -201,7 +201,7 @@ private struct NotificationTest: View {
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
         try? await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: trigger))
-        link.journal.note("Test notification in 10 s, shared by iOS: \(link.sharesNotifications.map(String.init) ?? "unknown")")
+        link.journal.note("Test notification in 10 s, shared by iOS: \(link.sharesNotifications.map { $0 ? "yes" : "no" } ?? "unknown")")
         withAnimation { wasSent = true }
     }
 }
