@@ -545,6 +545,7 @@ struct ChoicesView: View {
     var body: some View {
         let shown: String = heading
         let selected: Int? = choices?.selected
+        let isGone: Bool = choices == nil
         ScrollView {
             if let choices { list(choices) }
         }
@@ -554,6 +555,7 @@ struct ChoicesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(Answer(text: $answer))
         .sensoryFeedback(.selection, trigger: selected)
+        .onChange(of: isGone, initial: true) { if isGone { dismiss() } }  // the watch no longer has this choice
         .onAppear { book.settings.appeared(page) }
         .onDisappear { book.settings.disappeared(page) }
     }

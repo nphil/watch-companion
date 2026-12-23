@@ -53,8 +53,11 @@ final class HomeModel {
                 return LinkModel.shared.journal.note("Home Assistant: pairing failed")
             }
             await refresh()
-            send(.paired)
-            // Its messages reach the watch as notifications.
+            await withBackgroundTime("home") { [service] in
+                if let source = await LinkModel.shared.homeSource() { await service.greet(source) }
+            }
+            await refresh()
+            // Its messages reach the watch as notifications. Last, because iOS may just have asked for the local network.
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         }
     }

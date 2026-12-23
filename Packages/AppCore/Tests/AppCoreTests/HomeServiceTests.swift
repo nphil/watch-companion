@@ -79,8 +79,13 @@ private final class Phone: Sendable {
         return store
     }
 
-    func start() -> HomeService {
-        HomeService(secrets: secrets, settings: settings, hands: hands, transport: home, now: { [clock] in clock.now })
+    /// `pausing` runs in the pauses between two tries, after their time has passed.
+    func start(pausing: @escaping @Sendable () async -> Void = {}) -> HomeService {
+        HomeService(secrets: secrets, settings: settings, hands: hands, transport: home, now: { [clock] in clock.now },
+                    pause: { [clock] seconds in
+                        clock.pass(seconds)
+                        await pausing()
+                    })
     }
 
     /// `count` minutes of heart rate, in the store.
@@ -126,6 +131,29 @@ struct HomeServiceTests {
         #expect(await phone.home.asked == asked)
         await again.send(.front, from: source)
         #expect(await phone.home.asked > asked)
+    }
+
+    /// iOS refuses connections at home until the person has answered its question about the local network.
+    @Test func theFirstContactWaitsForThePersonsYes() async throws {
+        let phone = Phone(), store = try phone.store()
+        let source = HomeService.Source(store: store, isConnected: true)
+        let yes = phone.clock.now.addingTimeInterval(30)
+        let service = phone.start { [clock = phone.clock, home = phone.home] in
+            if clock.now >= yes { await home.set(away: false) }
+        }
+        await phone.home.set(away: true)
+        try await service.pair(link: pairingLink)
+        await service.greet(source)
+        #expect(await service.snapshot.state == .connected(lastAnswer: yes))
+    }
+
+    @Test func theFirstContactGivesUpAfterAWhile() async throws {
+        let phone = Phone(), service = phone.start(), store = try phone.store()
+        let start = phone.clock.now
+        await phone.home.set(away: true)
+        try await service.pair(link: pairingLink)
+        await service.greet(HomeService.Source(store: store, isConnected: true))
+        #expect(await service.snapshot.state == .unreachable(since: start.addingTimeInterval(HomeService.greetingTime)))
     }
 
     @Test func commandsAreDoneOnceAndReported() async throws {
