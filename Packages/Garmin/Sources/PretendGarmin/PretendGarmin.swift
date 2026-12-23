@@ -66,6 +66,9 @@ public struct PretendGarmin: Sendable {
     /// The phone's answers to `fetch`, and in how many pieces the last one came.
     package private(set) var webAnswers: [Fields] = []
     package private(set) var piecesOfReply = 0
+    /// The phone's answers to `fetchOwn`, and what the last one brought as a transfer.
+    package private(set) var ownAnswers: [Fields] = []
+    package private(set) var transferred: [UInt8] = []
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -120,6 +123,18 @@ public struct PretendGarmin: Sendable {
     package mutating func fetch(_ address: String, headers: [WatchObject.Entry] = [], limit: UInt64 = 60_000) {
         let request = Fields().with(1, address).with(2, 1).with(3, data: WatchObject.dictionary(headers).bytes)
         ask(Fields().with(2, Fields().with(1, request.with(5, limit).with(8, 2))))
+    }
+
+    /// It asks for a page itself, as it does for the weather.
+    package mutating func fetchOwn(_ address: String, headers: [(String, String)] = [], asTransfer: Bool = false) {
+        var request = Fields().with(1, address).with(3, 1)
+        for (name, value) in headers { request = request.with(5, Fields().with(1, name).with(2, value)) }
+        ask(Fields().with(2, Fields().with(5, asTransfer ? request.with(6, 1) : request)))
+    }
+
+    /// The next piece of a transfer, until it is whole.
+    private mutating func askTransfer(_ number: UInt64) {
+        ask(Fields().with(7, Fields().with(1, Fields().with(1, number).with(2, UInt64(transferred.count)).with(3, 6000))))
     }
 
     package mutating func closeConversation() {
@@ -257,6 +272,17 @@ public struct PretendGarmin: Sendable {
         if let asked = fields[42] { receiveSettings(asked, id: piece.id) }
         if let answer = fields[3].flatMap({ apps.answer(to: $0) }) { reply(Fields().with(3, answer), to: piece.id) }
         if let answer = fields[2]?[2] { webAnswers.append(answer) }
+        if let answer = fields[2]?[6] {
+            ownAnswers.append(answer)
+            if let number = answer[4]?.number(1) {
+                transferred = []
+                askTransfer(number)
+            }
+        }
+        if let part = fields[7]?[2], part.number(1) == 1, let number = part.number(2), let bytes = part.data(4), !bytes.isEmpty {
+            transferred += bytes
+            if transferred.count < ownAnswers.last?[4]?.integer(2) ?? 0 { askTransfer(number) }
+        }
         if fields[8]?.has(2) == true {
             let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
             reply(Fields().with(8, Fields().with(3, level)), to: piece.id)

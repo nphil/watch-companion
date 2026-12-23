@@ -1,7 +1,8 @@
 import Foundation
 
-/// An app on the watch wants something from the web and asks the phone to fetch it. Answer every one with
-/// `WatchConversation.answerWeb`. Only requests for `LinkOptions.webHosts` come out; the rest is refused.
+/// The watch, or an app on it, wants something from the web and asks the phone to fetch it. Answer every one with
+/// `WatchConversation.answerWeb`. An app's requests come out only for `LinkOptions.webHosts`, the watch's own only with
+/// `LinkOptions.hasInternet`; the rest is refused.
 public struct WebRequest: Equatable, Sendable {
     public enum Method: String, Sendable {
         case get = "GET", put = "PUT", post = "POST", delete = "DELETE", patch = "PATCH", head = "HEAD"
@@ -10,6 +11,8 @@ public struct WebRequest: Equatable, Sendable {
     /// The only form in which the app can take the answer.
     public enum Format: Sendable {
         case object, form, text, xml
+        /// The bytes as they come. The watch asks for itself: pass the request on as it is.
+        case raw
     }
 
     /// The brand's own, to answer this request.
@@ -41,6 +44,8 @@ public struct WebRequest: Equatable, Sendable {
 public enum WebAnswer: Equatable, Sendable {
     /// Content for an app that asked for `Format.text`.
     case text(String)
+    /// What the web said to a request for `Format.raw`, with the headers the watch may care about.
+    case content([UInt8], status: Int = 200, headers: [String: String] = [:])
     /// No content, only the web's number for what went wrong, for example 404.
     case status(Int)
     /// Nobody answered in time.

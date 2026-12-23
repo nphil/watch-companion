@@ -1,7 +1,8 @@
+import Foundation
 import WatchLink
 
-/// Web requests of the apps on the watch (service 2, field 1) and their answers (field 2). The watch's own requests
-/// (field 5: weather, satellite data) look different and are not read yet.
+/// Web requests and their answers (service 2): of the apps on the watch (field 1, answered in 2), and the watch's own
+/// (field 5, answered in 6).
 enum WebMessage {
     private enum Status: UInt64 {
         case ok = 100, timedOut = 300, tooLong = 402
@@ -23,14 +24,73 @@ enum WebMessage {
         case .text(let text) where text.utf8.count > min(request.maxBytes ?? .max, WatchObject.longestText):
             (.tooLong, 0, nil)
         case .text(let text): (.ok, 200, WatchObject.text(text).bytes)
-        case .status(let code): (.ok, code, nil)
+        case .status(let code), .content(_, let code, _): (.ok, code, nil)
         case .unreachable: (.timedOut, 0, nil)
         }
         var fields = Fields().with(1, status.rawValue).with(2, UInt64(max(0, code)))
         if let content { fields = fields.with(3, data: content) }
-        let format: UInt64 = switch request.format { case .object: 0; case .form: 1; case .text: 2; case .xml: 3 }
+        let format: UInt64 = switch request.format { case .object: 0; case .form: 1; case .text, .raw: 2; case .xml: 3 }
         // Field 5 is the size before compression: none.
         return Fields().with(2, Fields().with(2, fields.with(5, 0).with(6, format)))
+    }
+
+    // MARK: The watch's own
+
+    private enum OwnStatus: UInt64 {
+        case ok = 100, timedOut = 200, tooLong = 300
+    }
+
+    /// What the watch gets for itself. All else it asks for stays refused: its owner's contacts, tracking, registrations
+    /// and logs.
+    private static let server = "https://api.gcs.garmin.com/"
+    private static let passedOn = ["weather/", "ephemeris/"]
+
+    /// `wantsTransfer`: the content is not to stand in the answer; the watch fetches it piece by piece.
+    static func ownRequest(_ request: Fields, id: UInt16) -> (request: WebRequest, wantsTransfer: Bool)? {
+        let methods: [WebRequest.Method] = [.get, .put, .post, .delete, .patch, .head]
+        guard let ask = request[2]?[5], let address = ask.text(1), passedOn.contains(where: { address.hasPrefix(server + $0) }),
+              let method = methods.at((ask.number(3) ?? 1) &- 1) else { return nil }
+        let headers = ask.list(5).reduce(into: [String: String]()) { all, header in
+            if let name = header.text(1) { all[name] = header.text(2) ?? "" }
+        }
+        let own = WebRequest(id: Int(id), method: method, address: address, headers: headers,
+                             body: ask.data(7) ?? ask.data(4) ?? [], format: .raw,
+                             maxBytes: ask.integer(2).flatMap { $0 > 0 ? $0 : nil })
+        return (own, ask.number(6) == 1)
+    }
+
+    /// `transfer`: the number under which the watch can fetch the content.
+    static func ownAnswer(_ answer: WebAnswer, to request: WebRequest, transfer: UInt64? = nil) -> Fields {
+        let (result, status, content, headers): (OwnStatus, Int, [UInt8]?, [String: String]) = switch answer {
+        case .content(let bytes, _, _) where bytes.count > request.maxBytes ?? .max: (.tooLong, 0, nil, [:])
+        case .content(let bytes, let status, let headers): (.ok, status, bytes, headers)
+        case .text(let text): (.ok, 200, Array(text.utf8), [:])
+        case .status(let code): (.ok, code, nil, [:])
+        case .unreachable: (.timedOut, 0, nil, [:])
+        }
+        var fields = Fields().with(1, result.rawValue)
+        if status > 0 { fields = fields.with(2, UInt64(status)) }
+        if let content {
+            fields = if let transfer {
+                fields.with(4, Fields().with(1, transfer).with(2, UInt64(content.count)))
+            } else {
+                fields.with(3, data: content)
+            }
+        }
+        for (name, value) in headers.sorted(by: { $0.key < $1.key }) {
+            fields = fields.with(5, Fields().with(1, name).with(2, value))
+        }
+        return Fields().with(2, Fields().with(6, fields))
+    }
+
+    /// For the journal: where to, and the names of what comes along. Never a value: they hold the position and the
+    /// watch's sign-in.
+    static func outline(_ request: WebRequest, wantsTransfer: Bool) -> String {
+        let parts = URLComponents(string: request.address)
+        let asked = parts?.queryItems?.map(\.name).joined(separator: " ") ?? ""
+        let headers = request.headers.map { "\($0.key) \($0.value.utf8.count)" }.sorted().joined(separator: ", ")
+        return "Internet: \(request.method.rawValue) \(parts?.path ?? "") (\(asked)), headers: \(headers), "
+            + "body \(request.body.count), most \(request.maxBytes ?? 0)\(wantsTransfer ? ", as a transfer" : "")"
     }
 
     private static func headers(_ bytes: [UInt8]) -> [String: String] {

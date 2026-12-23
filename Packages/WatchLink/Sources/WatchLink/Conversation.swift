@@ -15,6 +15,8 @@ public struct LinkOptions: Equatable, Sendable {
     public var isFirstPairing = false
     /// Hosts whose web requests come out as `WatchEvent.web`. The watch hears of all others that we do not know them.
     public var webHosts: Set<String> = []
+    /// The app passes on what the watch itself wants from the web and the brand lets through, such as the weather.
+    public var hasInternet = false
     /// Report every message as a `WatchEvent.trace`.
     public var isTracing = false
 

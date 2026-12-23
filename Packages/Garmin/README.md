@@ -20,11 +20,17 @@ Linux.
     settings and calendar messages hold byte counts only.
   - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.
   - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
-    `LinkOptions.webHosts`; everything else is refused as unknown, as are the watch's own requests (field 5: weather,
-    satellite data), which are not read yet. Headers and text travel as `WatchObject`, the watch apps' own value
-    format. The answer goes out in pieces as large as the watch's own (its message limit minus 38 bytes): 375 bytes
-    each, as other messages use, would be about ten times slower. The real watch fetches a map this way (2026-12-23);
-    how fast is not measured yet.
+    `LinkOptions.webHosts`; everything else is refused as unknown. Headers and text travel as `WatchObject`, the watch
+    apps' own value format. The answer goes out in pieces as large as the watch's own (its message limit minus 38
+    bytes): 375 bytes each, as other messages use, would be about ten times slower. The real watch fetched 4.8 MB of
+    maps this way at 7.2 KB/s (2026-12-23).
+  - The watch's **own requests** (service 2, field 5) come out as `WatchEvent.web` with `Format.raw` when
+    `LinkOptions.hasInternet` is on, for the weather and satellite data on `api.gcs.garmin.com` only; its owner's
+    contacts, tracking, registrations and logs stay refused. They are passed on as they are, with the watch's own
+    headers, and the answer goes back unread (field 6), or as a transfer whose pieces the watch asks for (service 7).
+    The journal gets the path, the names of query and headers and the sizes, never a value: they hold the position and
+    the watch's sign-in. **Not yet tried on the real watch**; the layout is from community notes, only the start of a
+    request was seen.
   - **Apps** (`AppsExchange`, structured exchange service 3; `FileUpload`): list, open, remove, and put one on the
     watch, one thing at a time and never beside a sync: one asked for meanwhile starts once the app was seen on the
     watch, or failed. An app travels as a file of kind 255/17: ask for a place

@@ -74,6 +74,75 @@ struct WebTests {
         #expect(fetch(limit: 1 << 30, answer: .text(endless)).watch.webAnswers.first?.number(1) == 402)
     }
 
+    // MARK: The watch's own requests
+
+    private static let weather = "https://api.gcs.garmin.com/weather/v2/current?lat=423456789&lon=-1012345678"
+
+    private func fetchOwn(_ address: String = weather, isOnline: Bool = true, asTransfer: Bool = false,
+                          wire: Wire = Wire(), answer: WebAnswer) -> (requests: [WebRequest], lines: [String], watch: PretendGarmin) {
+        var wire = wire, watch = PretendGarmin(), options = LinkOptions()
+        (options.hasInternet, options.isTracing) = (isOnline, true)
+        var phone = GarminConversation(phone: .test, options: options)
+        phone.open(packetSize: 147, now: 0)
+        _ = wire.run(&phone, &watch, seconds: 60)
+        watch.fetchOwn(address, headers: [("Authorization", "secret"), ("Accept", "*/*")], asTransfer: asTransfer)
+        let events = wire.run(&phone, &watch, seconds: 300) { phone, event, _ in
+            if case .web(let request) = event { phone.answerWeb(request, with: answer) }
+        }
+        return (events.compactMap { if case .web(let request) = $0 { request } else { nil } },
+                events.compactMap { if case .trace(let line) = $0 { line } else { nil } }, watch)
+    }
+
+    @Test func passesWeatherOnAndBringsTheAnswerBack() {
+        let body = Array(#"{"temperature": 3}"#.utf8)
+        let (requests, _, watch) = fetchOwn(answer: .content(body, headers: ["ETag": "a", "Content-Type": "b"]))
+        #expect(requests == [WebRequest(id: requests.first?.id ?? 0, address: Self.weather,
+                                        headers: ["Authorization": "secret", "Accept": "*/*"], format: .raw)])
+        let answer = watch.ownAnswers.first
+        #expect(watch.ownAnswers.count == 1 && answer?.number(1) == 100 && answer?.number(2) == 200)
+        #expect(answer?.data(3) == body && answer?.has(4) == false)
+        #expect(answer?.list(5).map { $0.text(1) } == ["Content-Type", "ETag"])
+    }
+
+    /// Satellite data is large: the watch may fetch it piece by piece.
+    @Test(arguments: [false, true], 0...6)
+    func bringsLargeContentWhole(asTransfer: Bool, seed: UInt64) {
+        let bytes = (0..<40_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) }
+        let wire = seed == 0 ? Wire() : Wire(lost: 0.1, doubled: 0.2, seed: seed)
+        let watch = fetchOwn("https://api.gcs.garmin.com/ephemeris/cpe/rxnetworks/bytes?coverage=DAYS_7",
+                             asTransfer: asTransfer, wire: wire, answer: .content(bytes)).watch
+        #expect(watch.ownAnswers.count == 1)
+        #expect((asTransfer ? watch.transferred : watch.ownAnswers.first?.data(3)) == bytes)
+        #expect(watch.ownAnswers.first?[4]?.integer(2) == (asTransfer ? bytes.count : nil))
+    }
+
+    @Test func passesNothingElseOn() {
+        let others = ["https://api.gcs.garmin.com/tracker/livetrack/api/v1/settings",
+                      "https://connectapi.garmin.com/device-gateway/usercontact/contacts/sos",
+                      "https://api.gcs.garmin.com.example.com/weather/v2/current", "http://api.gcs.garmin.com/weather/v2/current"]
+        for (address, isOnline) in others.map({ ($0, true) }) + [(Self.weather, false)] {
+            let (requests, _, watch) = fetchOwn(address, isOnline: isOnline, answer: .content([1]))
+            #expect(requests.isEmpty && watch.ownAnswers.isEmpty)
+            #expect(watch.heard.last?.payload.suffix(2) == [1, 100], "unknown request")
+        }
+    }
+
+    @Test func tellsTheWatchWhatTheWebSaid() {
+        let refused = fetchOwn(answer: .content([], status: 401)).watch.ownAnswers.first
+        #expect(refused?.number(1) == 100 && refused?.number(2) == 401)
+        let away = fetchOwn(asTransfer: true, answer: .unreachable).watch.ownAnswers.first
+        #expect(away?.number(1) == 200 && away?.has(2) == false && away?.has(4) == false)
+    }
+
+    /// The position and the watch's sign-in.
+    @Test func theJournalHasNamesOnly() throws {
+        let lines = fetchOwn(answer: .content(Array("secret".utf8))).lines
+        let line = try #require(lines.first { $0.hasPrefix("Internet: ") })
+        #expect(line == "Internet: GET /weather/v2/current (lat lon), headers: Accept 3, Authorization 6, body 0, most 0")
+        let hex = Array("secret".utf8).map { String($0, radix: 16) }.joined()
+        #expect(!lines.contains { $0.contains("secret") || $0.contains(hex) || $0.contains("423456789") })
+    }
+
     /// An address can hold a position.
     @Test func keepsAddressesOutOfTheJournal() {
         let address = Array("17549".utf8).map { String($0, radix: 16) }.joined()

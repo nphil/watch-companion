@@ -25,6 +25,9 @@ public struct GarminConversation: WatchConversation {
     private var nextSync: (marksSynced: Bool, wish: @Sendable (WatchPiece) -> PieceWish)?
     private var settings: SettingsExchange
     private var apps = AppsExchange()
+    /// The watch's own requests whose content it wants to fetch piece by piece, and the newest such content.
+    private var transferring: Set<UInt16> = []
+    private var transfer: (number: UInt64, bytes: [UInt8]) = (0, [])
     private var events: [WatchEvent] = []
     /// The abilities the watch listed. No screen needs them yet.
     package private(set) var features: WatchFeatures?
@@ -54,7 +57,7 @@ public struct GarminConversation: WatchConversation {
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
         (stage, channel, decoder, exchange) = (.clearing, nil, FrameDecoder(), StructuredExchange())
-        (sync, nextSync) = (nil, nil)
+        (sync, nextSync, transferring) = (nil, nil, [])
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
         introductionEnds = now + Self.introductionTime
@@ -188,9 +191,28 @@ public struct GarminConversation: WatchConversation {
 
     public mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer) {
         guard stage == .ready, let id = UInt16(exactly: request.id) else { return }
-        let first = exchange.begin(WebMessage.answer(answer, to: request).bytes, answering: id,
-                                   pieceSize: StructuredExchange.largePiece(for: messageLimit))
+        guard request.format == .raw else { return sendLarge(WebMessage.answer(answer, to: request), answering: id) }
+        var number: UInt64?
+        if transferring.remove(id) != nil, case .content(let bytes, _, _) = answer {
+            transfer = (transfer.number + 1, bytes)
+            number = transfer.number
+        }
+        sendLarge(WebMessage.ownAnswer(answer, to: request, transfer: number), answering: id)
+    }
+
+    private mutating func sendLarge(_ fields: Fields, answering id: UInt16) {
+        let first = exchange.begin(fields.bytes, answering: id, pieceSize: StructuredExchange.largePiece(for: messageLimit))
         send(first.kind, first.payload)
+    }
+
+    /// The part of a transfer that the watch asks for (service 7): its number, the place, the most bytes.
+    private func part(_ ask: Fields) -> Fields {
+        let number = ask.number(1) ?? 0, start = ask.integer(2) ?? 0
+        let out = Fields().with(2, number).with(3, UInt64(max(0, start)))
+        guard number == transfer.number else { return Fields().with(7, Fields().with(2, out.with(1, 2))) }
+        guard (0...transfer.bytes.count).contains(start) else { return Fields().with(7, Fields().with(2, out.with(1, 3))) }
+        let end = min(transfer.bytes.count, start + max(0, ask.integer(3) ?? transfer.bytes.count))
+        return Fields().with(7, Fields().with(2, out.with(1, 1).with(4, data: Array(transfer.bytes[start..<end]))))
     }
 
     private mutating func perform(_ steps: [FileSync.Step]) {
@@ -259,8 +281,8 @@ public struct GarminConversation: WatchConversation {
         guard message.kind == .structuredRequest || message.kind == .structuredReply else { return false }
         var reader = ByteReader(message.payload)
         guard let piece = try? StructuredExchange.Piece(message.kind, &reader) else { return false }
-        // A later piece does not say what it is part of. Else its first field: service 1, 2 or 42.
-        return piece.offset > 0 || [[0x0A], [0x12], [0xD2, 0x02]].contains { piece.bytes.starts(with: $0) }
+        // A later piece does not say what it is part of. Else its first field: service 1, 2, 7 or 42.
+        return piece.offset > 0 || [[0x0A], [0x12], [0x3A], [0xD2, 0x02]].contains { piece.bytes.starts(with: $0) }
     }
 
     private mutating func send(_ kind: Message.Kind, _ payload: [UInt8] = []) {
@@ -450,6 +472,14 @@ public struct GarminConversation: WatchConversation {
                   options.webHosts.contains(host) {
             answer(kind)
             events.append(.web(request))  // the app answers
+        } else if options.hasInternet, let (request, wantsTransfer) = WebMessage.ownRequest(fields, id: piece.id) {
+            answer(kind)
+            if wantsTransfer { transferring.insert(piece.id) }
+            if options.isTracing { events.append(.trace(WebMessage.outline(request, wantsTransfer: wantsTransfer))) }
+            events.append(.web(request))  // the app answers
+        } else if let ask = fields[7]?[1] {
+            answer(kind)
+            sendLarge(part(ask), answering: piece.id)
         } else {
             answer(kind, .ok, piece.receipt(receiveNotice(fields) ? .kept : .unknown))
         }

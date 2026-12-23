@@ -221,6 +221,7 @@ final class LinkModel {
         options.isFirstPairing = isFirstPairing
         options.isTracing = true
         options.webHosts = [MapShelf.host]
+        options.hasInternet = true
         radio.start(watch: watchID, as: kind, options)
     }
 
@@ -294,8 +295,9 @@ final class LinkModel {
             journal.note("Calendar: the watch asked")
         case .event(.apps(let event)):
             apps.heard(event)
-        case .event(.web):
-            lastWeb = .now  // answered by the radio; its address can hold a position
+        case .event(.web(let request)):
+            // Answered by the radio; its address can hold a position.
+            if request.format != .raw { lastWeb = .now }
         }
     }
 

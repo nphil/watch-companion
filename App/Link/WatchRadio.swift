@@ -303,6 +303,18 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                     work()
                 }
             }
+        case .web(let request) where request.format == .raw:
+            Task { [self, number = conversationNumber] in
+                await withBackgroundTime("Watch's internet") { [self] in
+                    let answer = await WatchInternet.fetch(request)
+                    report(.note(WatchInternet.words(request, answer)))
+                    queue.async { [self] in
+                        guard number == conversationNumber else { return }
+                        keeper.answerWeb(request, with: answer, now: Self.now)
+                        work()
+                    }
+                }
+            }
         case .web(let request):
             // Here and now, with no network: it has to work in a moment of background time.
             let answer = shelf?.answer(request) ?? .unreachable
