@@ -10,11 +10,16 @@ const SITE = new URL('../', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function start() {
-  const server = http.createServer(async (req, res) => {
+// One file of this folder as a web answer.
+export async function give(req, res) {
+  try {
     let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, ''); if (!path || path.endsWith('/')) path += 'index.html';
-    try { const body = await readFile(join(SITE, path)); res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }); res.end(body); } catch { res.writeHead(404); res.end(); }
-  });
+    const body = await readFile(join(SITE, path)); res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }); res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+}
+
+export async function start() {
+  const server = http.createServer(give);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const profile = await mkdtemp(join(tmpdir(), 'check-'));
