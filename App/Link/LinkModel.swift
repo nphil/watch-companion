@@ -11,6 +11,13 @@ import WatchStore
 final class LinkModel {
     static let shared = LinkModel()
 
+    /// Looking for a first watch.
+    enum Search: Equatable, Sendable {
+        case idle, running, bluetoothOff, notAllowed
+    }
+
+    /// Ends when a watch is found: then there is a `watchID`.
+    private(set) var search = Search.idle
     private(set) var phase = LinkKeeper.Phase.idle
     private(set) var watchID: UUID?
     /// The brand of the chosen watch; before one is chosen, the one on offer.
@@ -19,9 +26,9 @@ final class LinkModel {
     private(set) var name: String?
     /// The level last read, also while the watch is away.
     private(set) var battery: Int?
+    /// The version of the watch's software.
+    private(set) var software: String?
     private(set) var sharesNotifications: Bool?
-    private(set) var problem: String?
-    private(set) var isPicking = false
     /// Files fetched and files wanted in the sync under way.
     private(set) var fetching: (done: Int, of: Int)?
     /// When the watch was last read completely.
@@ -43,7 +50,6 @@ final class LinkModel {
     }
 
     @ObservationIgnored private let radio: WatchRadio
-    @ObservationIgnored private var picker: WatchPicker?
     @ObservationIgnored private var isFirstPairing = false
     @ObservationIgnored private let stores: Stores
     @ObservationIgnored private var store: WatchStore?
@@ -79,29 +85,37 @@ final class LinkModel {
         let isBackground = UIApplication.shared.applicationState == .background
         journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
+        Awakening.arrange()
         openRemembered()
         if watchID != nil { startRadio() }
-        let picker = WatchPicker { [weak self] in self?.receive($0) }
-        picker.activate()
-        self.picker = picker
     }
 
     // MARK: What the screens ask for
 
-    func choose(_ way: WatchPicker.Way) {
-        guard let picker, !isPicking else { return }
-        problem = nil
-        isPicking = true
-        journal.note("Picker opened, \(way == .newPairing ? "new pairing" : "existing pairing")")
-        Task {
-            do {
-                try await picker.show(kind, way)
-            } catch {
-                problem = "The iPhone could not open its watch picker."
-                journal.note("Picker failed: \(error)")
-            }
-            isPicking = false
-        }
+    /// Looks for a watch and connects to the first one found. The first time iOS asks for Bluetooth, and with a watch
+    /// that is not paired yet for the code on its screen.
+    func connect() {
+        guard watchID == nil else { return }
+        journal.note("Looking for a watch")
+        search = .running
+        radio.search(for: WatchKind.all)
+    }
+
+    func stopSearching() {
+        search = .idle
+        radio.stopSearch()
+    }
+
+    /// Lets go of the watch and forgets it. Its data stays here, and iOS stays paired with it.
+    func removeWatch() {
+        journal.note("Watch removed")
+        radio.stop()
+        (watchID, name, battery, software, sharesNotifications) = (nil, nil, nil, nil, nil)
+        (store, lastSync, ringingUntil, fetching) = (nil, nil, nil, nil)
+        changes?.cancel()
+        dataVersion += 1
+        UserDefaults.standard.removeObject(forKey: Key.watch)
+        UserDefaults.standard.removeObject(forKey: Key.serial)
     }
 
     func readBattery() { radio.readBattery() }
@@ -152,6 +166,7 @@ final class LinkModel {
     private func adopt(_ store: WatchStore, _ known: KnownWatch?) {
         name = name ?? known?.device.name
         battery = battery ?? known?.device.battery?.percent
+        software = software ?? known?.device.firmware
         lastSync = known?.synced ?? lastSync
         guard store !== self.store else { return }
         self.store = store
@@ -172,35 +187,27 @@ final class LinkModel {
         radio.start(watch: watchID, as: kind, options)
     }
 
-    private func use(_ watch: UUID, isFirstPairing: Bool) {
+    private func use(_ watch: UUID, _ kind: WatchKind, isFirstPairing: Bool) {
         self.isFirstPairing = isFirstPairing
+        self.kind = kind
         watchID = watch
+        search = .idle
         UserDefaults.standard.set(watch.uuidString, forKey: Key.watch)
         UserDefaults.standard.set(kind.id, forKey: Key.kind)
         startRadio()
     }
 
-    private func receive(_ outcome: WatchPicker.Outcome) {
-        switch outcome {
-        case .ready(let watch):
-            if watchID == nil, let watch { use(watch, isFirstPairing: false) }
-        case .chosen(let watch, let way):
-            use(watch, isFirstPairing: way == .newPairing)
-        case .removed:
-            radio.stop()
-            (watchID, name, battery, sharesNotifications) = (nil, nil, nil, nil)
-            (store, lastSync, ringingUntil) = (nil, nil, nil)
-            changes?.cancel()
-            dataVersion += 1
-            UserDefaults.standard.removeObject(forKey: Key.watch)
-            UserDefaults.standard.removeObject(forKey: Key.serial)
-        case .note(let text):
-            journal.note(text)
-        }
-    }
-
     private func receive(_ report: WatchRadio.Report) {
         switch report {
+        case .search(let state):
+            // Answers to a search that was stopped meanwhile say nothing any more.
+            if watchID == nil, search != .idle, search != state {
+                search = state
+                journal.note("Search: \(state)")
+            }
+        case .found(let watch, let kind, let isPairing):
+            guard watchID == nil, search != .idle, let kind = WatchKind.all.first(where: { $0.id == kind }) else { return }
+            use(watch, kind, isFirstPairing: isPairing)
         case .phase(let phase):
             self.phase = phase
             if phase != .ready { ringingUntil = nil }
@@ -219,7 +226,7 @@ final class LinkModel {
         case .awake:
             HomeModel.shared.send(.wake)
         case .event(.identified(let watch)):
-            name = watch.name
+            (name, software) = (watch.name, watch.firmware)
             UserDefaults.standard.set(watch.serial, forKey: Key.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent

@@ -98,14 +98,13 @@ private struct StatusRow: View {
 
 private struct FindWatch: View {
     let link: LinkModel
-    @State private var isPairingNew = false
 
     var body: some View {
         Section {
             Button {
-                link.choose(.existingPairing)
+                link.connect()
             } label: {
-                Text(link.isPicking ? "Searching" : "Find my watch")
+                Text(link.search == .running ? "Searching" : "Find my watch")
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
             }
@@ -117,19 +116,14 @@ private struct FindWatch: View {
             Text("First turn off Bluetooth for \(link.kind.otherApp) in Settings.")
                 .textCase(nil)
         } footer: {
-            if let problem = link.problem { Text(problem).foregroundStyle(.red) }
+            switch link.search {
+            case .idle: EmptyView()
+            case .running: Text(link.kind.pairingHint)
+            case .bluetoothOff: Text("Bluetooth is off").foregroundStyle(.red)
+            case .notAllowed: Text("Bluetooth is off for this app").foregroundStyle(.red)
+            }
         }
-        .disabled(link.isPicking)
-        Section {
-            Button("Pair as new") { isPairingNew = true }
-                .disabled(link.isPicking)
-                .alert("Pair as new", isPresented: $isPairingNew) {
-                    Button("Continue") { link.choose(.newPairing) }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text(link.kind.pairingHint)
-                }
-        }
+        .disabled(link.search == .running)
     }
 }
 

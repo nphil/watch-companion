@@ -64,22 +64,16 @@ targets:
         UILaunchScreen: {}
         UIBackgroundModes:
           - bluetooth-central
-        # The watch is chosen in Apple's accessory picker. Only then does iOS 26 and later restart the app after
-        # airplane mode. The picker stops the app if a filter uses a value that is not listed here.
-        NSAccessorySetupKitSupports:
-          - Bluetooth
-        # One for each `WatchKind.Entry` in the app.
-        NSAccessorySetupBluetoothCompanyIdentifiers:
-          - "0087"
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(APP_BUNDLE_ID).awakening
+        NSBluetoothAlwaysUsageDescription: Connects to your watch.
         CFBundleURLTypes:
           - CFBundleURLName: $(APP_BUNDLE_ID)
             CFBundleURLSchemes:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
-        # The picker needs no permission, but App Store Connect asks for this text in every app with Bluetooth code
-        # (ITMS-90683).
-        NSBluetoothAlwaysUsageDescription: Connects to your watch.
         NSLocalNetworkUsageDescription: Reaches your Home Assistant at home.
         # Plain http for the address at home: IP addresses and .local names.
         NSAppTransportSecurity:
