@@ -108,8 +108,8 @@ struct RouteMap: View {
         ZStack {
             if let picture {
                 Image(uiImage: picture).resizable()
-                    .saturation(0).contrast(colorScheme == .dark ? 1.25 : 1)
-                    .overlay { Rectangle().fill(Color.stages[1]).opacity(colorScheme == .dark ? 0.8 : 0.35).blendMode(.color) }
+                    .saturation(0).contrast(colorScheme == .dark ? 0.8 : 0.5).brightness(colorScheme == .dark ? -0.12 : 0.32)
+                    .overlay { Rectangle().fill(Color.stages[1]).opacity(colorScheme == .dark ? 0.8 : 0.25).blendMode(.color) }
                     .transition(.opacity)
             }
             line.stroke(Color.routeEdge, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
@@ -129,9 +129,8 @@ struct RouteMap: View {
         options.mapRect = square
         options.size = CGSize(width: 480, height: 480)
         options.traitCollection = looks
-        let map = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
-        map.pointOfInterestFilter = .excludingAll
-        options.preferredConfiguration = map
+        // The picture from above without its colours: relief, and no names or road signs.
+        options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
         let maker = MKMapSnapshotter(options: options)
         return await withCheckedContinuation { done in
             maker.start(with: .global(qos: .userInitiated)) { snapshot, _ in done.resume(returning: snapshot?.image) }

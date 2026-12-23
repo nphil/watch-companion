@@ -100,8 +100,8 @@ private struct TodayHeader: View {
             if model.ring.range != nil && !time.isLive {
                 Button { time.go(to: time.range.upperBound) } label: {
                     Text(watch.isConnected ? "Now" : "Latest").font(.system(.callout, weight: .semibold))
-                        .foregroundStyle(Color.accentInk).padding(.horizontal, 18).frame(minHeight: 44)
-                        .background(Color.accent, in: .capsule)
+                        .foregroundStyle(Color.accentInk).padding(.horizontal, 18).frame(minHeight: 36)
+                        .background(Color.accent, in: .capsule).padding(.vertical, 4).contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())
                 .transition(.scale(scale: 0.9).combined(with: .opacity))

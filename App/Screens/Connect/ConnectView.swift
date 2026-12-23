@@ -55,6 +55,7 @@ struct ConnectView: View {
         .animation(.page, value: step).animation(.page, value: takesLong)
         .sensoryFeedback(trigger: step) { $1 == .connected ? .success : nil }
         .onChange(of: step) { AccessibilityNotification.Announcement(title($1)).post() }
+        .task { if link.watchID == nil, Show.asked.sample == nil { book.prepareSample() } }
         .task(id: step == .searching) {
             takesLong = Show.asked.page == "new"
             guard step == .searching, (try? await Task.sleep(for: .seconds(20))) != nil else { return }
@@ -99,7 +100,7 @@ struct ConnectView: View {
                     if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
                 }
             }
-            if !book.isSample, step != .connected, link.watchID == nil, step != .searching {
+            if !book.isSample, link.watchID == nil, [.start, .bluetoothOff, .notAllowed].contains(step) {
                 Button("Look around") {
                     isLooking = true
                     Task { await book.lookAround() }

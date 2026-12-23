@@ -35,6 +35,7 @@ final class Book {
     private let home = HomeModel.shared
     private(set) var sample: SampleWatch?
     private var sampleVersion = 0
+    @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
     let words = Words()
@@ -92,9 +93,17 @@ final class Book {
 
     /// Shows a made-up day. Without `day` it is today's.
     func lookAround(_ state: SampleWatch.State = .normal, day: Int? = nil) async {
+        prepareSample(state, day: day)
+        sample = await preparing?.watch.value
+        preparing = nil
+    }
+
+    /// Makes the made-up watch ahead of time, so that looking around opens at once.
+    func prepareSample(_ state: SampleWatch.State = .normal, day: Int? = nil) {
         let day = day ?? Clock.day(of: Clock.minute(Int(Date.now.timeIntervalSince1970),
                                                     offset: TimeZone.current.secondsFromGMT()))
-        sample = await Self.make(state, day: day)
+        guard sample == nil, preparing?.state != state || preparing?.day != day else { return }
+        preparing = (state, day, Task(priority: .utility) { await Self.make(state, day: day) })
     }
 
     @concurrent
