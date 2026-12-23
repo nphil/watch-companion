@@ -1,8 +1,9 @@
 import AppCore
 import ScreenData
 import SwiftUI
+import WatchLink
 
-/// The watch itself: its battery, finding it, where its data goes, and what it runs.
+/// The watch itself: its battery, finding it, where its data goes, its settings, and what it runs.
 struct WatchView: View {
     var book: Book
     var link: LinkModel
@@ -14,7 +15,11 @@ struct WatchView: View {
     @State private var asksToRemove = false
     @State private var path: [Page] = []
 
-    enum Page: Hashable { case battery, home, health, test }
+    enum Page: Hashable {
+        case battery, home, health, test
+        case settings(SettingsAddress, title: String)
+        case choices(page: Int, row: Int)
+    }
 
     var body: some View {
         let watch = book.watch
@@ -34,6 +39,12 @@ struct WatchView: View {
                         if health.isAvailable && (book.isSample || !health.kinds.isEmpty) {
                             Button { path.append(.health) } label: { Row("heart.text.square", "Apple Health", healthTime, isLink: true) }
                         }
+                    }
+                    SectionTitle("Settings")
+                    SettingsRows(book: book, page: book.settings.firstPage?.number ?? 0, rows: book.settings.firstRows,
+                                 open: open, choose: choose, answer: $answer) {
+                        SwitchRow(title: "Calendar", note: book.isCalendarRefused ? "Not allowed" : nil,
+                                  isOn: Binding { book.hasCalendar } set: { book.setCalendar($0) })
                     }
                     if let software = watch.software {
                         Card { Row("info.circle", "Software", software) }.padding(.top, 30)
@@ -66,14 +77,27 @@ struct WatchView: View {
                 case .home: HomeView(book: book, home: home)
                 case .health: HealthView(book: book, health: health)
                 case .test: TestView(link: link, trial: link.trial)
+                case .settings(let address, let title):
+                    SettingsView(book: book, address: address, title: title, open: open,
+                                 choose: { path.append(.choices(page: $0, row: $1)) })
+                case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
                 }
             }
         }
+        .alert(book.settings.message?.title ?? "", isPresented: Binding { book.settings.message != nil } set: {
+            if !$0 { book.settings.message = nil }
+        }, presenting: book.settings.message) { message in
+            Button(message.button) {}
+        } message: { message in
+            Text(message.text)
+        }
+        .task(id: [watch.isConnected, book.settings.isLoaded]) { if watch.isConnected { book.settings.openFirst() } }
+        .task { book.refreshCalendar() }
         .task(id: book.edition) {
             battery = await book.read { try $0.battery() } ?? nil
             await health.refresh()
         }
-        .task { await open() }
+        .task { await showAsked() }
     }
 
     /// When Apple Health last got something.
@@ -81,8 +105,20 @@ struct WatchView: View {
         book.isSample ? book.words.time(book.now - 3) : health.lastWritten.map { book.words.time($0) } ?? ""
     }
 
-    private func open() async {
+    private func open(_ address: SettingsAddress, title: String) {
+        path.append(.settings(address, title: title))
+    }
+
+    /// A choice on the first page, which is the Watch page itself.
+    private func choose(row: Int) {
+        if let page = book.settings.firstPage?.number { path.append(.choices(page: page, row: row)) }
+    }
+
+    private func showAsked() async {
+        let system = Page.settings(SettingsAddress(page: SampleSettings.system), title: "System")
         switch Show.asked.page {
+        case "settings", "wheel": path = [system]
+        case "choices": path = [system, .choices(page: SampleSettings.system, row: SampleSettings.longChoice)]
         case "home": path = [.home]
         case "health": path = [.health]
         case "test": path = [.test]

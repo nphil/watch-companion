@@ -129,13 +129,13 @@ One page, no segments: what you check first, then what you do now, then everythi
 2. **Battery**: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands alone in the middle and opens nothing.
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
 4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock.
-5. **Settings**: Alarms, Watch face, Glances, Data screens, then the watch's own settings pages (here Sounds, Backlight, System) under the names the watch gives them. A row shows its current value where we know it, and follows a change at once.
+5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, and follows a change at once. The rows are kept from last time; without the watch they are dimmed like Find watch.
 6. Software, Add watch.
 
-A change is made at once on the phone and sent by itself; only the small sync glyph turns.
+A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
 
 **Battery:** day by day from the last charge to the day it runs out, dotted after today, with gold bars under it for how much light the solar cell saw each day. The watch gives no charge for that light, so the bars carry no number. A finger shows any day. Then Daily use.
-**Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Alarms and Watch face have their own pages; Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it.
+**Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Numbers, durations, times, dates and heights are picked on wheels on a sheet, texts typed in a system dialog, an action may ask first with the watch's words; long choices have their own page. A page without rows shows only what the watch says ("No Settings"). A page the watch crashed on is never asked again until it has new software, and its row leaves. Alarms and Watch face get their own pages later; until then they open like the rest. Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it.
 
 ### Home Assistant
 1. **One line**: "Connected" with the time of the last delivery, or "Not connected, since 8:41 AM" with **Try again** under it, which says "Connecting" and then the new time.
@@ -201,8 +201,9 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Sync rows, Send | own app | always there |
 | Receive: Messages | live | the row leaves; without both, Receive leaves |
 | Receive: Home actions | own app on the watch, **comes later** | the row leaves |
-| Alarms, Watch face, Glances, Data screens | live, the watch's settings; **not tried yet** | the row leaves |
+| Alarms, Watch face, Glances, Data screens | live, drawn from what the watch sends; their designed pages come later | the row leaves |
 | Sounds, Backlight, System and any other settings page | live, drawn from what the watch sends | the row leaves |
+| Calendar | own app: the iPhone's calendar, sent when the watch asks | always there |
 | Software | live | the row leaves |
 | Add watch, connecting | own app, with the system's own sheet | always there |
 
@@ -230,7 +231,7 @@ A value that does not exist is left out together with its label. No empty chart,
 | **Before pairing** `new` | Full screen, no tab bar, no way past it. The mark, "Connect your watch", one button **Connect**. Then: "Searching", "Connecting", "Connected" with Done, Today. A cross goes back to the start. After 20 s of searching two lines of help appear (see Adding a watch). The same steps, with a cross that closes them, add another watch (see Adding a watch). |
 | **First hours** `fresh` | The ring has bars only since pairing; the rest is dots with hours and daylight, so it reads as a day that has begun. Turning back stops at the first data. The sheet shows Steps; sleep, vitals and recovery are not there until they have a value. Activities: "No activities". Apps: Store and the sources. Watch: the battery ring alone with its percentage, no days, no Battery page. |
 | **No sleep recorded** `nosleep` | A stretch of dots while the watch was off, no sleep band. Turned there, the words say "Not worn" and the round window shows a crossed-out watch, no number. The sheet says "Sleep, Not worn"; the Sleep page adds from when to when; the seven nights leave that one empty. Vitals are left out for the day. |
-| **Watch out of reach** `away` | The ring rests on the last data: its time, and "2 hours ago" under it. A quiet crossed-out watch stands beside the date. Turned back, the button says **Latest** instead of Now. On Watch: "Not connected"; Find watch is dimmed and answers "Watch not connected"; settings still change and answer "Waiting for watch". Under 15 minutes nothing is shown. |
+| **Watch out of reach** `away` | The ring rests on the last data: its time, and "2 hours ago" under it. A quiet crossed-out watch stands beside the date. Turned back, the button says **Latest** instead of Now. On Watch: "Not connected"; Find watch and the watch's settings rows are dimmed and answer "Watch not connected". Under 15 minutes nothing is shown. |
 | **Syncing** `syncing` | The last data stays, with "Syncing" and the small turning glyph beside the date. When the rest has arrived the ring turns itself up to now, once. If a finger is on it, or it was turned back, it stays where it is. |
 | **Home not answering** `nohome` | Today is unchanged. Only Watch and the Home Assistant page say "Not connected". |
 
@@ -282,8 +283,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
 | Apps | Update, Get, Installed, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Scan code, Add |
-| Watch | 19 days left, Find watch, Stop, Sync, Settings, Software, Add watch, Watches |
-| Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; every other name in Settings is the watch's own |
+| Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
+| Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |

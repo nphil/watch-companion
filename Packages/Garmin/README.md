@@ -7,6 +7,13 @@ Linux.
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
   It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
   watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
+  - **Watch settings** (structured exchange, service 42): `SettingsPages` turns a page and its values into
+    `WatchLink`'s rows and changes back into the watch's fields; `SettingsExchange` asks one question at a time (6 s
+    each, after a running sync). Left out: hidden rows, rows for Android or the watch only, gaps, explanations,
+    links into the maker's app or the store, row kinds it cannot draw, headings without rows. A page is asked without
+    its linked pages (depth 0), and **never** one whose lower 16 bits are 142 (it crashes the watch). Traces of
+    settings and calendar messages hold byte counts only.
+  - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.
   - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
     `LinkOptions.webHosts`; everything else is refused as unknown, as are the watch's own requests (field 5: weather,
     satellite data), which are not read yet. Headers and text travel as `WatchObject`, the watch apps' own value
@@ -14,7 +21,9 @@ Linux.
     each, as other messages use, would be about ten times slower. Not yet tried on the real watch.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
-- **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings.
+- **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings. `PretendSettings`
+  serves made-up settings pages with every kind of row, refusals, and the page that crashes it; it also asks for the
+  calendar.
 
 ```swift
 let file = try GarminFile(bytes, defaultUTCOffset: phoneOffset)  // throws only if this is not a FIT file
@@ -73,7 +82,10 @@ Seen in real files and **not** read:
 ## Not yet checked against the watch
 
 Sleep stages of the real watch reach the screen (2026-12-23), but were not compared with the watch's own numbers.
-No HRV or activity file has been read yet. Those parts follow the published profile and pass tests with built
+No HRV or activity file has been read yet.
+Settings pages of the real watch (read by an earlier test build) parse without unknown row kinds, but the app has not
+yet asked for a page itself (with depth 0) nor changed a value on it; action rows, choice confirmations and the
+calendar answer are untried. Those parts follow the published profile and pass tests with built
 files (activity also reads Garmin's SDK sample files). Confirm with real files: sleep start and end events and
 stage timing, the solar scale, climb totals, the training values.
 
@@ -85,7 +97,8 @@ cd iphone
 ```
 
 - Link tests talk to `PretendGarmin` over a simulated radio; `RecordingTests` replay the recordings of the real
-  watch in `captures/` of the notes repository when present (personal data: never copy it here).
+  watch in `captures/` of the notes repository when present, and `SettingsTests` parse its settings answers there
+  (personal data: never copy it here).
 - Reader tests build their own files (`Tests/GarminFilesTests/FitWriter.swift`).
 - `RealFileTests` also read `captures/fit/` of the notes repository when present (personal data: never copy it
   here). `WATCH_DATA_SUMMARY=1 ... --filter summary` prints what each file holds.

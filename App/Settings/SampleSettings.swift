@@ -1,0 +1,102 @@
+import AppCore
+import Foundation
+import WatchLink
+
+/// Made-up settings with every kind of row, for looking around and for pictures. Changes stay here.
+@MainActor
+final class SampleSettings: SettingsSource {
+    static let system = 26
+    /// The row of the system page whose choices have a page of their own, and the one that opens a wheel.
+    static let longChoice = 4, duration = 8
+
+    let model = SettingsModel()
+    private var pages = Dictionary(uniqueKeysWithValues: SampleSettings.made.map { ($0.number, $0) })
+
+    init() {
+        var memory = SettingsMemory()
+        memory.keep(first: Self.made[0])
+        model.source = self
+        model.load(memory, software: "")
+    }
+
+    func ask(_ address: SettingsAddress?) {
+        if let page = pages[address?.page ?? Self.made[0].number] {
+            model.receive(.page(page, isHome: address == nil))
+        }
+    }
+
+    func refresh(page: Int) {}
+
+    func change(page: Int, row: Int, to change: SettingsChange) {
+        pages[page] = pages[page]?.applying(change, to: row)
+    }
+
+    func keep(_ memory: SettingsMemory) {}
+
+    private static let sure = SettingsConfirmation(title: "Turn Off Tracking?", text: "The record will stop.",
+                                                   yes: "Turn Off", no: "Cancel", isDestructive: true)
+
+    private static func link(_ id: Int, _ title: String, _ page: Int, value: String? = nil) -> SettingsRow {
+        SettingsRow(id: id, title: title, value: value, control: .link(SettingsAddress(page: page)))
+    }
+
+    private static func choice(_ id: Int, _ title: String, _ options: [String], _ selected: Int,
+                               closes: Bool = true) -> SettingsRow {
+        SettingsRow(id: id, title: title, value: options[selected],
+                    control: .choice(SettingsChoices(options.map { SettingsChoice($0) }, selected: selected,
+                                                     closes: closes)))
+    }
+
+    private static let made: [SettingsPage] = [
+        SettingsPage(number: 36352, title: "Watch Settings", rows: [
+            link(1, "Sounds", 11, value: "Tones"),
+            link(2, "Backlight", 12),
+            link(3, "System", system),
+            SettingsRow(id: 4, title: "Watch Face", value: "Analog"),
+            SettingsRow(id: 5, title: "Gadgets", control: .header),
+            link(6, "Power Manager", 19),
+        ]),
+        SettingsPage(number: system, title: "System", rows: [
+            SettingsRow(id: 1, title: "Auto Lock", control: .toggle(isOn: false, confirmation: nil)),
+            SettingsRow(id: 2, title: "Activity Tracking", control: .toggle(isOn: true, confirmation: sure)),
+            choice(3, "Time Format", ["12-Hour", "24-Hour", "UTC"], 0),
+            choice(longChoice, "Language", ["English", "Français", "Deutsch", "Italiano", "Español", "Nederlands",
+                                            "Português", "Polski", "Svenska", "Dansk", "Norsk", "Suomi"], 0,
+                   closes: false),
+            SettingsRow(id: 5, title: "Units", control: .header),
+            SettingsRow(id: 6, title: "Weight", value: "155.4 lbs",
+                        control: .decimal(SettingsNumber(155.4, least: 66, most: 550, step: 0.1, digits: 1,
+                                                         unit: "lbs"))),
+            SettingsRow(id: 7, title: "Max. HR", value: "180 bpm",
+                        control: .wholeNumber(SettingsNumber(180, least: 100, most: 220, unit: "bpm"))),
+            SettingsRow(id: duration, title: "Countdown", value: "1:30",
+                        control: .duration(SettingsSpan(90, most: 3600))),
+            SettingsRow(id: 9, title: "Sleep Time", value: "10:30 PM",
+                        control: .timeOfDay(seconds: 81_000, is24Hour: false)),
+            SettingsRow(id: 10, title: "Birth Date", value: "2/3/1990",
+                        control: .date(SettingsDate(year: 1990, month: 2, day: 3),
+                                       earliest: SettingsDate(year: 1920, month: 1, day: 1),
+                                       latest: SettingsDate(year: 2015, month: 12, day: 31))),
+            SettingsRow(id: 11, title: "Height", value: "180 cm", control: .height(180, isImperial: false)),
+            SettingsRow(id: 12, title: "Device Name", value: "Trail Watch",
+                        control: .text(SettingsText("Trail Watch", limit: 15))),
+            SettingsRow(id: 13, title: "Reset", control: .header),
+            SettingsRow(id: 14, title: "Restore Defaults", control: .action(sure)),
+            SettingsRow(id: 15, title: "Find Sensors", control: .action(nil)),
+            SettingsRow(id: 16, title: "Shortcut", value: "None", isDisabled: true,
+                        control: .link(SettingsAddress(page: 11))),
+            SettingsRow(id: 17, title: "Software Version", value: "11.09"),
+        ]),
+        SettingsPage(number: 11, title: "Sounds", rows: [
+            SettingsRow(id: 1, title: "Key Tones", control: .toggle(isOn: true, confirmation: nil)),
+            SettingsRow(id: 2, title: "Alert Tones", control: .toggle(isOn: true, confirmation: nil)),
+            choice(3, "Vibration", ["Off", "Low", "High"], 2),
+        ]),
+        SettingsPage(number: 12, title: "Backlight", rows: [
+            choice(1, "Brightness", ["Low", "Medium", "High"], 1),
+            SettingsRow(id: 2, title: "Timeout", value: "0:08",
+                        control: .duration(SettingsSpan(8, least: 4, most: 60))),
+        ]),
+        SettingsPage(number: 19, title: "Power Manager", rows: [], emptyText: "No Settings"),
+    ]
+}

@@ -55,6 +55,13 @@ public struct PretendGarmin: Sendable {
     /// Whether it rings when asked to, and for how many seconds it is ringing now.
     package var canRing = true
     package private(set) var ringing: Int?
+    /// Its settings, and what the phone asked about them: field 42 of each question.
+    package var settings = PretendSettings()
+    package private(set) var settingsAsked: [Fields] = []
+    /// It restarted after a question and says nothing until the phone starts over.
+    package private(set) var hasCrashed = false
+    /// The phone's answers to `askCalendar`: field 1 of each.
+    package private(set) var calendarAnswers: [Fields] = []
     /// The phone's answers to `fetch`, and in how many pieces the last one came.
     package private(set) var webAnswers: [Fields] = []
     package private(set) var piecesOfReply = 0
@@ -80,6 +87,12 @@ public struct PretendGarmin: Sendable {
 
     public mutating func nextPacket(now: Double) -> [UInt8]? {
         control.isEmpty ? channel?.nextPacket(now: now) : control.removeFirst()
+    }
+
+    package mutating func askCalendar(from: UInt64, to: UInt64, title: UInt64 = 40, place: UInt64 = 20,
+                                      notes: UInt64 = 60, events: UInt64 = 10) {
+        let request = Fields().with(1, from).with(2, to).with(11, title).with(12, place).with(13, notes).with(14, events)
+        ask(Fields().with(1, Fields().with(1, request)))
     }
 
     public mutating func receive(_ packet: [UInt8], now: Double) {
@@ -121,6 +134,7 @@ public struct PretendGarmin: Sendable {
         switch packet[1] {
         case 5:
             (channel, decoder, exchange, sending) = (nil, FrameDecoder(), StructuredExchange(), nil)
+            hasCrashed = false
             control.append([0, 6] + client + [0, 0, 1])
         case 0:
             control.append([0, 1] + client + packet[10..<12] + [0, 0x80 | handle, 1, 0])
@@ -236,6 +250,8 @@ public struct PretendGarmin: Sendable {
         answer(message.kind, piece.receipt(.kept))
         if message.kind == .structuredReply { piecesOfReply = piece.offset == 0 ? 1 : piecesOfReply + 1 }
         guard let whole = exchange.collect(piece), let fields = Fields(whole[...]) else { return }
+        if let calendar = fields[1], calendar.has(2) { calendarAnswers.append(calendar) }
+        if let asked = fields[42] { receiveSettings(asked, id: piece.id) }
         if let answer = fields[2]?[2] { webAnswers.append(answer) }
         if fields[8]?.has(2) == true {
             let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
@@ -251,6 +267,35 @@ public struct PretendGarmin: Sendable {
                 reply(Fields().with(12, Fields().with(4, status)), to: piece.id)
             }
         }
+    }
+
+    private mutating func receiveSettings(_ asked: Fields, id: UInt16) {
+        settingsAsked.append(asked)
+        let answer: (Int, Fields)?
+        if let page = asked[1]?.integer(1) ?? asked[3]?.integer(1) {
+            if page & 0xFFFF == 142 || settings.crashesOn.contains(page) { return crash() }
+            if settings.silentOn.contains(page) { return }
+            if asked.has(1) {
+                answer = (2, settings.definition(of: page).map { Fields().with(1, 0).with(2, $0) } ?? Fields().with(1, 2))
+            } else {
+                answer = (4, settings.values(of: page).map { Fields().with(1, 0).with(2, $0) } ?? Fields().with(1, 1))
+            }
+        } else if let change = asked[5] {
+            answer = settings.change(change).map { (6, $0) }
+        } else {
+            answer = nil  // the language
+        }
+        if let (field, fields) = answer { reply(Fields().with(42, Fields().with(field, fields)), to: id) }
+    }
+
+    /// The watch restarts: the link goes dead.
+    private mutating func crash() {
+        (hasCrashed, channel, control) = (true, nil, [])
+    }
+
+    /// It says its settings changed.
+    package mutating func sayValuesChanged() {
+        ask(Fields().with(42, Fields().with(7, Fields())))
     }
 
     private mutating func reply(_ fields: Fields, to id: UInt16) {

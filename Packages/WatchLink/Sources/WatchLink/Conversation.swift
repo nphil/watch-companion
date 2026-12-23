@@ -13,8 +13,6 @@ public struct Packet: Equatable, Sendable {
 public struct LinkOptions: Equatable, Sendable {
     /// True right after pairing: the watch leaves its setup screen.
     public var isFirstPairing = false
-    /// What to say when the watch asks to receive notifications through the app instead of through iOS.
-    public var sendsNotifications = false
     /// Hosts whose web requests come out as `WatchEvent.web`. The watch hears of all others that we do not know them.
     public var webHosts: Set<String> = []
     /// Report every message as a `WatchEvent.trace`.
@@ -51,6 +49,16 @@ public protocol WatchConversation: Sendable {
     /// Answers `SyncEvent.received`: the piece is safely on disk, or could not be kept.
     mutating func stored(_ isSafe: Bool, now: Double)
 
+    /// Asks for a page of the watch's own settings, nil for the first one. Only after `ready`; a running sync goes
+    /// first. `WatchEvent.settings` answers.
+    mutating func askSettings(_ page: SettingsAddress?, now: Double)
+    /// Asks for the values of a page asked before.
+    mutating func refreshSettings(page: Int, now: Double)
+    mutating func changeSetting(page: Int, row: Int, to change: SettingsChange, now: Double)
+    /// The page whose question is open, or went unanswered just before `now`: a link lost then may be its doing.
+    func settingsPageAtRisk(now: Double) -> Int?
+    /// Answers `WatchEvent.calendar`; without events is an answer too.
+    mutating func answerCalendar(_ request: CalendarRequest, with events: [CalendarEvent])
     /// Answers `WatchEvent.web`.
     mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer)
 

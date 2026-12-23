@@ -33,15 +33,6 @@ enum WebMessage {
         return Fields().with(2, Fields().with(2, fields.with(5, 0).with(6, format)))
     }
 
-    /// Whether the journal may show only the size of this message: an address can hold a position. A later piece
-    /// does not say what it is part of.
-    static func mayBe(in message: Message) -> Bool {
-        guard message.kind == .structuredRequest || message.kind == .structuredReply else { return false }
-        var reader = ByteReader(message.payload)
-        guard let piece = try? StructuredExchange.Piece(message.kind, &reader) else { return false }
-        return piece.offset > 0 || piece.bytes.first == 0x12
-    }
-
     private static func headers(_ bytes: [UInt8]) -> [String: String] {
         guard case .dictionary(let entries)? = WatchObject(bytes) else { return [:] }
         return entries.reduce(into: [:]) { headers, entry in

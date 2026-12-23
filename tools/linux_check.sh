@@ -13,7 +13,7 @@ build=${BUILD:-$out/packages}
 cd "$out"
 module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
 module UIKit "$root/tools/linux-check/UIKit.swift"
-for framework in BackgroundTasks CoreBluetooth CoreLocation HealthKit Security UserNotifications; do
+for framework in BackgroundTasks CoreBluetooth CoreLocation EventKit HealthKit Security UserNotifications; do
     module $framework "$root/tools/linux-check/$framework.swift"
 done
 # The neutral packages, built as they are (with their database and crypto libraries).

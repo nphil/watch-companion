@@ -4,7 +4,7 @@ import WatchStore
 
 /// What has to work on a real watch, the numbers to hold against it, and what to send when something does not.
 struct TestView: View {
-    @Bindable var link: LinkModel
+    let link: LinkModel
     let trial: Trial
     @State private var readings: Readings?
     @State private var files: [URL] = []
@@ -16,9 +16,8 @@ struct TestView: View {
                 if let readings, readings.newest != nil { Numbers(readings: readings) }
                 Section {
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
-                    ShareLink("Share report", items: [link.journal.file] + files)
+                    ShareLink("Share report", items: [link.journal.file] + [link.settingsAnswers].compactMap(\.self) + files)
                     Button("Reconnect") { link.reconnect() }
-                    Toggle("Notifications through this app", isOn: $link.offersNotifications)
                     Button("Start over", role: .destructive) { trial.startOver() }
                 }
                 Section { NavigationLink("Licences") { LicencesView() } }
@@ -28,17 +27,10 @@ struct TestView: View {
         .scrollContentBackground(.hidden).background(Color.ground)
         .task(id: link.dataVersion) {
             readings = await link.read { try Readings($0) }
-            files = await (link.read { try $0.fileURLs() } ?? []) + Self.answers
+            files = await link.read { try $0.fileURLs() } ?? []
         }
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// What an earlier version read from the watch's settings, for the report.
-    private static var answers: [URL] {
-        let folder = URL.applicationSupportDirectory
-        return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix("interview-") }
     }
 }
 

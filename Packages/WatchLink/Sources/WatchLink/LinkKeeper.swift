@@ -34,6 +34,8 @@ public struct LinkKeeper: Sendable {
     /// When to ask again after a refused request.
     private var plainAt: Double?
     private var readySince: Double?
+    /// We asked for the coming loss ourselves.
+    private var isRestarting = false
     private var failures = 0
     private var conversation: (any WatchConversation)?
     private var leftover: (any Sendable)?
@@ -68,6 +70,7 @@ public struct LinkKeeper: Sendable {
     public mutating func restart() {
         guard isWanted, isRadioOn else { return }
         failures = 0
+        isRestarting = conversation != nil
         commands.append(.disconnect)
         if phase == .connecting { connect() }  // nothing to drop, so nothing would report a loss
     }
@@ -96,6 +99,32 @@ public struct LinkKeeper: Sendable {
 
     public mutating func stored(_ isSafe: Bool, now: Double) {
         conversation?.stored(isSafe, now: now)
+        collect(now: now)
+    }
+
+    /// False when no watch is there to ask. See `WatchConversation.askSettings`.
+    public mutating func askSettings(_ page: SettingsAddress?, now: Double) -> Bool {
+        guard phase == .ready else { return false }
+        conversation?.askSettings(page, now: now)
+        collect(now: now)
+        return true
+    }
+
+    public mutating func refreshSettings(page: Int, now: Double) {
+        conversation?.refreshSettings(page: page, now: now)
+        collect(now: now)
+    }
+
+    /// False when no watch is there to change.
+    public mutating func changeSetting(page: Int, row: Int, to change: SettingsChange, now: Double) -> Bool {
+        guard phase == .ready else { return false }
+        conversation?.changeSetting(page: page, row: row, to: change, now: now)
+        collect(now: now)
+        return true
+    }
+
+    public mutating func answerCalendar(_ request: CalendarRequest, with calendar: [CalendarEvent], now: Double) {
+        conversation?.answerCalendar(request, with: calendar)
         collect(now: now)
     }
 
@@ -138,6 +167,10 @@ public struct LinkKeeper: Sendable {
     public mutating func dropped(systemReconnects: Bool = false, isRefused: Bool = false, now: Double) {
         let wasGood = readySince.map { now - $0 >= Self.goodTime } ?? false
         failures = wasGood ? 0 : failures + 1
+        if isRadioOn, !isRestarting, let page = conversation?.settingsPageAtRisk(now: now) {
+            events.append(.settings(.lost(page: page)))
+        }
+        isRestarting = false
         end(as: isRadioOn ? .idle : .radioOff)
         guard isWanted, isRadioOn else { return }
         if isRefused {

@@ -33,6 +33,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Where `filing` writes to.
     private var filed: WatchStore?
     private var store: WatchStore?
+    /// The newest answer about each settings page, for the report.
+    private let answers = SettingsAnswers(folder: .applicationSupportDirectory)
     /// Counts the conversations: an answer about a piece is only for the one that sent it.
     private var conversationNumber = 0
     private var lastAwake = -Double.infinity
@@ -191,6 +193,33 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Asks the watch for a page of its settings; nil is the first one.
+    func askSettings(_ address: SettingsAddress?) {
+        queue.async { [self] in
+            _ = keeper.askSettings(address, now: Self.now)
+            work()
+        }
+    }
+
+    func refreshSettings(page: Int) {
+        queue.async { [self] in
+            keeper.refreshSettings(page: page, now: Self.now)
+            work()
+        }
+    }
+
+    func changeSetting(page: Int, row: Int, to change: SettingsChange) {
+        queue.async { [self] in
+            _ = keeper.changeSetting(page: page, row: row, to: change, now: Self.now)
+            work()
+        }
+    }
+
+    /// Writes into the watch's data what is to be kept of its settings.
+    func keep(_ memory: SettingsMemory) {
+        filing.async { [self] in try? filed?.remember(memory) }
+    }
+
     /// False when no watch is connected to be read.
     func syncNow() async -> Bool {
         await withCheckedContinuation { done in
@@ -268,6 +297,18 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             filing.async { [self] in try? filed?.remember(battery: battery.percent) }
         case .find(let result):
             answerFind(result != .failed)
+        case .settings(.answer(let page, let isValues, let bytes)):
+            filing.async { [self] in try? answers.keep(page: page, isValues: isValues, bytes: bytes) }
+        case .calendar(let request):
+            filing.async { [self, number = conversationNumber] in
+                let events = PhoneCalendar.events(for: request)
+                report(.note("Calendar: \(events.count) events"))
+                queue.async { [self] in
+                    guard number == conversationNumber else { return }
+                    keeper.answerCalendar(request, with: events, now: Self.now)
+                    work()
+                }
+            }
         case .sync(.received(let piece, let bytes)):
             filing.async { [self, number = conversationNumber] in
                 let isSafe = filed?.keep(piece, bytes) ?? false
@@ -322,11 +363,15 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         guard let central, central.state == .poweredOn else { return }
         switch command {
         case .connect(let delay):
-            // Never both: iOS refused every request that asked for a pause and for its own reconnecting.
-            var options: [String: Any] = delay > 0
-                ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: delay)]
-                : [CBConnectPeripheralOptionEnableAutoReconnect: true]
-            if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
+            // A pause travels alone: iOS refused every request that also asked for its own reconnecting or for
+            // notification sharing.
+            var options: [String: Any] = [:]
+            if delay > 0 {
+                options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: delay)
+            } else {
+                options[CBConnectPeripheralOptionEnableAutoReconnect] = true
+                if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
+            }
             connect(central, options)
         case .connectPlainly:
             report(.note("Connecting without options"))

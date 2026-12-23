@@ -17,6 +17,12 @@ battery-dark -sample normal -page battery wait=6
 battery-light -sample normal -page battery look=light wait=6
 home-dark -sample normal -page home wait=6
 home-light -sample normal -page home look=light wait=6
+settings-dark -sample normal -page settings wait=6
+settings-light -sample normal -page settings look=light wait=6
+settings-large -sample normal -page settings text=accessibility-large wait=6
+choices-dark -sample normal -page choices wait=6
+wheel-dark -sample normal -page wheel wait=6
+wheel-light -sample normal -page wheel look=light wait=6
 training-dark -sample normal -page training wait=6
 training-light -sample normal -page training look=light wait=6
 health-dark -sample normal -page health wait=6
