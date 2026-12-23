@@ -29,7 +29,7 @@ The app:
 - `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) opens its channels and obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `FileShelf` keeps the watch's data as it came; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.
-- `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.
+- `design/`: `DESIGN.md` is the specification of every page, state and word; `mock/` is the same as a clickable iPhone (`node design/check/serve.mjs`, port 8181, `/mock/`); `check/` presses every control and checks layout, texts and motion. A screen is done when it matches the mock.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
 - `Resources/AppIcon.icon`: the app icon in Apple's layered Icon Composer format: flat drawings in `Assets/`, colours and glass in `icon.json` (groups run front to back). iOS makes the dark, tinted and clear versions itself. The compile run saves pictures of all six as the artifact `icon`.
 

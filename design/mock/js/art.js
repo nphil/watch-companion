@@ -1,6 +1,5 @@
-// Charts and small drawings shared by all directions. Still charts are SVG (they follow the colours by themselves);
-// the long timeline is canvas. Watch screens are drawn dot by dot at 176 x 176, black and white, as the watch shows them.
-import { h, clamp, drag, Spring } from './ui.js';
+// Charts and small drawings. Charts are SVG, so they follow the colours by themselves. Watch screens are drawn dot by dot at 176 x 176, black and white, as the watch shows them.
+import { h, clamp, Spring } from './ui.js';
 import * as D from './data.js';
 import { ROUTE } from './route.js';
 
@@ -39,21 +38,6 @@ export function map({ zoom = 1.7, pad = [80, 40, 40, 40], places = true, r = 0 }
   return { el, at(v) { q = clamp(v, 0, P.length - 1); if (!lean.raf) paint(); }, lean(on) { lean.go(on ? 1 : 0); }, set(v, on) { q = v; lean.set(on ? 1 : 0); }, get q() { return q; } };
 }
 
-// Elevation as a hill, heart rate as the line above it. The finger anywhere on it moves the point.
-export function profile({ H = 170, onMove, onHold, heart = true } = {}) {
-  const el = h(`<div class="prof" data-x role="slider" tabindex="0" aria-label="Move along the hike" aria-valuemin="0" aria-valuemax="11"><div class="prof-svg"></div><i class="pn"></i>${heart ? '<i class="pd hrt"></i>' : ''}<i class="pd ele"></i><div class="prof-x"></div></div>`); const box = el.firstElementChild; const pn = el.querySelector('.pn'); const de = el.querySelector('.ele'); const dh = el.querySelector('.hrt');
-  let W = 0; let q = 0; const lo = 1500; const hi = 4300; const ty = (f) => H - 8 - (f - lo) / (hi - lo) * (H * (heart ? 0.56 : 0.86)); const hy = (b) => 6 + (170 - b) / (170 - 90) * (H * 0.36); const L = P.at(-1)[3];
-  const paint = () => { if (!W) return; const p = along(q); const x = p[3] / L * W; pn.style.transform = `translate3d(${x}px,0,0)`; de.style.transform = `translate3d(${x}px,${ty(p[2])}px,0)`; if (dh) dh.style.transform = `translate3d(${x}px,${hy(hike.hr(q))}px,0)`; };
-  new ResizeObserver(() => { const w = el.clientWidth; if (!w || w === W) return; W = w; const e = P.filter((_, i) => i % 3 === 0).map((p) => [p[3] / L * W, ty(p[2])]); const line = path(e); const sm = P.map((p, i) => { let s = 0; let c = 0; for (let k = -5; k <= 5; k++) if (HR[i + k]) { s += HR[i + k]; c++; } return [p[3] / L * W, hy(s / c)]; }).filter((_, i) => i % 4 === 0);
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="gE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ridge-a)"/><stop offset="1" stop-color="var(--ridge-a)" stop-opacity=".35"/></linearGradient></defs><path d="${line}L${W} ${H}L0 ${H}Z" fill="url(#gE)"/><path d="${line}" fill="none" stroke="var(--sleep)" stroke-width="2.5" stroke-linecap="round"/>${heart ? `<path d="${path(sm)}" fill="none" stroke="var(--heart)" stroke-width="2.5" stroke-linecap="round"/>` : ''}</svg>`;
-    el.querySelector('.prof-x').innerHTML = [0, 2, 4, 6, 8, 10].map((m) => `<span style="left:${m / L * W}px">${m || ''}${m === 10 ? ' mi' : ''}</span>`).join(''); paint(); }).observe(el);
-  const say = () => { clearTimeout(say.t); say.t = setTimeout(() => { const p = along(q); el.setAttribute('aria-valuenow', p[3].toFixed(1)); el.setAttribute('aria-valuetext', `${p[3].toFixed(1)} miles, ${Math.round(p[2])} feet, ${Math.round(hike.hr(q))} beats a minute`); }, 90); };
-  const byX = (x) => { const m = clamp(x / W, 0, 1) * L; let a = 0; let b = P.length - 1; while (b - a > 1) { const c = (a + b) >> 1; if (P[c][3] < m) a = c; else b = c; } const f = (m - P[a][3]) / (P[b][3] - P[a][3] || 1); q = a + f; paint(); onMove?.(q); say(); }; const sp = new Spring((x) => byX(x), 0, 200);
-  const left = () => el.getBoundingClientRect().left; let off = 0;
-  drag(el, { axis: 'x', slop: 4, start: ({ x0, dx }) => { onHold?.(true); off = left(); byX(x0 + dx - off); return true; }, move: ({ x }) => { sp.stop(); byX(x - off); }, end: () => onHold?.(false), tap: ({ x }) => { onHold?.(true); sp.x = along(q)[3] / L * W; sp.v = 0; sp.go(clamp(x - left(), 0, W)); clearTimeout(el.back); el.back = setTimeout(() => onHold?.(false), 1800); } });
-  el.addEventListener('keydown', (e) => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); q = clamp(q + k * 8, 0, P.length - 1); paint(); onMove?.(q); say(); } });
-  return { el, at(v) { q = v; paint(); } };
-}
 
 // ---- the watch's own screens, dot by dot --------------------------------------------------------------------
 const SIZE = 176; const cv = (w, hh) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; return c; };
@@ -65,7 +49,7 @@ const win = (c, fn) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.arc(14
 // The design faces for the watch app "Sundial" and the others are ours; the numbers come from the same week.
 export const SCREENS = {
   face(c, o = {}) { // the watch face with three places the wearer chooses
-    const { style = 0, a = 'Steps', b = 'Sunset', w = 'Battery' } = o; const val = { Steps: [D.num(D.S.steps[D.N - 1]), 'STEPS'], Sunset: ['5:24', 'SUNSET'], Heart: [String(Math.round(D.S.hr[D.N - 1])), 'BPM'], Energy: [String(Math.round(D.S.en[D.N - 1])), 'ENERGY'], Date: ['22', 'DEC'], Climb: ['2,620', 'FEET UP'] };
+    const { style = 0, a = 'Steps', b = 'Sunset', w = 'Battery' } = o; const val = { Steps: [D.num(D.S.steps[D.N - 1]), 'STEPS'], Sunset: ['5:24', 'SUNSET'], Heart: [String(Math.round(D.S.hr[D.N - 1])), 'BPM'], Energy: [String(Math.round(D.S.en[D.N - 1])), 'ENERGY'], Date: ['22', 'DEC'] };
     if (style === 0) { text(c, '4:12', 8, 112, F(66, 600)); } else if (style === 1) { text(c, '04', 14, 82, F(62, 800)); text(c, '12', 14, 134, F(62, 800)); c.fillRect(100, 74, 2, 60); text(c, 'TUE', 112, 98, F(20, 800)); text(c, '22', 112, 126, F(26, 800)); } else { for (let i = 0; i < 60; i += 1) { const t = i * Math.PI / 30; c.save(); c.translate(78, 104); c.rotate(t); c.fillRect(-1, -66, i % 5 ? 1 : 3, i % 5 ? 4 : 10); c.restore(); } for (const [an, l, wd] of [[126, 34, 8], [72, 54, 5]]) { c.save(); c.translate(78, 104); c.rotate(an * Math.PI / 180); c.beginPath(); c.roundRect(-wd / 2, -l, wd, l + 8, wd / 2); c.fill(); c.restore(); } }
     if (style === 0) { c.fillRect(12, 122, 152, 1); text(c, val[a][0], 16, 146, F(20, 700)); text(c, val[a][1], 16, 160, F(11, 800)); text(c, val[b][0], 160, 146, F(20, 700), 'right'); text(c, val[b][1], 160, 160, F(11, 800), 'right'); text(c, 'TUE 22', 14, 52, F(18, 800)); }
     else if (style === 1) { text(c, `${val[a][0]}`, 14, 160, F(19, 700)); text(c, val[a][1], 18 + c.measureText(val[a][0]).width, 160, F(11, 800)); }
@@ -78,6 +62,12 @@ export const SCREENS = {
   code(c) { text(c, 'PAIR', 14, 52, F(16, 800)); text(c, '482 061', 88, 108, F(38, 700), 'center'); text(c, 'Same on phone?', 88, 146, F(15, 800), 'center'); win(c, () => { c.lineWidth = 3.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(134, 32); c.lineTo(141, 39); c.lineTo(155, 24); c.stroke(); }); },
   alarm(c) { text(c, 'ALARM', 14, 52, F(16, 800)); text(c, '6:30', 10, 110, F(58, 700)); text(c, 'Wed to Fri', 14, 146, F(17, 800)); win(c, () => { text(c, 'AM', 144, 37, F(17, 800), 'center'); }); },
 };
+// A round colour screen, for a watch that has one.
+export function roundFace(px, o) {
+  const el = h('<svg class="watch2" viewBox="0 0 200 200" role="img" aria-label="Watch screen"></svg>'); el.style.width = el.style.height = `${px}px`; const t = (s, x, y, n, c = '#fff', w = 600) => `<text x="${x}" y="${y}" font-size="${n}" font-weight="${w}" fill="${c}" text-anchor="middle" font-family="Manrope">${s}</text>`; const hand = (a, l, w, c) => `<path d="M100 100L${(100 + Math.sin(a) * l).toFixed(1)} ${(100 - Math.cos(a) * l).toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`; const hot = '#FF6A3D';
+  el.redraw = ({ style }) => { const a = 0.71 * Math.PI * 2; const rim = `<circle cx="100" cy="100" r="88" fill="none" stroke="#2b2b30" stroke-width="7"/><path d="M100 12A88 88 0 1 1 ${(100 + Math.sin(a) * 88).toFixed(1)} ${(100 - Math.cos(a) * 88).toFixed(1)}" fill="none" stroke="${hot}" stroke-width="7" stroke-linecap="round"/>`; const steps = D.num(D.S.steps[D.N - 1]);
+    el.innerHTML = `<circle cx="100" cy="100" r="99" fill="#0b0b0d"/>${[rim + t('4:12', 100, 118, 58) + t('TUE 22', 100, 62, 16, '#b9b9c2') + t(steps, 100, 150, 18, hot), t('04', 100, 92, 74, '#fff', 700) + t('12', 100, 156, 74, hot, 700), `${Array.from({ length: 12 }, (_, i) => { const q = i * Math.PI / 6; return `<path d="M${(100 + Math.sin(q) * 90).toFixed(1)} ${(100 - Math.cos(q) * 90).toFixed(1)}L${(100 + Math.sin(q) * (i % 3 ? 82 : 74)).toFixed(1)} ${(100 - Math.cos(q) * (i % 3 ? 82 : 74)).toFixed(1)}" stroke="#d8d8de" stroke-width="3" stroke-linecap="round"/>`; }).join('')}${t('22', 146, 106, 16, '#b9b9c2')}${hand(126 * Math.PI / 180, 46, 9, '#fff')}${hand(72 * Math.PI / 180, 70, 6, '#fff')}<circle cx="100" cy="100" r="7" fill="${hot}"/>`][style]}`; }; el.redraw(o); return el;
+}
 const cache = {};
 export function watchScreen(name, px, opts) { // px = size on the phone in points
   const c = cv(SIZE, SIZE); const x = c.getContext('2d', { willReadFrequently: true }); c.className = 'watch1'; c.style.width = c.style.height = `${px}px`; const cut = () => { x.globalCompositeOperation = 'destination-in'; x.fillStyle = '#000'; x.beginPath(); const k = 30; x.moveTo(k, 0); x.lineTo(SIZE - k, 0); x.lineTo(SIZE, k); x.lineTo(SIZE, SIZE - k); x.lineTo(SIZE - k, SIZE); x.lineTo(k, SIZE); x.lineTo(0, SIZE - k); x.lineTo(0, k); x.closePath(); x.arc(144, 31, 32, 0, 7); x.fill('nonzero'); x.globalCompositeOperation = 'source-over'; };

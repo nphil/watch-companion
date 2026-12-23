@@ -9,7 +9,6 @@ export const END = 7 * DAY + 9 * 60;         // the timeline shows a little of t
 export const N = Math.floor(NOW / STEP) + 1;
 export const RISE = 7 * 60 + 37, SET = 17 * 60 + 24;
 export const DAYS = [16, 17, 18, 19, 20, 21, 22, 23].map((n, i) => ({ n, short: ['Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'][i], long: ['Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday'][i] }));
-export const HERE = { energy: 'Energy' };
 
 const at = (d, h, m = 0) => (d - 16) * DAY + h * 60 + m;
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -25,9 +24,9 @@ NIGHTS.forEach((n, k) => {
   add(1, 16 + rnd() * 6);
   while (t < n.b - 24) { const deep = (poor ? 14 : 34) - c * (poor ? 4 : 8) + rnd() * 7; if (deep > 6) add(3, deep); add(1, 24 + rnd() * 14 + c * 3); add(2, 9 + c * 6 + rnd() * 6); if (rnd() < (poor ? 0.95 : 0.4)) add(0, (poor ? 9 : 3) + rnd() * 4); add(1, 8 + rnd() * 9); c++; }
   add(1, 999); n.stages = s; n.day = k;
-  n.sum = [0, 1, 2, 3].map((g) => s.filter((x) => x.stage === g).reduce((q, x) => q + x.b - x.a, 0)); n.asleep = n.b - n.a - n.sum[0];
+  n.sum = [0, 1, 2, 3].map((g) => s.filter((x) => x.stage === g).reduce((q, x) => q + x.b - x.a, 0)); n.asleep = n.b - n.a - n.sum[0]; n.hrv = [58, 55, 61, 63, 49, 62, 64][k]; n.breath = [13.9, 14.1, 13.7, 13.5, 14.8, 13.7, 13.6][k]; n.oxygen = [95, 94, 95, 96, 93, 95, 95][k]; n.skin = ['+0.1', '+0.3', '0.0', '-0.1', '+0.9', '+0.1', '+0.2'][k];
 });
-export const STAGE = ['Awake', 'Light sleep', 'Dreaming', 'Deep sleep'];
+export const STAGE = ['Awake', 'Light sleep', 'REM sleep', 'Deep sleep'];
 
 export const ACTS = [
   { id: 'walnut', kind: 'Hike', icon: 'mountain', name: 'Walnut Creek loop', a: at(22, 8, 52), b: at(22, 14, 31), mi: 11.1, gain: 2620, hr: 121, max: 163, cal: 1890, load: 214, steps: 24310 },
@@ -37,6 +36,11 @@ export const ACTS = [
   { id: 'lift', kind: 'Strength', icon: 'dumbbell', name: 'Strength', a: at(16, 17, 35), b: at(16, 18, 15), hr: 109, max: 141, cal: 236, load: 31, steps: 620 },
 ];
 export const HIKE = ACTS[0];
+export const EARLIER = [
+  { id: 'deep', kind: 'Hike', icon: 'mountain', name: 'Dove Creek loop', a: at(13, 9, 40), b: at(13, 12, 25), mi: 4.9, gain: 980, hr: 116, max: 149, cal: 910, load: 96 },
+  { id: 'river', kind: 'Run', icon: 'activity', name: 'River run', a: at(10, 17, 5), b: at(10, 17, 46), mi: 4.1, gain: 130, hr: 146, max: 168, cal: 421, load: 84 },
+  { id: 'newton', kind: 'Hike', icon: 'mountain', name: 'Newton Bald', a: at(6, 8, 30), b: at(6, 14, 10), mi: 10.7, gain: 2910, hr: 124, max: 165, cal: 1950, load: 221 },
+];
 
 const bump = (t, a, b, soft = 12) => 1 / (1 + Math.exp((a - t) / soft)) - 1 / (1 + Math.exp((b - t) / soft));
 export const S = { hr: new Float32Array(N), en: new Float32Array(N), st: new Float32Array(N), sun: new Float32Array(N), steps: new Float32Array(N), floors: new Float32Array(N), cal: new Float32Array(N), act: new Float32Array(N), stage: new Int8Array(N).fill(-1) };
@@ -68,28 +72,24 @@ const eleAt = (q) => { const i = Math.min(P.length - 2, Math.floor(q)); return P
 }
 export const idx = (t) => Math.max(0, Math.min(N - 1, Math.floor(t / STEP + 1e-6)));
 const lerp = (a, t) => { const x = Math.max(0, Math.min(N - 1, t / STEP)); const i = Math.min(N - 2, Math.floor(x)); return a[i] + (a[i + 1] - a[i]) * (x - i); };
-export const hrAt = (t) => lerp(S.hr, t), enAt = (t) => lerp(S.en, t), sunAt = (t) => lerp(S.sun, t);
-export const nightOf = (t) => { const d = Math.floor(t / DAY); return NIGHTS[Math.min(6, t - d * DAY < NIGHTS[Math.min(6, d)].b - Math.min(6, d) * DAY - 1 && NIGHTS[Math.min(6, d)].a > t ? Math.max(0, d - 1) : Math.min(6, d))]; };
+export const hrAt = (t) => lerp(S.hr, t);
 export const actAt = (t) => ACTS.find((x) => t >= x.a && t < x.b);
 
-export function moment(t) { // what the person was doing, in a word or two
-  const i = idx(t); const e = actAt(t); if (S.stage[i] >= 0) return S.stage[i] === 0 ? 'Awake a moment' : STAGE[S.stage[i]];
-  if (e) { if (e.id === 'walnut') { if (resting(t)) return t < at(22, 11) ? 'A short stop' : t < at(22, 12, 30) ? 'Lunch stop' : 'By the creek'; const q = hikeAt(t); return q < 196 ? 'Climbing' : q < 246 ? 'On the ridge' : q < 330 ? 'Heading down' : 'Walking back'; } return { Hike: 'Hiking', Run: 'Running', Walk: 'Walking', Strength: 'Lifting' }[e.kind]; }
-  const after = ACTS.find((x) => t >= x.b && t < x.b + 170 && x.load > 60); if (after) return 'Recovering'; const h = t % DAY / 60;
-  if (S.st[i] > 50) return 'A bit tense'; if (h < 8.6 && h > 5) return 'Getting going'; if (h > 20.5 || h < 5) return 'Winding down'; if (S.st[i] > 38) return 'Busy'; return 'At ease';
+export function moment(t) { // what is known about this moment, or nothing
+  const g = S.stage[idx(t)]; if (g >= 0) return STAGE[g]; const e = actAt(t); if (e) return { Hike: 'Hiking', Run: 'Running', Walk: 'Walking' }[e.kind] ?? e.kind; const m = t % DAY; return Math.abs(m - RISE) < 5 ? 'Sunrise' : Math.abs(m - SET) < 5 ? 'Sunset' : '';
 }
 // The usual range is his last 28 days; `usual` is where the band sits, `lo` and `hi` the ends of the scale.
 export const BODY = [
-  { id: 'rest', name: 'Resting heart', unit: 'bpm', v: 48, usual: [46, 53], lo: 40, hi: 64, icon: 'heart' },
-  { id: 'hrv', name: 'Heart rhythm (HRV)', unit: 'ms', v: 64, usual: [52, 71], lo: 30, hi: 95, icon: 'heart-pulse' },
-  { id: 'breath', name: 'Breathing', unit: 'a min', v: 13.6, usual: [12.6, 14.8], lo: 10, hi: 19, icon: 'wind' },
-  { id: 'spo2', name: 'Blood oxygen', unit: '%', v: 95, usual: [94, 97], lo: 88, hi: 100, icon: 'droplets' },
+  { id: 'rest', name: 'Resting heart rate', unit: 'bpm', v: 48, usual: [46, 53], lo: 40, hi: 64, icon: 'heart' },
+  { id: 'hrv', can: 'hrv', name: 'HRV', unit: 'ms', v: 64, usual: [52, 71], lo: 30, hi: 95, icon: 'heart-pulse' },
+  { id: 'breath', can: 'breath', name: 'Breathing', unit: 'breaths/min', v: 13.6, usual: [12.6, 14.8], lo: 10, hi: 19, icon: 'wind' },
+  { id: 'spo2', can: 'oxygen', name: 'Blood oxygen', unit: '%', v: 95, usual: [94, 97], lo: 88, hi: 100, icon: 'droplets' },
 ];
-export const TRAIN = { ready: 38, word: 'Take it easy', recover: 34, vo2: 49, load: 512, band: [320, 560], status: 'Building fitness', weeks: [286, 341, 305, 392, 418, 377, 446, 512] };
-// Battery: charged on 2 December, sun gives some back every day. Day 0 is today.
-export const BATTERY = (() => { const past = [100]; const sun = [0]; const S0 = [.5, .3, .9, 1.7, 1.2, .4, .3, .6, .2, .5, 1.8, 1.4, .4, .3, .5, .4, .7, 1.9, .5, .4, 2.1]; for (let i = 1; i <= 20; i++) { sun.push(S0[i] * 1.25); past.push(past[i - 1] - 3.57 + S0[i] * 1.25); } const next = [past[20]]; while (next.at(-1) > 2) next.push(next.at(-1) - 3.57 + 0.95); return { past, sun, next, now: Math.round(past[20]), days: next.length - 1 }; })();
+export const TRAIN = { ready: 38, recover: 34, vo2: [45, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49], load: 512, band: [320, 560], weeks: [286, 341, 305, 392, 418, 377, 446, 512] };
+// Battery: charged on 2 December. `light` is how much light its solar cell saw that day, 0 to 1: the watch gives no charge for it.
+export const BATTERY = (() => { const past = [100]; const S0 = [.5, .3, .9, 1.7, 1.2, .4, .3, .6, .2, .5, 1.8, 1.4, .4, .3, .5, .4, .7, 1.9, .5, .4, 2.1]; for (let i = 1; i <= 20; i++) past.push(past[i - 1] - 3.57 + S0[i] * 1.25); const next = [past[20]]; while (next.at(-1) > 2) next.push(next.at(-1) - 2.62); return { past, light: S0.map((x) => x / 2.1), next, now: Math.round(past[20]), days: next.length - 1, use: 3.6 }; })();
 
 export const clock = (t, ap = true) => { let m = ((Math.round(t) % DAY) + DAY) % DAY; const h = Math.floor(m / 60); m %= 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')}${ap ? (h < 12 ? ' AM' : ' PM') : ''}`; };
-export const dur = (m) => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} m`; };
+export const dur = (m) => { m = Math.round(m); return m < 60 ? `${m}\u00a0min` : `${Math.floor(m / 60)}\u00a0h\u00a0${m % 60}\u00a0m`; };
 export const num = (n) => Math.round(n).toLocaleString('en-US');
-export const dayName = (d) => (d === 6 ? 'Today' : d === 5 ? 'Yesterday' : DAYS[d].long);
+export const dayName = (d) => (d === 6 ? 'Today' : d === 5 ? 'Yesterday' : d < 0 ? `Dec ${16 + d}` : DAYS[d].long);
