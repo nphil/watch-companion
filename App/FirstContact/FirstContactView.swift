@@ -31,7 +31,7 @@ private struct StatusRow: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(.pickerWatch)
+            Image(link.kind.entries[0].picture)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 72, height: 72)
@@ -75,7 +75,8 @@ private struct FindWatch: View {
 
     var body: some View {
         Section {
-            Step(number: 1, text: "Open Settings, then Privacy & Security, then Bluetooth. Switch **Garmin Connect** off.")
+            Step(number: 1,
+                 text: "Open Settings, then Privacy & Security, then Bluetooth. Switch **\(link.kind.otherApp)** off.")
             Step(number: 2, text: "Keep the watch next to the iPhone and tap the button. It can take half a minute to show up.")
             Button {
                 link.choose(.existingPairing)
@@ -92,7 +93,7 @@ private struct FindWatch: View {
             if let problem = link.problem { Text(problem).foregroundStyle(.red) }
         }
         Section {
-            Text("On the watch, hold **MENU** and choose Connectivity, Phone, Pair Phone. Then tap below.")
+            Text(LocalizedStringKey(link.kind.pairingHint))
             Button("Pair it as new") { link.choose(.newPairing) }
                 .disabled(link.isPicking)
         } header: {
@@ -258,7 +259,7 @@ private struct Help: View {
         } footer: {
             Text("""
                 The report holds what the watch recorded, your heart rate and sleep included, and its serial number. \
-                Do not choose Forget This Device in Settings: Garmin Connect would lose the watch too.
+                Do not choose Forget This Device in Settings: \(link.kind.otherApp) would lose the watch too.
                 """)
         }
     }

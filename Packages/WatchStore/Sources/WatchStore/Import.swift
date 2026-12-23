@@ -21,10 +21,10 @@ extension WatchStore {
     /// `beforeCommit` lets tests cut an import off.
     func importFile(_ bytes: [UInt8], source: String?, defaultUTCOffset: Int,
                     beforeCommit: () throws -> Void) throws -> ImportResult {
-        let contents = try? FileContents(bytes, defaultUTCOffset: defaultUTCOffset)
+        let report = reader.read(bytes, defaultUTCOffset: defaultUTCOffset)
         let result: ImportResult = try importing.withLock { _ in
             let digest = String(Self.digest(bytes), radix: 16)
-            var key = contents.flatMap { Self.key(of: $0.identity) } ?? "x-\(digest)"
+            var key = report?.key ?? "x-\(digest)"
             var previous: (path: String, size: Int)?
             // A longer copy of a growing file takes the shorter one's place. A file that shares the identity but
             // not the content is kept next to it, so that no byte is ever thrown away.
@@ -32,29 +32,28 @@ extension WatchStore {
                 try Row.fetchOne($0, sql: "SELECT path, size FROM file WHERE key = ?", arguments: [key])
             }) {
                 let old = [UInt8](try Data(contentsOf: files.appending(path: row["path"] as String)))
-                if old == bytes || Self.covers(old, bytes) {
+                if old == bytes || reader.covers(old, bytes) {
                     try note(source: source, size: bytes.count)
                     return .unchanged
                 }
-                if Self.covers(bytes, old) {
+                if reader.covers(bytes, old) {
                     previous = (row["path"], row["size"])
                     break
                 }
                 key += "~\(digest)"
             }
-            let path = "\(key)-\(digest).fit"
+            let path = "\(key)-\(digest).bin"
             try keep(bytes, as: path)
             try database.write { db in
                 var writer = try Writer(db, now: now())
-                if let contents { try writer.apply(contents, file: key) }
+                if let report { try writer.apply(report, file: key) }
                 try db.execute(sql: """
-                    INSERT INTO file (key, path, size, type, damaged, decoder, utc_offset, imported)
+                    INSERT INTO file (key, path, size, damaged, reader, store, utc_offset, imported)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET path = excluded.path,
-                    size = excluded.size, type = excluded.type, damaged = excluded.damaged, decoder = excluded.decoder,
-                    utc_offset = excluded.utc_offset, imported = excluded.imported
-                    """, arguments: [key, path, bytes.count, contents?.identity.type,
-                                     contents?.integrity.isIntact != true, Self.decoderVersion,
-                                     contents?.utcOffset ?? defaultUTCOffset, now()])
+                    size = excluded.size, damaged = excluded.damaged, reader = excluded.reader,
+                    store = excluded.store, utc_offset = excluded.utc_offset, imported = excluded.imported
+                    """, arguments: [key, path, bytes.count, report?.isIntact != true, reader.version, Self.version,
+                                     report?.utcOffset ?? defaultUTCOffset, now()])
                 if let source { try Self.note(db, source: source, size: bytes.count) }
                 try writer.finish()
                 try beforeCommit()
@@ -78,9 +77,9 @@ extension WatchStore {
 
     public func storedFiles() throws -> [StoredFile] {
         try database.read { db in
-            try Row.fetchAll(db, sql: "SELECT key, size, type, damaged, decoder, imported FROM file ORDER BY id").map {
-                StoredFile(key: $0["key"], size: $0["size"], type: $0["type"], isDamaged: $0["damaged"],
-                           decoderVersion: $0["decoder"], imported: $0["imported"])
+            try Row.fetchAll(db, sql: "SELECT key, size, damaged, reader, imported FROM file ORDER BY id").map {
+                StoredFile(key: $0["key"], size: $0["size"], isDamaged: $0["damaged"], readerVersion: $0["reader"],
+                           imported: $0["imported"])
             }
         }
     }
@@ -107,10 +106,10 @@ extension WatchStore {
                 let stored = try Row.fetchAll(db, sql: "SELECT key, path, utc_offset FROM file ORDER BY id")
                 for row in stored {
                     let bytes = [UInt8](try Data(contentsOf: files.appending(path: row["path"] as String)))
-                    let contents = try? FileContents(bytes, defaultUTCOffset: row["utc_offset"])
-                    if let contents { try writer.apply(contents, file: row["key"]) }
-                    try db.execute(sql: "UPDATE file SET decoder = ?, damaged = ? WHERE key = ?",
-                                   arguments: [Self.decoderVersion, contents?.integrity.isIntact != true,
+                    let report = reader.read(bytes, defaultUTCOffset: row["utc_offset"])
+                    if let report { try writer.apply(report, file: row["key"]) }
+                    try db.execute(sql: "UPDATE file SET reader = ?, store = ?, damaged = ? WHERE key = ?",
+                                   arguments: [reader.version, Self.version, report?.isIntact != true,
                                                row["key"] as String])
                 }
                 try writer.refreshNights(from: 0, to: .max)
@@ -162,22 +161,6 @@ extension WatchStore {
 
     private static func note(_ db: Database, source: String, size: Int) throws {
         try db.execute(sql: "INSERT OR REPLACE INTO source VALUES (?, ?)", arguments: [source, size])
-    }
-
-    /// The same file of the watch keeps its key while it grows.
-    private static func key(of identity: FileIdentity) -> String? {
-        guard let created = identity.created else { return nil }
-        let numbers = [identity.type, identity.manufacturer, identity.product, identity.serial, identity.number]
-        return (numbers.map { $0 ?? 0 } + [Int(created.timeIntervalSince1970)])
-            .map(String.init).joined(separator: "-")
-    }
-
-    /// Whether `longer` holds every record of `shorter`: all but the header (it gives the length) and the two
-    /// checksum bytes at the end.
-    private static func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool {
-        guard let header = shorter.first.map(Int.init), longer.first.map(Int.init) == header,
-              shorter.count > header + 2, longer.count >= shorter.count else { return false }
-        return longer[header..<shorter.count - 2] == shorter[header..<shorter.count - 2]
     }
 
     /// FNV-1a: tells two files apart by name.

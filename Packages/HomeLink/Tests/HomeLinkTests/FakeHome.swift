@@ -1,26 +1,24 @@
 import Foundation
-import WatchData
+import PretendData
 import WatchStore
 @testable import HomeLink
 
 let key = [UInt8](0..<32)
 let pairing = Pairing(webhook: "0123abcd", key: key, internalAddress: URL(string: "http://inside.test:8123"),
                       externalAddress: URL(string: "https://outside.test"))
-let device = Device(serial: "3456789012", name: "Instinct", model: "Instinct 3 Solar", productID: 4588,
+let device = Device(serial: "3456789012", name: "Watch", maker: "Pretend", model: "Pretend 1", productID: 4588,
                     firmware: "12.34")
 
-/// Midnight UTC of 2025-12-22 in the watch's seconds and in Unix time.
-let midnight = testTime - 36000
-let unixMidnight = midnight + Int(WatchTime.unixEpochOffset)
+/// Midnight UTC of 2025-12-21.
+let unixMidnight = 1_766_275_200
 
 /// A day of the watch: a heart rate and step total every `every` seconds.
 func monitoring(day: Int, every: Int = 60, upTo: Int = 86400) -> [UInt8] {
-    let start = midnight + day * 86400
-    var writer = writer(type: 32, created: start)
-    for at in stride(from: 0, to: upTo, by: every) {
-        writer.message(55, [.time(start + at), .u8(27, 50 + at / every % 30), .code(5, 6), .u32(3, at / every + 1)])
+    let start = unixMidnight + day * 86400
+    let lines = stride(from: 0, to: upTo, by: every).map {
+        "minute \(start + $0) \(50 + $0 / every % 30) \($0 / every + 1)\n"
     }
-    return writer.file()
+    return Array(("pretend \(start) 0\n" + lines.joined()).utf8)
 }
 
 /// A store in a folder that goes away with it.
@@ -28,7 +26,7 @@ final class Scratch: Sendable {
     let folder = FileManager.default.temporaryDirectory.appending(path: "home-\(UUID().uuidString)")
     let store: WatchStore
 
-    init() throws { store = try WatchStore(folder: folder) }
+    init() throws { store = try WatchStore(folder: folder, reader: PretendReader()) }
     deinit { try? FileManager.default.removeItem(at: folder) }
 }
 

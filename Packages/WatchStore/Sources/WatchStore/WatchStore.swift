@@ -1,14 +1,17 @@
 import Foundation
 import GRDB
 import Synchronization
+import WatchData
 
 /// The app's memory: one SQLite database and the watch's files as they came, in one folder.
 ///
 /// Every call blocks until it is done; call from any thread.
 public final class WatchStore: Sendable {
-    /// Raise when WatchData reads files differently: everything is then computed again from the kept files.
-    static let decoderVersion = 1
+    /// Raise when the store computes something else from the same reports: everything is then computed again from
+    /// the kept files, as after a new version of the reader.
+    static let version = 1
 
+    let reader: any WatchReader
     let database: DatabasePool
     let files: URL
     /// One import at a time, so that nobody removes a file another import is about to use.
@@ -16,11 +19,13 @@ public final class WatchStore: Sendable {
     private let listeners = Mutex<[UUID: AsyncStream<Void>.Continuation]>([:])
     let now: @Sendable () -> Int
 
-    public convenience init(folder: URL) throws {
-        try self.init(folder: folder, now: { Int(Date().timeIntervalSince1970) })
+    /// `folder` belongs to one watch, whose files `reader` reads.
+    public convenience init(folder: URL, reader: any WatchReader) throws {
+        try self.init(folder: folder, reader: reader, now: { Int(Date().timeIntervalSince1970) })
     }
 
-    init(folder: URL, now: @escaping @Sendable () -> Int) throws {
+    init(folder: URL, reader: any WatchReader, now: @escaping @Sendable () -> Int) throws {
+        self.reader = reader
         self.now = now
         files = folder.appending(path: "files", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
@@ -35,8 +40,8 @@ public final class WatchStore: Sendable {
         try database.writeWithoutTransaction { try $0.execute(sql: "PRAGMA synchronous = FULL") }
         try Self.migrator.migrate(database)
         let isStale = try database.read {
-            try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM file WHERE decoder < ?)",
-                              arguments: [Self.decoderVersion]) ?? false
+            try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM file WHERE reader < ? OR store < ?)",
+                              arguments: [reader.version, Self.version]) ?? false
         }
         if isStale { try recompute() }
     }
@@ -47,7 +52,7 @@ public final class WatchStore: Sendable {
             try db.execute(sql: """
                 CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
                 CREATE TABLE file (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, path TEXT NOT NULL,
-                    size INTEGER NOT NULL, type INTEGER, damaged INTEGER NOT NULL, decoder INTEGER NOT NULL,
+                    size INTEGER NOT NULL, damaged INTEGER NOT NULL, reader INTEGER NOT NULL, store INTEGER NOT NULL,
                     utc_offset INTEGER NOT NULL, imported INTEGER NOT NULL);
                 CREATE TABLE source (name TEXT PRIMARY KEY, size INTEGER NOT NULL) WITHOUT ROWID;
                 CREATE TABLE chunk (metric INTEGER, hour INTEGER, seq INTEGER NOT NULL, removed INTEGER NOT NULL,

@@ -31,7 +31,7 @@ enum Fact: Int {
     case restingHeartRate = 1, stepGoal, restingEnergy, hrvLastNight, hrvWeek, hrvLow, hrvHigh, hrvStatus
 }
 
-/// Writes what files say, within one transaction. Each row it really changes gets the next change number.
+/// Writes what reports say, within one transaction. Each row it really changes gets the next change number.
 struct Writer {
     let db: Database
     let now: Int
@@ -55,14 +55,14 @@ struct Writer {
         try db.execute(sql: "INSERT OR REPLACE INTO meta VALUES ('seq', ?)", arguments: [number])
     }
 
-    mutating func apply(_ contents: FileContents, file: String) throws {
+    mutating func apply(_ report: WatchReport, file: String) throws {
         var samples: [Metric: [Int: Double]] = [:]
         func add(_ metric: Metric, _ time: Date, _ value: Double) {
             samples[metric, default: [:]][Int(time.timeIntervalSince1970)] = value
         }
-        let offset = contents.utcOffset
+        let offset = report.utcOffset
         var days: Set<Int> = []
-        if let monitoring = contents.monitoring {
+        if let monitoring = report.monitoring {
             for sample in monitoring.heartRate { add(.heartRate, sample.time, Double(sample.value)) }
             for sample in monitoring.stress { add(.stress, sample.time, Double(sample.value)) }
             for sample in monitoring.bodyBattery { add(.bodyBattery, sample.time, Double(sample.value)) }
@@ -70,9 +70,9 @@ struct Writer {
             for sample in monitoring.bloodOxygen { add(.spo2, sample.time, Double(sample.value.percent)) }
             try addTotals(monitoring, offset: offset, days: &days)
         }
-        for reading in contents.solar { add(.solar, reading.time, Double(reading.level)) }
-        for reading in contents.battery { add(.battery, reading.time, reading.level) }
-        if let summary = contents.heartRateVariability?.summary {
+        for reading in report.solar { add(.solar, reading.time, Double(reading.level)) }
+        for reading in report.battery { add(.battery, reading.time, reading.level) }
+        if let summary = report.heartRateVariability?.summary {
             let day = LocalDay(summary.time, utcOffset: offset).daysSince1970
             let time = Int(summary.time.timeIntervalSince1970)
             try fact(.hrvLastNight, day, time, summary.lastNightAverage)
@@ -101,15 +101,15 @@ struct Writer {
         }
         for (day, computed) in totals.sorted(by: { $0.key < $1.key }) { try refreshDay(day, computed) }
 
-        if let sleep = contents.sleep { try addSleep(sleep, offset: offset) }
+        if let sleep = report.sleep { try addSleep(sleep, offset: offset) }
         // New samples and HRV values may change what is known about nights that came earlier.
         let times = samples.values.flatMap(\.keys)
         if let low = times.min(), let high = times.max() { try refreshNights(from: low, to: high) }
-        for day in days where contents.heartRateVariability != nil {
+        for day in days where report.heartRateVariability != nil {
             let start = day * 86400 - offset
             try refreshNights(from: start - 86400, to: start + 86400)
         }
-        if let activity = contents.activity { try addActivity(activity, file: file) }
+        if let activity = report.activity { try addActivity(activity, file: file) }
     }
 
     // MARK: Samples

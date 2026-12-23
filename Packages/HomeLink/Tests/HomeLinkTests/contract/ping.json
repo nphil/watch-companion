@@ -2,8 +2,8 @@
   "description": "Keeps battery and link fresh and picks up commands.",
   "state": "paired",
   "time": "1781524800",
-  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\",\"link\":{\"t\":1781524800,\"state\":\"disconnected\"}},\"command_results\":[{\"id\":\"01J000000000000000000000AA\",\"status\":\"done\"}]}",
-  "signature": "v1=e016ca2e4e3dcbe33a349be852e2553e151d593c9d6ddb490a23d781abf0c8eb",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"maker\":\"Garmin\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\",\"link\":{\"t\":1781524800,\"state\":\"disconnected\"}},\"command_results\":[{\"id\":\"01J000000000000000000000AA\",\"status\":\"done\"}]}",
+  "signature": "v1=cf93436ffb58e0fbcdb64d5eacf59832e932d1ed2c8c355e58a5adc4e6de3bd4",
   "reply": {
     "status": "ok",
     "commands": []

@@ -1,7 +1,7 @@
 import Foundation
 import WatchLink
 
-/// The watch's files as they came. Everything else can be computed from them again.
+/// The watch's data as it came. Everything else can be computed from it again.
 struct FileShelf: Sendable {
     private let folder = URL.applicationSupportDirectory.appending(path: "watch-files", directoryHint: .isDirectory)
 
@@ -14,27 +14,30 @@ struct FileShelf: Sendable {
         return (files ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// Files the watch made in the last days.
+    /// Pieces the watch made in the last days.
     func recent(days: Int, now: Date = .now) -> [URL] {
         let from = now.addingTimeInterval(-Double(days) * 86_400)
-        return all.filter { file in
-            let parts = file.lastPathComponent.split(separator: "-")
-            return parts.count == 4 && UInt32(parts[2]).map { PhoneTime.date($0) >= from } == true
+        return all.filter {
+            (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now >= from
         }
     }
 
-    /// The file of the current day keeps growing, so the size has to match too.
-    func has(_ file: WatchFile) -> Bool {
-        let values = try? place(of: file).resourceValues(forKeys: [.fileSizeKey])
-        return values?.fileSize == file.size
+    /// The piece of the current day keeps growing, so the size has to match too.
+    func has(_ piece: WatchPiece) -> Bool {
+        let values = try? place(of: piece).resourceValues(forKeys: [.fileSizeKey])
+        return values?.fileSize == piece.size
     }
 
     /// False when it could not be written; the watch then keeps it for the next sync.
-    func keep(_ file: WatchFile, _ bytes: [UInt8]) -> Bool {
-        (try? Data(bytes).write(to: place(of: file), options: .atomic)) != nil
+    func keep(_ piece: WatchPiece, _ bytes: [UInt8]) -> Bool {
+        let file = place(of: piece)
+        guard (try? Data(bytes).write(to: file, options: .atomic)) != nil else { return false }
+        // Dated as the watch dates it, for `recent`.
+        if let date = piece.date {
+            try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path(percentEncoded: false))
+        }
+        return true
     }
 
-    private func place(of file: WatchFile) -> URL {
-        folder.appending(path: "\(file.kind.type)-\(file.kind.subtype)-\(file.stamp)-\(file.number).fit")
-    }
+    private func place(of piece: WatchPiece) -> URL { folder.appending(path: piece.name) }
 }

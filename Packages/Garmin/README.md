@@ -1,0 +1,88 @@
+# Garmin
+
+Everything that knows about Garmin watches (tried with the Instinct 3 Solar). Swift and Foundation; builds on
+Linux.
+
+- **`GarminLink`**: the Bluetooth conversation, `GarminConversation`, a `WatchConversation` of `WatchLink`:
+  framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
+  It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`.
+- **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
+  raise its `version` when it learns or fixes something, so that the app reads its kept files again.
+- **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings.
+
+```swift
+let file = try GarminFile(bytes, defaultUTCOffset: phoneOffset)  // throws only if this is not a FIT file
+file.kind, file.identity, file.integrity, file.days, file.report
+file.monitoring, file.sleep, file.heartRateVariability, file.metrics, file.activity, file.solar, file.battery
+```
+
+- A part is nil or empty when the file says nothing about it. Damaged and cut files give what could be read;
+  `integrity` says what was wrong. `FitFile` / `FitMessage` read any message by number.
+- Times are `Date`, units SI. A local day is a `LocalDay`; the time zone comes from the file when it has one.
+- `identity` (file id, length, checksums) is what stops a file being imported twice.
+- Monitoring totals run from local midnight per kind of movement. `monitoring.increments` covers one file; for
+  a day made of several files pass all their `totals` to `ActivityIncrement.between`, or counts are doubled.
+
+## Messages
+
+Certainty: **known** = in Garmin's published profile (FIT SDK); **likely** = community decoders
+(Gadgetbridge, names only, no code) and/or agreement with real files; **unknown** = not exposed.
+
+| No | Meaning, what is read | Certainty |
+|---|---|---|
+| 0 | file id: type, maker, product, serial, created, number | known |
+| 12, 18, 19, 20, 216 | sport, session, lap, record, time in zone | known; session solar (204) and body battery (215, 216) likely |
+| 21 | event: timer stop/start = pause | known; event 74 = sleep start/end: likely |
+| 23 | device info: watch battery (index 0, field 32) | known |
+| 34, 103, 162, 241, 273 | local time minus UTC; 103 also resting energy (known), step goal (likely) | known; 241 likely (its offset matches) |
+| 55 | monitoring: heart rate, activity and intensity, steps/strokes, distance, calories, intensity minutes | known; climb totals (35, 36) likely. An intensity total (37, 38) may come without the other, which then stands |
+| 79, 140 | VO2 max | likely (79), likely (140) |
+| 104 | battery | known message; percent likely |
+| 211 | resting heart rate (average, today) | likely |
+| 227 | stress (field 0, known); Body Battery (field 3) | stress known, Body Battery likely |
+| 229, 269, 297 | VO2 max, blood oxygen, breathing | known |
+| 232, 369, 378 | training status, readiness, load | likely |
+| 275, 346, 398, 412 | sleep stage, sleep score, skin temperature, nap | known; "stage time = end of stage" likely |
+| 279 | altitude, every two minutes | likely (agrees with 281) |
+| 281 | acclimatization, altitude | likely; unit of acclimatization and heat field unknown |
+| 284 | recovery time | likely |
+| 318 | solar cell reading: level, status | likely; **scale and status codes unconfirmed** (indoor values 0 to 8) |
+| 339, 402, 403 | race predictions, hill score, endurance score | likely |
+| 356 | thresholds (power, heart rate) | likely |
+| 370, 371 | night HRV summary and values | known |
+| 382 | restless moments | likely |
+| 410 | sleep need | likely |
+
+Seen in real files and **not** read:
+
+| No | What is known | Certainty |
+|---|---|---|
+| 24 | 27-byte blob with a time inside, perhaps an internal log | unknown |
+| 188 | probably switches the optical heart sensor on and off | likely |
+| 233 | four bytes a minute; no link to heart rate, perhaps movement data | unknown |
+| 355, 408, 484 | constant or slowly changing numbers | unknown |
+| 410 (fields 7, 8) | look like a bedtime window in minutes | unknown |
+| 545 | repeats the values of 356, perhaps a backup of them | unknown |
+
+## Not yet checked against the watch
+
+No sleep, HRV or activity file of the watch has been read yet. Those parts follow the published profile and
+pass tests with built files (activity also reads Garmin's SDK sample files). Confirm with real files: sleep
+start and end events and stage timing, the solar scale, climb totals, the training values.
+
+## Test
+
+```sh
+cd iphone
+~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Garmin --scratch-path "$CODY_SCRATCH/g"
+```
+
+- Link tests talk to `PretendGarmin` over a simulated radio; `RecordingTests` replay the recordings of the real
+  watch in `captures/` of the notes repository when present (personal data: never copy it here).
+- Reader tests build their own files (`Tests/GarminFilesTests/FitWriter.swift`).
+- `RealFileTests` also read `captures/fit/` of the notes repository when present (personal data: never copy it
+  here). `WATCH_DATA_SUMMARY=1 ... --filter summary` prints what each file holds.
+- Speed: `-c release -Xswiftc -enable-testing --filter SpeedTests` (30,000 points, about 1.3 MB: under 10 ms
+  on the development server).
+- Speed of the store with that many days of real-sized files:
+  `WATCH_STORE_SPEED=365 … -c release -Xswiftc -enable-testing --filter StoreSpeedTests`.

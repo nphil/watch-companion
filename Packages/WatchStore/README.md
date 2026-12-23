@@ -1,14 +1,17 @@
 # WatchStore
 
 The app's memory: one SQLite database and the watch's files, in a folder the app passes in. Swift, `WatchData`
-and GRDB; builds on Linux.
+and GRDB; builds on Linux. It knows no brand of watch: a `WatchReader` turns a piece of data into a `WatchReport`.
+
+**One store per watch**, each in its own folder with that watch's reader. Nothing in the database says which watch
+it came from.
 
 SQLite through [GRDB](https://github.com/groue/GRDB.swift): it builds and passes its use here on Linux, and it
 brings what a wrapper of our own would have to get right again (one writer with readers beside it, transactions,
 migrations, cached statements). Linux needs `libsqlite3-dev`.
 
 ```swift
-let store = try WatchStore(folder: folder)
+let store = try WatchStore(folder: folder, reader: reader)
 try store.importFile(bytes, source: "128-4-1234-7", defaultUTCOffset: phoneOffset)  // then tell the watch "synced"
 store.updates()                                     // an AsyncStream: something changed
 try store.day(day); try store.nights(on: day); try store.latest(.heartRate)
@@ -21,13 +24,13 @@ try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant,
 
 - The raw bytes are written and flushed first, then everything they say in one transaction, and only then does
   `importFile` return. An import that is cut off leaves no half state and can be repeated.
-- A file is known by its identity (type, maker, product, serial, number, created). The same bytes again change
-  nothing. A longer copy that contains the shorter one (today's monitoring file grows) takes its place; a
-  different file under the same identity is kept beside it. Damaged files, and files that are not FIT, are kept
-  and marked.
+- A file is known by the key its reader gives it. The same bytes again change nothing. A longer copy that
+  contains the shorter one (the reader decides that; today's monitoring file grows) takes its place; a different
+  file under the same key is kept beside it. Damaged files, and files the reader does not know, are kept and
+  marked.
 - `recompute()` derives everything again from the kept files and counts only real differences as changes. It runs
-  by itself when a file was read by an older `decoderVersion`: **raise it when `WatchData` learns or fixes
-  something.**
+  by itself when a file was read by an older reader or store: **raise the reader's `version` when it learns or
+  fixes something, `WatchStore.version` when the store computes something else from the same reports.**
 
 ## What is held
 
@@ -60,9 +63,7 @@ month or a year stored.
 ```sh
 cd iphone
 ~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchStore --scratch-path "$CODY_SCRATCH/ws"
-# Speed, with that many days of data:
-WATCH_STORE_SPEED=365 ~/toolchains/swift/usr/bin/swift test -c release -Xswiftc -enable-testing --filter SpeedTests \
-  --build-system native --package-path Packages/WatchStore --scratch-path "$CODY_SCRATCH/ws"
 ```
 
-`Tests/WatchStoreTests/FitWriter.swift` is a link to the builder of test files in `WatchData`.
+The tests use `PretendData` (in `WatchData`), a made-up brand. The speed test, `StoreSpeedTests`, needs files of
+real size and lives beside a brand's reader, whose README says how to run it.

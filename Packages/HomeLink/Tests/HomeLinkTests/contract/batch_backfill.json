@@ -2,8 +2,8 @@
   "description": "Corrected history: everything in the whole hours of replace_range.",
   "state": "paired",
   "time": "1781524800",
-  "body": "{\"v\":1,\"type\":\"batch\",\"batch_id\":\"backfill-1\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"},\"series\":[{\"m\":\"steps_day\",\"s\":[[1781517600,900]]}],\"replace_range\":{\"from\":1781517600,\"to\":1781521200}}",
-  "signature": "v1=56961ea7159d49368323f9e59007b328ba07dcdd4d62fdc39a1bc91fcfbc12e7",
+  "body": "{\"v\":1,\"type\":\"batch\",\"batch_id\":\"backfill-1\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"maker\":\"Garmin\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"},\"series\":[{\"m\":\"steps_day\",\"s\":[[1781517600,900]]}],\"replace_range\":{\"from\":1781517600,\"to\":1781521200}}",
+  "signature": "v1=3ad02b0ef75fff88fe49a474ff26d8d67d5f5505ec3d0c2d23d962d70627b3d6",
   "reply": {
     "status": "ok",
     "batch_id": "backfill-1"

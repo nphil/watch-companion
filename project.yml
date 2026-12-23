@@ -23,6 +23,8 @@ packages:
     path: Packages/WatchLink
   WatchData:
     path: Packages/WatchData
+  Garmin:
+    path: Packages/Garmin
 
 targets:
   App:
@@ -37,6 +39,8 @@ targets:
     dependencies:
       - package: WatchLink
       - package: WatchData
+      - package: Garmin
+        products: [GarminLink, GarminFiles]
     info:
       path: App/Info.plist
       properties:
@@ -55,6 +59,7 @@ targets:
         # airplane mode. The picker stops the app if a filter uses a value that is not listed here.
         NSAccessorySetupKitSupports:
           - Bluetooth
+        # One for each `WatchKind.Entry` in the app.
         NSAccessorySetupBluetoothCompanyIdentifiers:
           - "0087"
         CFBundleURLTypes:

@@ -10,6 +10,8 @@ final class LinkModel {
 
     private(set) var phase = LinkKeeper.Phase.idle
     private(set) var watchID: UUID?
+    /// The brand of the chosen watch; before one is chosen, the one on offer.
+    private(set) var kind: WatchKind
     private(set) var identity: WatchIdentity?
     private(set) var battery: Int?
     private(set) var sharesNotifications: Bool?
@@ -37,16 +39,20 @@ final class LinkModel {
 
     private enum Key {
         static let watch = "watch"
+        static let kind = "watchKind"
         static let offersNotifications = "offersNotifications"
     }
 
     private init() {
         watchID = UserDefaults.standard.string(forKey: Key.watch).flatMap(UUID.init)
+        let saved = UserDefaults.standard.string(forKey: Key.kind)
+        let kind = WatchKind.all.first { $0.id == saved } ?? WatchKind.all[0]
+        self.kind = kind
         offersNotifications = UserDefaults.standard.bool(forKey: Key.offersNotifications)
         let (reports, inbox) = AsyncStream.makeStream(of: WatchRadio.Report.self)
         let phone = Phone(name: UIDevice.current.name, maker: "Apple", model: UIDevice.current.model,
                           locale: Locale.current.identifier(.icu).split(separator: "@").first.map(String.init) ?? "en_US")
-        radio = WatchRadio(phone: phone, shelf: shelf) { inbox.yield($0) }
+        radio = WatchRadio(phone: phone, kind: kind, shelf: shelf) { inbox.yield($0) }
         Task { for await report in reports { self.receive(report) } }
     }
 
@@ -71,7 +77,7 @@ final class LinkModel {
         journal.note("Picker opened, \(way == .newPairing ? "new pairing" : "existing pairing")")
         Task {
             do {
-                try await picker.show(way)
+                try await picker.show(kind, way)
             } catch {
                 problem = "The iPhone could not open its watch picker."
                 journal.note("Picker failed: \(error)")
@@ -88,17 +94,18 @@ final class LinkModel {
 
     private func startRadio() {
         guard let watchID else { return }
-        var options = WatchConnection.Options()
+        var options = LinkOptions()
         options.isFirstPairing = isFirstPairing
         options.sendsNotifications = offersNotifications
         options.isTracing = true
-        radio.start(watch: watchID, options)
+        radio.start(watch: watchID, as: kind, options)
     }
 
     private func use(_ watch: UUID, isFirstPairing: Bool) {
         self.isFirstPairing = isFirstPairing
         watchID = watch
         UserDefaults.standard.set(watch.uuidString, forKey: Key.watch)
+        UserDefaults.standard.set(kind.id, forKey: Key.kind)
         startRadio()
     }
 
@@ -133,36 +140,32 @@ final class LinkModel {
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
-        case .event(.heard(let message)):
-            // File data is on the shelf already; in the journal its size is enough.
-            let shown = message.kind == .fileData ? "\(message.payload.count) bytes" : Self.hex(message.payload)
-            journal.note("< \(message.kind) \(shown)")
-        case .event(.said(let message)):
-            journal.note("> \(message.kind) \(Self.hex(message.payload))")
+        case .event(.trace(let line)):
+            journal.note(line)
         case .event(.failed(let failure)):
             journal.note("Conversation ended: \(failure)")
         case .event(.ready):
             isFirstPairing = false
         case .event(.sync(let event)):
             receive(event)
-        case .event(.features), .event(.syncWanted):
+        case .event(.syncWanted):
             break
         }
     }
 
     private func receive(_ event: SyncEvent) {
         switch event {
-        case .started(let files):
-            fetching = files.isEmpty ? nil : (0, files.count)
-            journal.note("Sync: \(files.count) files, \(files.reduce(0) { $0 + $1.size }) bytes")
+        case .started(let pieces):
+            fetching = pieces.isEmpty ? nil : (0, pieces.count)
+            journal.note("Sync: \(pieces.count) files, \(pieces.reduce(0) { $0 + $1.size }) bytes")
         case .progress:
             break
-        case .received(let file, let bytes):
+        case .received(let piece, let bytes):
             fetching?.done += 1
-            journal.note("Sync: got type \(file.kind.subtype) number \(file.number), \(bytes.count) bytes")
-        case .skipped(let file):
+            journal.note("Sync: got \(piece.name), \(bytes.count) bytes")
+        case .skipped(let piece):
             fetching?.done += 1
-            journal.note("Sync: the watch kept type \(file.kind.subtype) number \(file.number)")
+            journal.note("Sync: the watch kept \(piece.name)")
         case .finished:
             fetching = nil
             journal.note("Sync: finished")
@@ -176,13 +179,8 @@ final class LinkModel {
 
     private func readToday() {
         Task {
-            let shelf = shelf
-            today = await Task.detached { TodayReading(shelf.recent(days: 3)) }.value
+            let shelf = shelf, reader = kind.reader
+            today = await Task.detached { TodayReading(shelf.recent(days: 3), reader: reader) }.value
         }
-    }
-
-    private static func hex(_ bytes: [UInt8]) -> String {
-        let shown = bytes.prefix(96).map { String(format: "%02x", $0) }.joined()
-        return bytes.count > 96 ? "\(shown)… (\(bytes.count))" : shown
     }
 }

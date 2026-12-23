@@ -2,7 +2,7 @@
   "description": "The body does not match the signature.",
   "state": "paired",
   "time": "1781524800",
-  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"maker\":\"Garmin\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
   "signature": "v1=88479e301269ce6cdf4b00dc4407c05ba3c28b9527157d51378edb0fc034a87f",
   "reply": {
     "status": "rejected",

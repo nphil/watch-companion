@@ -7,7 +7,6 @@ let package = Package(
     products: [.library(name: "HomeLink", targets: ["HomeLink"])],
     dependencies: [
         .package(path: "../WatchData"),
-        .package(path: "../WatchLink"),
         .package(path: "../WatchStore"),
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0"),
     ],
@@ -20,8 +19,7 @@ let package = Package(
         ]),
         .testTarget(
             name: "HomeLinkTests",
-            dependencies: ["HomeLink", .product(name: "WatchData", package: "WatchData"),
-                           .product(name: "WatchLink", package: "WatchLink")],
+            dependencies: ["HomeLink", .product(name: "PretendData", package: "WatchData")],
             resources: [.copy("contract")]),
     ]
 )

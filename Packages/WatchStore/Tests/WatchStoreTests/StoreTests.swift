@@ -1,4 +1,5 @@
 import Foundation
+import PretendData
 import Testing
 import WatchData
 @testable import WatchStore
@@ -9,20 +10,21 @@ final class Scratch: Sendable {
     let store: WatchStore
 
     init(now: Int = 1_900_000_000) throws {
-        store = try WatchStore(folder: folder, now: { now })
+        store = try WatchStore(folder: folder, reader: PretendReader(), now: { now })
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    func open() throws -> WatchStore { try WatchStore(folder: folder) }
+    func open(_ reader: PretendReader = .init()) throws -> WatchStore {
+        try WatchStore(folder: folder, reader: reader)
+    }
 }
 
-/// Midnight UTC of 2025-12-22 in the watch's seconds, and the same day in Unix time.
-let midnight = testTime - 36000
-let unixMidnight = midnight + Int(WatchTime.unixEpochOffset)
+/// Midnight UTC of 2025-12-21.
+let unixMidnight = 1_766_275_200
 let firstDay = LocalDay(daysSince1970: unixMidnight / 86400)
 
-/// One moment of the watch: heart rate and the walking totals reached, at seconds after `midnight`.
+/// One moment of the watch: heart rate and the walking totals reached, at seconds after `unixMidnight`.
 struct Minute {
     var at: Int
     var heart = 60
@@ -30,14 +32,9 @@ struct Minute {
 }
 
 /// A monitoring file, started at `created`, from a watch whose local time is UTC plus `offset`.
-func monitoring(_ minutes: [Minute], offset: Int = 0, created: Int = midnight) -> [UInt8] {
-    var writer = writer(type: 32, created: created)
-    writer.message(103, [.time(created), .u32(0, created + offset)], local: 1)
-    for minute in minutes {
-        writer.message(55, [.time(midnight + minute.at), .u8(27, minute.heart), .code(5, 6),
-                            .u32(3, minute.steps)], local: 2)
-    }
-    return writer.file()
+func monitoring(_ minutes: [Minute], offset: Int = 0, created: Int = unixMidnight) -> [UInt8] {
+    let lines = minutes.map { "minute \(unixMidnight + $0.at) \($0.heart) \($0.steps)\n" }
+    return Array(("pretend \(created) \(offset)\n" + lines.joined()).utf8)
 }
 
 func morning(_ count: Int, from: Int = 36000) -> [Minute] {
@@ -82,11 +79,11 @@ struct ImportTests {
         let scratch = try Scratch()
         let cut = Array(monitoring(morning(20)).dropLast(60))
         try scratch.store.importFile(cut, defaultUTCOffset: 0)
-        try scratch.store.importFile(Array("not a fit file".utf8), defaultUTCOffset: 0)
+        try scratch.store.importFile(Array("not a watch's file".utf8), defaultUTCOffset: 0)
 
         let files = try scratch.store.storedFiles()
         #expect(files.map(\.isDamaged) == [true, true])
-        #expect(try scratch.store.bytes(ofFile: files[1].key) == Array("not a fit file".utf8))
+        #expect(try scratch.store.bytes(ofFile: files[1].key) == Array("not a watch's file".utf8))
         let read = try scratch.store.samples(.heartRate, from: 0, to: .max / 2).count
         #expect(read > 0 && read < 20)
     }
@@ -114,7 +111,7 @@ struct DayTests {
         try scratch.store.importFile(monitoring([Minute(at: 36000, steps: 100), Minute(at: 36060, steps: 150)]),
                                      defaultUTCOffset: 0)
         try scratch.store.importFile(monitoring([Minute(at: 36060, steps: 150), Minute(at: 40000, steps: 400)],
-                                                created: midnight + 40000), defaultUTCOffset: 0)
+                                                created: unixMidnight + 40000), defaultUTCOffset: 0)
         #expect(try scratch.store.day(firstDay)?.steps == 400)
         #expect(try scratch.store.samples(.steps, from: 0, to: .max / 2).map(\.value) == [100, 150, 400])
     }
@@ -129,7 +126,7 @@ struct DayTests {
         ]), defaultUTCOffset: 0)
         // 16:00 UTC is 01:00 of the day after the next one at UTC+9.
         try scratch.store.importFile(monitoring([Minute(at: 86400 + 57600, steps: 40)], offset: 32400,
-                                                created: midnight + 86400 + 57000), defaultUTCOffset: 0)
+                                                created: unixMidnight + 86400 + 57000), defaultUTCOffset: 0)
 
         #expect(try scratch.store.day(firstDay)?.steps == 6000)
         let later = LocalDay(daysSince1970: firstDay.daysSince1970 + 2)
@@ -163,7 +160,7 @@ struct DeliveryTests {
     @Test func recomputingAnUnchangedStoreSendsNothingNewOfTheSamples() throws {
         let scratch = try Scratch(), store = scratch.store
         try store.importFile(monitoring(morning(90)), defaultUTCOffset: 0)
-        try store.importFile(monitoring(morning(5, from: 60000), created: midnight + 60000), defaultUTCOffset: 0)
+        try store.importFile(monitoring(morning(5, from: 60000), created: unixMidnight + 60000), defaultUTCOffset: 0)
         let before = try store.pending(.homeAssistant, limit: 1000)
         try store.confirm(.homeAssistant, through: before.last!.number)
         let samples = try store.samples(.steps, from: 0, to: .max / 2)
@@ -176,16 +173,26 @@ struct DeliveryTests {
     }
 }
 
+struct ReaderTests {
+    @Test func aNewerReaderReadsTheKeptFilesAgain() throws {
+        let scratch = try Scratch()
+        try scratch.store.importFile(monitoring(morning(5)), defaultUTCOffset: 0)
+        #expect(try scratch.store.storedFiles().map(\.readerVersion) == [1])
+        let newer = try scratch.open(PretendReader(version: 2))
+        #expect(try newer.storedFiles().map(\.readerVersion) == [2])
+        #expect(try newer.day(firstDay)?.steps == 50)
+    }
+}
+
 struct NightTests {
     static func sleepFile() -> [UInt8] {
-        var writer = writer(type: 49, created: midnight + 8 * 3600)
-        writer.message(21, [.time(midnight + 3600), .code(0, 74), .code(1, 0)], local: 1)
-        for (at, level) in [(7200, 2), (14400, 3), (21600, 4), (25200, 1)] {
-            writer.message(275, [.time(midnight + at), .code(0, level)], local: 2)
+        var text = "pretend \(unixMidnight + 8 * 3600) 0\nsleep \(unixMidnight + 3600) \(unixMidnight + 25200) 81\n"
+        var start = 3600
+        for (end, level) in [(7200, 2), (14400, 3), (21600, 4), (25200, 1)] {
+            text += "stage \(unixMidnight + start) \(unixMidnight + end) \(level)\n"
+            start = end
         }
-        writer.message(21, [.time(midnight + 25200), .code(0, 74), .code(1, 1)], local: 1)
-        writer.message(346, [.u8(6, 81), .u8(11, 2)], local: 3)
-        return writer.file()
+        return Array(text.utf8)
     }
 
     @Test func aNightLearnsFromSamplesThatComeLater() throws {
@@ -227,7 +234,7 @@ struct ReadTests {
         let scratch = try Scratch(), store = scratch.store
         for day in 0..<20 {
             try store.importFile(monitoring([Minute(at: day * 86400 + 3600, steps: (day + 1) * 100)],
-                                            created: midnight + day * 86400), defaultUTCOffset: 0)
+                                            created: unixMidnight + day * 86400), defaultUTCOffset: 0)
         }
         func day(_ n: Int) -> LocalDay { LocalDay(daysSince1970: firstDay.daysSince1970 + n) }
         #expect(try store.usualRange(.steps, before: day(13)) == nil)

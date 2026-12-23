@@ -1,16 +1,5 @@
 import Foundation
 
-/// The watch counts seconds from the start of 31 December 1989 (UTC).
-public enum WatchTime {
-    public static let unixEpochOffset: TimeInterval = 631_065_600
-
-    /// Nil for small values: those count from when the watch was switched on, not from a date.
-    public static func date(_ seconds: Int) -> Date? {
-        seconds >= 0x1000_0000 && seconds < 0xFFFF_FFFF
-            ? Date(timeIntervalSince1970: unixEpochOffset + TimeInterval(seconds)) : nil
-    }
-}
-
 /// A calendar day where the watch was, counted in days since 1 January 1970.
 public struct LocalDay: Hashable, Comparable, Sendable {
     public var daysSince1970: Int

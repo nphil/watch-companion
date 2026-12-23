@@ -1,6 +1,6 @@
-# iPhone companion for Garmin watches
+# iPhone companion for watches
 
-A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 Solar 45 mm. Order of priorities: great design and UX, performance, reliability, a joy to use. The plan, the protocol notes and the recordings of the real watch live in the notes repository (`/data/home/garmin`, this checkout is its `iphone/` folder): start with `docs/IPHONE-APP-PLAN.md` there.
+A native iPhone app that replaces the watch maker's phone app, first Garmin's for the owner's Instinct 3 Solar 45 mm. Order of priorities: great design and UX, performance, reliability, a joy to use. The plan, the protocol notes and the recordings of the real watch live in the notes repository (`/data/home/garmin`, this checkout is its `iphone/` folder): start with `docs/IPHONE-APP-PLAN.md` there.
 
 **Everything committed here can be read by anyone.** The forge repository is the source of truth and private; its copy `nphil/watch-companion` on GitHub is public since 2026-12-22, because GitHub's Macs are free for public code. The owner may close it again. So: no keys, addresses, serial numbers, recordings, health data or unreleased plans in files, commit messages, run logs or artifacts, and never a signed app as an artifact.
 
@@ -10,13 +10,24 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 
 - `Config/Brand.xcconfig`: the app's name and its fixed identifiers. **Renaming the app = changing `BRAND_NAME`**, nothing else. `tools/check_brand.py` fails when the name turns up anywhere else, so use neutral names in code.
 - `project.yml`: XcodeGen project; the `.xcodeproj`, `Info.plist` and entitlements are generated, never committed.
-- `Packages/WatchLink`: everything about talking to the watch, without any Apple framework. It does no input or output and reads no clock, so every run is repeatable.
-  - `LinkKeeper`: when to connect, start over and slow down. `WatchConnection`: one conversation (introduction, time, battery, answers). `FileSync`: fetches the watch's files one by one, goes on in the middle after a lost link, marks a file as synced only after the app confirmed it is stored. `ReliableChannel`, `Framing`, `Message`, `LinkControl`, `StructuredExchange`, `Fields`: the layers below.
-  - `PretendWatch`: the watch's side in software, for tests, screenshots and demo mode.
-- `Packages/WatchData`: turns the watch's files into health and activity data (its README lists what each message means and how certain that is).
-- `Packages/WatchStore`: the app's memory: watch files and everything computed from them in SQLite, what screens read, and what each destination still has to get (README).
+Brands of watch are kept apart. A second brand is one new package and one folder in the app; database, Home Assistant, Apple Health and screens stay as they are. `tools/check_layers.py` fails when a brand leaks out of its two folders.
+
+Neutral, the same for every watch (no Apple framework, none may name a brand):
+
+- `Packages/WatchLink`: how the app and a watch's conversation fit together. A conversation does no input or output and reads no clock, so every run is repeatable.
+  - `LinkKeeper`: when to connect, start over and slow down. `WatchConversation`: what each brand implements. Data comes as named pieces (`WatchPiece`): the app says which it wants, and confirms each one stored.
+- `Packages/WatchData`: health and activity data as every watch delivers it (`WatchReport`), and `WatchReader`, which each brand implements to turn a piece into a report. `PretendData`: a made-up reader for tests.
+- `Packages/WatchStore`: the app's memory: the pieces and everything computed from them in SQLite, what screens read, and what each destination still has to get (README). One store per watch.
 - `Packages/HomeLink`: the client of the LibreWatch integration for Home Assistant: pairing, signed messages, batches, commands, actions (README).
-- `App/Link`: the thin iPhone part. `WatchRadio` (Core Bluetooth) obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `FileShelf` keeps the watch's files as they came; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
+
+One package per brand:
+
+- `Packages/Garmin` (README): `GarminLink` (the conversation and its layers), `GarminFiles` (FIT files and what their messages mean, the `WatchReader`), `PretendGarmin` (the watch's side in software, for tests, screenshots and demo mode).
+
+The app:
+
+- `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) opens its channels and obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `FileShelf` keeps the watch's data as it came; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
+- `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.
 - `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
@@ -24,17 +35,27 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 
 ## Work on it
 
-- Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchLink --scratch-path $CODY_SCRATCH/wl` (needs `libncurses6`, and `libsqlite3-dev` for `WatchStore` and `HomeLink`; under a minute each, a first build of those two longer). Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
+- Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Garmin --scratch-path $CODY_SCRATCH/g` (needs `libncurses6` and `libsqlite3-dev`; under a minute each, a first build longer). `Garmin`, `WatchStore` and `HomeLink` have tests; `WatchLink` and `WatchData` are tested through them. Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
 - `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (15 s). Run it before spending Mac minutes.
-- `python3 tools/check_brand.py` before every commit. The forge runs both on every push (`.gitea/workflows/checks.yml`).
+- `python3 tools/check_brand.py` and `python3 tools/check_layers.py` before every commit. The forge runs all three on every push (`.gitea/workflows/checks.yml`).
 - The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy runs on every push that touches the app. Push to both remotes (`origin` is the forge, `github` the copy).
 - **Every TestFlight upload needs the owner's OK.**
+
+## Add another brand of watch
+
+1. `Packages/<Brand>`: its `WatchConversation` (how it talks) and its `WatchReader` (how its data is read).
+2. `App/<Brand>/`: its `WatchKind`, with picker entries, Bluetooth channels, conversation and reader; add it to `App/WatchKinds.swift`.
+3. `project.yml`: the package, and each picker entry's company ID under `NSAccessorySetupBluetoothCompanyIdentifiers`.
+4. Tests in the package that replay recordings of the real watch, and a pretend watch.
+5. `tools/linux_check.sh` and `.gitea/workflows/checks.yml`: its modules and tests.
+
+The neutral interfaces hold only what Garmin needs today; they grow when the second brand shows what it needs. So far the screens offer the first kind only: a choice of brand comes with the second one. Known next additions: a secret that watch and app agree once and keep across restarts (one per watch, in the Keychain), and data that comes as answers to questions rather than as files (this fits named pieces as they are).
 
 ## Rules
 
 - **Clean room.** Gadgetbridge is AGPL: never copy or translate its code. Our notes and recordings are the specification.
 - The watch is chosen through AccessorySetupKit: only then does iOS 26 and later restart the app after airplane mode. `Info.plist` must list every company ID a picker filter uses, as four hex digits, or iOS stops the app. Create `CBCentralManager` only once a watch was chosen.
-- Removing the watch from this app through iOS also deletes the iPhone's pairing, which Garmin's app shares. Say so wherever that is offered.
+- Removing the watch from this app through iOS also deletes the iPhone's pairing, which the maker's app shares. Say so wherever that is offered.
 - iOS may suspend the app at any moment: never rely on a timer to reconnect. `LinkKeeper` hands the delay to iOS with the connection request.
 - Mark a file as synced on the watch only after it is stored and its checksum matches.
 - Recordings and journals hold serial numbers and personal data: never commit them.

@@ -8,6 +8,12 @@ public struct SleepStage: Equatable, Sendable {
     public var start: Date
     public var end: Date
     public var level: SleepLevel
+
+    public init(start: Date, end: Date, level: SleepLevel) {
+        self.start = start
+        self.end = end
+        self.level = level
+    }
 }
 
 /// The night's score and its parts, each 0 to 100.
@@ -24,6 +30,23 @@ public struct SleepScore: Equatable, Sendable {
     public var awakeningsCount: Int?
     public var combinedAwake: Int?
     public var interruptions: Int?
+
+    public init(overall: Int? = nil, quality: Int? = nil, duration: Int? = nil, recovery: Int? = nil, deep: Int? = nil,
+                light: Int? = nil, rem: Int? = nil, restlessness: Int? = nil, awakeTime: Int? = nil,
+                awakeningsCount: Int? = nil, combinedAwake: Int? = nil, interruptions: Int? = nil) {
+        self.overall = overall
+        self.quality = quality
+        self.duration = duration
+        self.recovery = recovery
+        self.deep = deep
+        self.light = light
+        self.rem = rem
+        self.restlessness = restlessness
+        self.awakeTime = awakeTime
+        self.awakeningsCount = awakeningsCount
+        self.combinedAwake = combinedAwake
+        self.interruptions = interruptions
+    }
 }
 
 public struct Nap: Equatable, Sendable {
@@ -32,6 +55,14 @@ public struct Nap: Equatable, Sendable {
     public var feedback: Int?
     public var source: Int?
     public var isDeleted: Bool
+
+    public init(start: Date, end: Date, feedback: Int? = nil, source: Int? = nil, isDeleted: Bool) {
+        self.start = start
+        self.end = end
+        self.feedback = feedback
+        self.source = source
+        self.isDeleted = isDeleted
+    }
 }
 
 /// Degrees Celsius away from the wearer's own normal, and the night's value.
@@ -39,6 +70,12 @@ public struct SkinTemperature: Equatable, Sendable {
     public var deviation: Double?
     public var sevenDayDeviation: Double?
     public var nightly: Double?
+
+    public init(deviation: Double? = nil, sevenDayDeviation: Double? = nil, nightly: Double? = nil) {
+        self.deviation = deviation
+        self.sevenDayDeviation = sevenDayDeviation
+        self.nightly = nightly
+    }
 }
 
 /// Averages over one stretch of time, taken from all-day data.
@@ -49,7 +86,7 @@ public struct SleepAverages: Equatable, Sendable {
     public var stress: Double?
 }
 
-/// One night. Not yet checked against a real sleep file.
+/// One night.
 public struct Sleep: Equatable, Sendable {
     public var start: Date?
     public var end: Date?

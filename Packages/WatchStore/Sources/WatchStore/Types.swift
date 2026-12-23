@@ -156,10 +156,9 @@ public struct ActivitySummary: Equatable, Sendable, Codable {
 public struct StoredFile: Equatable, Sendable {
     public var key: String
     public var size: Int
-    /// The FIT file type, nil when the bytes are not a FIT file.
-    public var type: Int?
     public var isDamaged: Bool
-    public var decoderVersion: Int
+    /// The reader's version the file was last read with.
+    public var readerVersion: Int
     public var imported: Int
 }
 

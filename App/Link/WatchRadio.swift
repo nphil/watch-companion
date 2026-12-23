@@ -14,19 +14,18 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         case note(String)
     }
 
-    private let service = CBUUID(string: "6A4E2800-667B-11E3-949A-0800200C9A66")
-    private let fromWatch = CBUUID(string: "6A4E2810-667B-11E3-949A-0800200C9A66")
-    private let toWatch = CBUUID(string: "6A4E2820-667B-11E3-949A-0800200C9A66")
-
     private let queue = DispatchQueue(label: "watch-radio", qos: .userInitiated)
     private let report: @Sendable (Report) -> Void
     private let shelf: FileShelf
+    private let phone: Phone
+    private var kind: WatchKind
     private var keeper: LinkKeeper
     private var central: CBCentralManager?
     private var watchID: UUID?
     private var peripheral: CBPeripheral?
-    private var inbox: CBCharacteristic?
-    private var outbox: CBCharacteristic?
+    /// What notifies and what is written to, by channel number.
+    private var inboxes: [Int: CBCharacteristic] = [:]
+    private var outboxes: [Int: CBCharacteristic] = [:]
     private var hasWritten = false
     private var requiresNotifications = false
     private var lastPhase = LinkKeeper.Phase.idle
@@ -37,8 +36,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return timer
     }()
 
-    init(phone: Phone, shelf: FileShelf, report: @escaping @Sendable (Report) -> Void) {
-        keeper = LinkKeeper(phone: phone)
+    init(phone: Phone, kind: WatchKind, shelf: FileShelf, report: @escaping @Sendable (Report) -> Void) {
+        self.phone = phone
+        self.kind = kind
+        keeper = LinkKeeper(phone: phone, conversation: kind.conversation)
         self.shelf = shelf
         self.report = report
     }
@@ -46,10 +47,17 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     // MARK: What the app wants
 
     /// Connect to the watch and stay connected. Call it while the app launches: iOS then hands back a link it kept.
-    func start(watch id: UUID, _ options: WatchConnection.Options) {
+    func start(watch id: UUID, as kind: WatchKind, _ options: LinkOptions) {
         queue.async { [self] in
             if watchID != id { peripheral = nil }
             watchID = id
+            if kind.id != self.kind.id {  // another brand talks in its own way
+                keeper.stop()
+                work()
+                self.kind = kind
+                keeper = LinkKeeper(phone: phone, conversation: kind.conversation)
+                keeper.radio(isOn: central?.state == .poweredOn)
+            }
             keeper.start(options)
             if central == nil {
                 central = CBCentralManager(delegate: self, queue: queue,
@@ -80,11 +88,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Fetches every file that is not on the shelf yet and leaves the watch as it is.
+    /// Fetches everything that is not on the shelf yet and leaves the watch as it is.
     private func sync() {
-        keeper.startSync(marksSynced: false, wish: { [shelf] file in
-            file.kind.type == 128 && !shelf.has(file) ? .fetch : .ignore
-        }, now: Self.now)
+        keeper.startSync(marksSynced: false, wish: { [shelf] piece in shelf.has(piece) ? .ignore : .fetch },
+                         now: Self.now)
     }
 
     /// Connects again and has iOS ask whether the watch may show this phone's notifications.
@@ -123,8 +130,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         switch event {
         case .ready, .syncWanted:
             sync()
-        case .sync(.received(let file, let bytes)):
-            keeper.stored(shelf.keep(file, bytes), now: Self.now)
+        case .sync(.received(let piece, let bytes)):
+            keeper.stored(shelf.keep(piece, bytes), now: Self.now)
         default:
             return
         }
@@ -132,14 +139,15 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     }
 
     private func send() {
-        guard let peripheral, let outbox else {
+        guard let peripheral, !outboxes.isEmpty else {
             _ = keeper.nextPacket(now: Self.now)  // lets it notice that time is up
             return
         }
         // Before the first write Core Bluetooth can claim to have no room, so the first packet goes out regardless.
         while !hasWritten || peripheral.canSendWriteWithoutResponse, let packet = keeper.nextPacket(now: Self.now) {
+            guard let outbox = outboxes[packet.channel] else { continue }
             hasWritten = true
-            peripheral.writeValue(Data(packet), for: outbox, type: .withoutResponse)
+            peripheral.writeValue(Data(packet.bytes), for: outbox, type: .withoutResponse)
         }
     }
 
@@ -157,8 +165,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
             if delay > 0 { options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: delay) }
             central.connect(watch, options: options)
-        case .openChannel:
-            peripheral?.discoverServices([service])
+        case .openChannels:
+            peripheral?.discoverServices(kind.channels.map { CBUUID(string: $0.service) })
         case .disconnect:
             if let peripheral { central.cancelPeripheralConnection(peripheral) }
         }
@@ -172,8 +180,13 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return peripheral
     }
 
+    private func forgetChannels() {
+        (inboxes, outboxes) = ([:], [:])
+    }
+
     private func linked(_ watch: CBPeripheral) {
-        (inbox, outbox, hasWritten) = (nil, nil, false)
+        forgetChannels()
+        hasWritten = false
         report(.sharesNotifications(watch.ancsAuthorized))
         keeper.connected(now: Self.now)
         work()
@@ -181,7 +194,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
 
     private func lost(_ error: (any Error)?, systemReconnects: Bool) {
         if let error { report(.note("Link lost: \(Self.describe(error))")) }
-        (inbox, outbox) = (nil, nil)
+        forgetChannels()
         keeper.dropped(systemReconnects: systemReconnects, now: Self.now)
         work()
     }
@@ -208,7 +221,7 @@ extension WatchRadio: CBCentralManagerDelegate {
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         report(.note("Bluetooth state \(central.state.rawValue)"))
-        if central.state != .poweredOn { (inbox, outbox) = (nil, nil) }
+        if central.state != .poweredOn { forgetChannels() }
         keeper.radio(isOn: central.state == .poweredOn)
         work()
     }
@@ -233,22 +246,28 @@ extension WatchRadio: CBCentralManagerDelegate {
 
 extension WatchRadio: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        guard let found = peripheral.services?.first(where: { $0.uuid == service }) else {
-            return channelFailed("Watch service not found. \(error.map(Self.describe) ?? "")")
+        for channel in kind.channels {
+            let service = CBUUID(string: channel.service)
+            guard let found = peripheral.services?.first(where: { $0.uuid == service }) else {
+                return channelFailed("Watch service not found. \(error.map(Self.describe) ?? "")")
+            }
+            peripheral.discoverCharacteristics(
+                [CBUUID(string: channel.fromWatch), CBUUID(string: channel.toWatch)], for: found)
         }
-        peripheral.discoverCharacteristics([fromWatch, toWatch], for: found)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                     error: (any Error)?) {
+        guard let index = kind.channels.firstIndex(where: { CBUUID(string: $0.service) == service.uuid }) else { return }
         let found = service.characteristics ?? []
-        guard let inbox = found.first(where: { $0.uuid == fromWatch }),
-              let outbox = found.first(where: { $0.uuid == toWatch }) else {
+        let (from, to) = (CBUUID(string: kind.channels[index].fromWatch), CBUUID(string: kind.channels[index].toWatch))
+        guard let inbox = found.first(where: { $0.uuid == from }),
+              let outbox = found.first(where: { $0.uuid == to }) else {
             return channelFailed("Watch channel not found. \(error.map(Self.describe) ?? "")")
         }
-        (self.inbox, self.outbox) = (inbox, outbox)
+        (inboxes[index], outboxes[index]) = (inbox, outbox)
         if inbox.isNotifying {
-            open(peripheral)
+            openIfAll(peripheral)
         } else {
             peripheral.setNotifyValue(true, for: inbox)
         }
@@ -256,24 +275,27 @@ extension WatchRadio: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: (any Error)?) {
-        guard characteristic == inbox else { return }
+        guard inboxes.values.contains(characteristic) else { return }
         guard characteristic.isNotifying else {
             return channelFailed("Watch channel stays closed. \(error.map(Self.describe) ?? "")")
         }
-        open(peripheral)
+        openIfAll(peripheral)
     }
 
-    private func open(_ peripheral: CBPeripheral) {
+    /// The link is open once every channel of the watch notifies.
+    private func openIfAll(_ peripheral: CBPeripheral) {
+        guard inboxes.count == kind.channels.count, inboxes.values.allSatisfy(\.isNotifying) else { return }
         let size = peripheral.maximumWriteValueLength(for: .withoutResponse)
         report(.note("Channel open, \(size) bytes per packet"))
-        keeper.channelOpened(packetSize: size, now: Self.now)
+        keeper.channelsOpened(packetSize: size, now: Self.now)
         work()
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                     error: (any Error)?) {
-        guard characteristic == inbox, let value = characteristic.value else { return }
-        keeper.receive([UInt8](value), now: Self.now)
+        guard let channel = inboxes.first(where: { $0.value == characteristic })?.key,
+              let value = characteristic.value else { return }
+        keeper.receive(Packet(channel: channel, [UInt8](value)), now: Self.now)
         work()
     }
 
@@ -282,7 +304,8 @@ extension WatchRadio: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
-        if invalidatedServices.contains(where: { $0.uuid == service }) {
+        let services = kind.channels.map { CBUUID(string: $0.service) }
+        if invalidatedServices.contains(where: { services.contains($0.uuid) }) {
             report(.note("The watch changed its services"))
             keeper.restart()
             work()

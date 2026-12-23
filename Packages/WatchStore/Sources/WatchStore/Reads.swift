@@ -122,7 +122,7 @@ extension WatchStore {
                 """, arguments: [id])
         }) else { return nil }
         let bytes = [UInt8](try Data(contentsOf: files.appending(path: row[0] as String)))
-        return try FileContents(bytes, defaultUTCOffset: row[1]).activity
+        return reader.read(bytes, defaultUTCOffset: row[1])?.activity
     }
 
     /// The 10th to 90th percentile of the 28 days before `day`; nil with fewer than 14 of them.

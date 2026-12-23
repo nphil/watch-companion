@@ -25,20 +25,22 @@ public struct Device: Codable, Equatable, Sendable {
 
     public var serial: String
     public var name: String?
+    /// Who made it, as the watch's brand is written.
+    public var maker: String?
     public var model: String?
     public var productID: Int?
     public var firmware: String?
     public var battery: Battery?
     public var link: Link?
 
-    public init(serial: String, name: String? = nil, model: String? = nil, productID: Int? = nil,
+    public init(serial: String, name: String? = nil, maker: String? = nil, model: String? = nil, productID: Int? = nil,
                 firmware: String? = nil, battery: Battery? = nil, link: Link? = nil) {
-        (self.serial, self.name, self.model, self.productID) = (serial, name, model, productID)
-        (self.firmware, self.battery, self.link) = (firmware, battery, link)
+        (self.serial, self.name, self.maker, self.model) = (serial, name, maker, model)
+        (self.productID, self.firmware, self.battery, self.link) = (productID, firmware, battery, link)
     }
 
     enum CodingKeys: String, CodingKey {
-        case serial, name, model, firmware, battery, link
+        case serial, name, maker, model, firmware, battery, link
         case productID = "product_id"
     }
 }

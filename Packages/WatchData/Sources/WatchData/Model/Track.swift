@@ -17,9 +17,18 @@ public struct TrackPoint: Equatable, Sendable {
     public var temperature: Int?
     /// Watts.
     public var power: Int?
+
+    public init(time: Date, latitude: Double? = nil, longitude: Double? = nil, altitude: Double? = nil,
+                distance: Double? = nil, speed: Double? = nil, heartRate: Int? = nil, cadence: Int? = nil,
+                temperature: Int? = nil, power: Int? = nil) {
+        (self.time, self.latitude, self.longitude, self.altitude) = (time, latitude, longitude, altitude)
+        (self.distance, self.speed, self.heartRate, self.cadence) = (distance, speed, heartRate, cadence)
+        (self.temperature, self.power) = (temperature, power)
+    }
 }
 
-/// The recorded points of an activity, one array per quantity, in the watch's own units to stay small.
+/// The recorded points of an activity, one array per quantity, in fixed-point units to stay small: whole seconds,
+/// 2^31 steps to half a circle, fifths of a metre, centimetres and millimetres a second.
 public struct Track: Equatable, Sendable {
     private var times: [UInt32] = []
     private var latitudes: [Int32] = []
@@ -37,7 +46,7 @@ public struct Track: Equatable, Sendable {
     public var count: Int { times.count }
     public var isEmpty: Bool { times.isEmpty }
 
-    public func time(at i: Int) -> Date { Date(timeIntervalSince1970: WatchTime.unixEpochOffset + Double(times[i])) }
+    public func time(at i: Int) -> Date { Date(timeIntervalSince1970: Double(times[i])) }
     public func latitude(at i: Int) -> Double? { Self.degrees(latitudes[i]) }
     public func longitude(at i: Int) -> Double? { Self.degrees(longitudes[i]) }
     public func altitude(at i: Int) -> Double? { altitudes[i] == .max ? nil : Double(altitudes[i]) / 5 - 500 }
@@ -59,7 +68,7 @@ public struct Track: Equatable, Sendable {
         semicircles == .max ? nil : Double(semicircles) * (180 / 2_147_483_648)
     }
 
-    mutating func reserveCapacity(_ count: Int) {
+    public mutating func reserveCapacity(_ count: Int) {
         times.reserveCapacity(count)
         latitudes.reserveCapacity(count)
         longitudes.reserveCapacity(count)
@@ -72,17 +81,22 @@ public struct Track: Equatable, Sendable {
         powers.reserveCapacity(count)
     }
 
-    /// Adds a recorded point. Older files write altitude and speed in fields 2 and 6, newer ones in 78 and 73.
-    mutating func append(_ message: FitMessage, time: UInt32) {
-        times.append(time)
-        latitudes.append(message.integer(0).map { Int32(truncatingIfNeeded: $0) } ?? .max)
-        longitudes.append(message.integer(1).map { Int32(truncatingIfNeeded: $0) } ?? .max)
-        altitudes.append((message.integer(78) ?? message.integer(2)).map { UInt32(truncatingIfNeeded: $0) } ?? .max)
-        distances.append(message.integer(5).map { UInt32(truncatingIfNeeded: $0) } ?? .max)
-        speeds.append((message.integer(73) ?? message.integer(6)).map { UInt32(truncatingIfNeeded: $0) } ?? .max)
-        heartRates.append(message.integer(3).map { UInt8(truncatingIfNeeded: $0) } ?? .max)
-        cadences.append(message.integer(4).map { UInt8(truncatingIfNeeded: $0) } ?? .max)
-        temperatures.append(message.integer(13).map { Int8(truncatingIfNeeded: $0) } ?? .max)
-        powers.append(message.integer(7).map { UInt16(truncatingIfNeeded: $0) } ?? .max)
+    public mutating func append(_ point: TrackPoint) {
+        func semicircles(_ degrees: Double?) -> Int32 {
+            degrees.map { Int32(clamping: Int(($0 * (2_147_483_648 / 180)).rounded())) } ?? .max
+        }
+        func units(_ value: Double?, _ scale: Double) -> UInt32 {
+            value.map { UInt32(clamping: Int(($0 * scale).rounded())) } ?? .max
+        }
+        times.append(UInt32(clamping: Int(point.time.timeIntervalSince1970)))
+        latitudes.append(semicircles(point.latitude))
+        longitudes.append(semicircles(point.longitude))
+        altitudes.append(units(point.altitude.map { $0 + 500 }, 5))
+        distances.append(units(point.distance, 100))
+        speeds.append(units(point.speed, 1000))
+        heartRates.append(point.heartRate.map { UInt8(clamping: $0) } ?? .max)
+        cadences.append(point.cadence.map { UInt8(clamping: $0) } ?? .max)
+        temperatures.append(point.temperature.map { Int8(clamping: $0) } ?? .max)
+        powers.append(point.power.map { UInt16(clamping: $0) } ?? .max)
     }
 }

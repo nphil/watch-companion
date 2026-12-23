@@ -6,8 +6,8 @@ public struct LinkKeeper: Sendable {
     public enum Command: Equatable, Sendable {
         /// Ask the system to connect, now or after some seconds, however long it takes.
         case connect(after: Double)
-        /// Find the watch's packet channel and switch its notifications on.
-        case openChannel
+        /// Find the watch's channels and switch their notifications on.
+        case openChannels
         case disconnect
     }
 
@@ -24,27 +24,27 @@ public struct LinkKeeper: Sendable {
     public private(set) var phase = Phase.idle
 
     private let phone: Phone
-    private let time: @Sendable () -> PhoneTime
-    private var options = WatchConnection.Options()
+    private let makeConversation: ConversationFactory
+    private var options = LinkOptions()
     private var isWanted = false
     private var isRadioOn = false
     private var openingEnds: Double?
     private var readySince: Double?
     private var failures = 0
-    private var conversation: WatchConnection?
-    private var unfinished: FileSync.Partial?
+    private var conversation: (any WatchConversation)?
+    private var leftover: (any Sendable)?
     private var commands: [Command] = []
     private var events: [WatchEvent] = []
 
-    public init(phone: Phone, time: @escaping @Sendable () -> PhoneTime = { PhoneTime() }) {
+    public init(phone: Phone, conversation: @escaping ConversationFactory) {
         self.phone = phone
-        self.time = time
+        makeConversation = conversation
     }
 
     // MARK: What the app wants
 
     /// Connect and stay connected. Again with other options: takes effect with the next conversation.
-    public mutating func start(_ options: WatchConnection.Options = .init()) {
+    public mutating func start(_ options: LinkOptions = .init()) {
         self.options = options
         guard !isWanted else { return }
         isWanted = true
@@ -72,8 +72,9 @@ public struct LinkKeeper: Sendable {
         conversation?.askBattery()
     }
 
-    /// See `WatchConnection.startSync`. A file cut off by a lost link goes on where it stopped.
-    public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchFile) -> FileWish, now: Double) {
+    /// See `WatchConversation.startSync`. A piece cut off by a lost link goes on where it stopped.
+    public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish,
+                                   now: Double) {
         conversation?.startSync(marksSynced: marksSynced, wish: wish, now: now)
         collect(now: now)
     }
@@ -96,16 +97,15 @@ public struct LinkKeeper: Sendable {
         guard isWanted, conversation == nil else { return }
         phase = .opening
         openingEnds = now + Self.openingTime
-        commands.append(.openChannel)
+        commands.append(.openChannels)
     }
 
-    /// Packets can flow. `packetSize` is the most bytes one write can hold.
-    public mutating func channelOpened(packetSize: Int, now: Double) {
+    /// Packets can flow on every channel. `packetSize` is the most bytes one write can hold.
+    public mutating func channelsOpened(packetSize: Int, now: Double) {
         guard isWanted, phase == .opening else { return }
         phase = .introducing
         openingEnds = nil
-        conversation = WatchConnection(phone: phone, options: options, time: time)
-        conversation?.unfinished = unfinished
+        conversation = makeConversation(phone, options, leftover)
         conversation?.open(packetSize: packetSize, now: now)
     }
 
@@ -127,7 +127,7 @@ public struct LinkKeeper: Sendable {
         }
     }
 
-    public mutating func receive(_ packet: [UInt8], now: Double) {
+    public mutating func receive(_ packet: Packet, now: Double) {
         conversation?.receive(packet, now: now)
         collect(now: now)
     }
@@ -138,7 +138,7 @@ public struct LinkKeeper: Sendable {
     public func hasPacket(now: Double) -> Bool { conversation?.hasPacket(now: now) ?? false }
 
     /// Call until nil whenever the radio has room, after every report, and at `deadline`.
-    public mutating func nextPacket(now: Double) -> [UInt8]? {
+    public mutating func nextPacket(now: Double) -> Packet? {
         if let end = openingEnds, end <= now {
             openingEnds = nil
             commands.append(.disconnect)
@@ -170,7 +170,7 @@ public struct LinkKeeper: Sendable {
     private mutating func end(as phase: Phase) {
         self.phase = phase
         if let conversation {
-            unfinished = conversation.unfinished
+            leftover = conversation.leftover
             if conversation.isSyncing { events.append(.sync(.failed)) }
         }
         (conversation, openingEnds, readySince) = (nil, nil, nil)

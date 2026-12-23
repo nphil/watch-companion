@@ -34,14 +34,17 @@ final class WatchPicker {
         }
     }
 
-    func show(_ way: Way) async throws {
+    func show(_ kind: WatchKind, _ way: Way) async throws {
         self.way = way
-        let descriptor = ASDiscoveryDescriptor()
-        descriptor.bluetoothCompanyIdentifier = ASBluetoothCompanyIdentifier(0x0087)
-        if way == .newPairing { descriptor.supportedOptions = .bluetoothPairingLE }
-        let picture = UIImage(resource: .pickerWatch)
-        try await session.showPicker(for: [ASPickerDisplayItem(name: "Instinct 3 Solar", productImage: picture,
-                                                              descriptor: descriptor)])
+        var items: [ASPickerDisplayItem] = []
+        for entry in kind.entries {
+            let descriptor = ASDiscoveryDescriptor()
+            descriptor.bluetoothCompanyIdentifier = ASBluetoothCompanyIdentifier(entry.companyID)
+            if way == .newPairing { descriptor.supportedOptions = .bluetoothPairingLE }
+            items.append(ASPickerDisplayItem(name: entry.name, productImage: UIImage(resource: entry.picture),
+                                             descriptor: descriptor))
+        }
+        try await session.showPicker(for: items)
     }
 
     private func receive(_ kind: ASAccessoryEventType, watch: UUID?, problem: String?) {

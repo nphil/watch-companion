@@ -5,6 +5,7 @@
   "device": {
     "serial": "3456789012",
     "name": "Instinct",
+    "maker": "Garmin",
     "model": "Instinct 3 Solar",
     "product_id": 4588,
     "firmware": "12.34"

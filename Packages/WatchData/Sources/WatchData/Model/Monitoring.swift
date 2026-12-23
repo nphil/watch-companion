@@ -1,6 +1,7 @@
 import Foundation
 
-/// What kind of movement a total or an interval belongs to.
+/// What kind of movement a total or an interval belongs to. The numbers are what the store keeps (they follow the
+/// FIT profile); each brand maps its own onto them.
 public struct ActivityType: RawRepresentable, Hashable, Sendable {
     public var rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -22,10 +23,15 @@ public struct ActivityState: Equatable, Sendable {
     public var type: ActivityType
     /// 0 to 7, the watch's own scale of how hard the movement is.
     public var intensity: Int
+
+    public init(type: ActivityType, intensity: Int) {
+        self.type = type
+        self.intensity = intensity
+    }
 }
 
-/// Running totals since local midnight for one kind of movement, as the watch wrote them.
-/// A nil value was not part of that message.
+/// Running totals since local midnight for one kind of movement, as the watch gave them.
+/// A nil value was not given at that moment.
 public struct ActivityTotal: Equatable, Sendable {
     public var time: Date
     public var day: LocalDay
@@ -38,6 +44,18 @@ public struct ActivityTotal: Equatable, Sendable {
     public var activeCalories: Int?
     /// Seconds.
     public var activeTime: TimeInterval?
+
+    public init(time: Date, day: LocalDay, activity: ActivityType, steps: Int? = nil, cycles: Double? = nil,
+                distance: Double? = nil, activeCalories: Int? = nil, activeTime: TimeInterval? = nil) {
+        self.time = time
+        self.day = day
+        self.activity = activity
+        self.steps = steps
+        self.cycles = cycles
+        self.distance = distance
+        self.activeCalories = activeCalories
+        self.activeTime = activeTime
+    }
 }
 
 /// What was added between two totals.
@@ -53,8 +71,8 @@ public struct ActivityIncrement: Equatable, Sendable {
     public var activeCalories: Int
     public var activeTime: TimeInterval
 
-    /// Turns running totals into amounts per interval. Pass totals of all files of a period together: a file
-    /// starts with the totals reached so far, so increments added up file by file would count them again.
+    /// Turns running totals into amounts per interval. Pass totals of all pieces of a period together: a piece
+    /// starts with the totals reached so far, so increments added up piece by piece would count them again.
     /// The first total of a day counts from midnight. A total that goes down adds nothing.
     public static func between(_ totals: [ActivityTotal], utcOffset: Int) -> [ActivityIncrement] {
         // The same total comes in several messages and files. Midnight holds two: the close of one day and the
@@ -119,6 +137,11 @@ public struct ActivityIncrement: Equatable, Sendable {
 public struct IntensityMinutes: Equatable, Sendable {
     public var moderate: Int
     public var vigorous: Int
+
+    public init(moderate: Int, vigorous: Int) {
+        self.moderate = moderate
+        self.vigorous = vigorous
+    }
 }
 
 /// Intensity minutes reached since local midnight. The watch often writes only the counter that moved; the other
@@ -128,9 +151,16 @@ public struct IntensityTotal: Equatable, Sendable {
     public var day: LocalDay
     public var moderate: Int?
     public var vigorous: Int?
+
+    public init(time: Date, day: LocalDay, moderate: Int? = nil, vigorous: Int? = nil) {
+        self.time = time
+        self.day = day
+        self.moderate = moderate
+        self.vigorous = vigorous
+    }
 }
 
-/// Height climbed and descended since local midnight, in metres. Meaning likely, see the README.
+/// Height climbed and descended since local midnight, in metres.
 public struct ClimbTotal: Equatable, Sendable {
     public var time: Date
     public var day: LocalDay
@@ -139,6 +169,13 @@ public struct ClimbTotal: Equatable, Sendable {
 
     /// A floor is 3.048 metres.
     public var floorsClimbed: Int { Int(ascent / 3.048) }
+
+    public init(time: Date, day: LocalDay, ascent: Double, descent: Double) {
+        self.time = time
+        self.day = day
+        self.ascent = ascent
+        self.descent = descent
+    }
 }
 
 public struct BloodOxygen: Equatable, Sendable {
@@ -147,6 +184,12 @@ public struct BloodOxygen: Equatable, Sendable {
     public var confidence: Int?
     /// 1 asked for, 2 continuous, 3 periodic.
     public var mode: Int?
+
+    public init(percent: Int, confidence: Int? = nil, mode: Int? = nil) {
+        self.percent = percent
+        self.confidence = confidence
+        self.mode = mode
+    }
 }
 
 public struct RestingHeartRate: Equatable, Sendable {
@@ -155,6 +198,12 @@ public struct RestingHeartRate: Equatable, Sendable {
     public var average: Int?
     /// Of the current day, beats per minute.
     public var today: Int?
+
+    public init(time: Date, average: Int? = nil, today: Int? = nil) {
+        self.time = time
+        self.average = average
+        self.today = today
+    }
 }
 
 /// All-day data. Heart rate in beats per minute, stress and Body Battery 0 to 100.
@@ -162,7 +211,6 @@ public struct Monitoring: Equatable, Sendable {
     public var utcOffset = 0
     public var heartRate: [Sample<Int>] = []
     public var stress: [Sample<Int>] = []
-    /// Meaning likely, see the README.
     public var bodyBattery: [Sample<Int>] = []
     /// Breaths per minute.
     public var breathing: [Sample<Double>] = []
@@ -173,16 +221,15 @@ public struct Monitoring: Equatable, Sendable {
     public var intensityMinutes: [Sample<IntensityMinutes>] = []
     public var intensityTotals: [IntensityTotal] = []
     public var climbTotals: [ClimbTotal] = []
-    /// Metres above sea level. Meaning likely.
+    /// Metres above sea level.
     public var altitude: [Sample<Double>] = []
     public var restingHeartRate: [RestingHeartRate] = []
     /// Kilocalories a day burned at rest.
     public var restingEnergyPerDay: Int?
-    /// Meaning likely.
     public var stepGoal: Int?
 
     public init() {}
 
-    /// Increments of this file alone. See `ActivityIncrement.between` for several files.
+    /// Increments of this report alone. See `ActivityIncrement.between` for several.
     public var increments: [ActivityIncrement] { ActivityIncrement.between(totals, utcOffset: utcOffset) }
 }

@@ -1,7 +1,8 @@
 # HomeLink
 
 The line to Home Assistant: the client of the LibreWatch integration (its `docs/PROTOCOL.md` is the contract).
-Swift and `WatchStore`; CryptoKit on Apple, swift-crypto on Linux.
+Swift and `WatchStore`; CryptoKit on Apple, swift-crypto on Linux. It knows no brand of watch: `Device` says who
+made the one it speaks for.
 
 ```swift
 let pairing = try Pairing(link: scannedText)          // keep it; `key` belongs in the Keychain, never in a log

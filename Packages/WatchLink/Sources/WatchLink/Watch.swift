@@ -1,20 +1,23 @@
+import Foundation
+
 /// What the watch says about itself when a conversation starts.
 public struct WatchIdentity: Equatable, Sendable {
-    public var product: UInt16
-    public var unit: UInt32
-    /// Hundredths: 1225 is 12.25.
-    public var firmware: UInt16
-    public var protocolVersion: UInt16
-    public var name: String
+    public var maker: String
+    /// As the watch writes it, not necessarily the name it is sold under.
     public var model: String
+    public var name: String
+    public var serial: String
+    public var firmware: String
+    public var productNumber: Int?
 
-    public init(product: UInt16, unit: UInt32, firmware: UInt16, protocolVersion: UInt16, name: String, model: String) {
-        self.product = product
-        self.unit = unit
-        self.firmware = firmware
-        self.protocolVersion = protocolVersion
-        self.name = name
+    public init(maker: String, model: String, name: String, serial: String, firmware: String,
+                productNumber: Int? = nil) {
+        self.maker = maker
         self.model = model
+        self.name = name
+        self.serial = serial
+        self.firmware = firmware
+        self.productNumber = productNumber
     }
 }
 
@@ -26,41 +29,62 @@ public struct Battery: Equatable, Sendable {
     }
 }
 
-/// The abilities the watch lists, one bit each. Numbers and names: docs/research/08 in the notes repository.
-public struct WatchFeatures: Equatable, Sendable {
-    package let bits: [UInt8]
+/// A piece of data the watch offers, for example one of its files.
+public struct WatchPiece: Hashable, Sendable {
+    /// The same while the piece grows, and safe as a file name.
+    public var name: String
+    public var size: Int
+    public var date: Date?
+    /// Some app fetched it before.
+    public var isSynced: Bool
 
-    package init(bits: [UInt8]) {
-        self.bits = bits
+    public init(name: String, size: Int, date: Date? = nil, isSynced: Bool = false) {
+        self.name = name
+        self.size = size
+        self.date = date
+        self.isSynced = isSynced
     }
+}
 
-    public func has(_ bit: Int) -> Bool {
-        bits.indices.contains(bit / 8) && bits[bit / 8] >> (bit % 8) & 1 == 1
-    }
+/// What to do with a piece the watch offers.
+public enum PieceWish: Sendable {
+    case fetch
+    /// It is safely stored here already.
+    case have
+    case ignore
+}
 
-    public var count: Int { bits.reduce(0) { $0 + $1.nonzeroBitCount } }
+public enum SyncEvent: Equatable, Sendable {
+    /// What will be fetched.
+    case started([WatchPiece])
+    case progress(WatchPiece, bytes: Int)
+    /// Complete and checked. Nothing more comes until `stored` is called.
+    case received(WatchPiece, [UInt8])
+    /// The watch would not hand it over; the rest goes on.
+    case skipped(WatchPiece)
+    case finished
+    /// The watch stopped answering. What was received is safe, the next sync does the rest.
+    case failed
 }
 
 public enum WatchEvent: Equatable, Sendable {
     case identified(WatchIdentity)
-    case features(WatchFeatures)
     /// Both sides have introduced themselves; requests work from here on.
     case ready
     case battery(Battery)
-    /// The watch asks for its files to be fetched.
+    /// The watch asks for its data to be fetched.
     case syncWanted
     case sync(SyncEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
-    /// Every message, both ways, while `isTracing` is on.
-    case heard(Message)
-    case said(Message)
+    /// One line for each message, both ways, while `isTracing` is on.
+    case trace(String)
 }
 
 public enum LinkFailure: Error, Equatable, Sendable {
     /// The watch did not finish the introduction in time.
     case noIntroduction
-    /// The watch refused to open the conversation.
+    /// The watch refused to open the conversation, with its own code.
     case refused(UInt8)
     /// The watch ended the conversation, for example because another app took over.
     case closedByWatch

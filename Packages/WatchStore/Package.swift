@@ -7,7 +7,6 @@ let package = Package(
     products: [.library(name: "WatchStore", targets: ["WatchStore"])],
     dependencies: [
         .package(path: "../WatchData"),
-        .package(path: "../WatchLink"),
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.0"),
     ],
     targets: [
@@ -18,7 +17,7 @@ let package = Package(
         .testTarget(name: "WatchStoreTests", dependencies: [
             "WatchStore",
             .product(name: "WatchData", package: "WatchData"),
-            .product(name: "WatchLink", package: "WatchLink"),
+            .product(name: "PretendData", package: "WatchData"),
         ]),
     ]
 )
