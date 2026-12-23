@@ -10,7 +10,7 @@ extension WatchKind {
                            toWatch: "6A4E2820-667B-11E3-949A-0800200C9A66",
                            fromWatch: "6A4E2810-667B-11E3-949A-0800200C9A66")],
         otherApp: "Garmin Connect",
-        pairingHint: "On the watch, hold **MENU** and choose Connectivity, Phone, Pair Phone. Then tap below.",
+        pairingHint: "On the watch, hold MENU, then Connectivity, Phone, Pair Phone.",
         conversation: { GarminConversation(phone: $0, options: $1, resuming: $2) },
         reader: GarminReader())
 }

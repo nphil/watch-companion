@@ -24,7 +24,7 @@ struct WatchKind: Sendable {
     let channels: [Channel]
     /// The maker's own app, which has to let go of the watch first.
     let otherApp: String
-    /// How to get the watch to its pairing screen, in Markdown.
+    /// How to get the watch to its pairing screen, in one line.
     let pairingHint: String
     let conversation: ConversationFactory
     let reader: any WatchReader

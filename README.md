@@ -1,6 +1,6 @@
 # Notch
 
-A native iPhone app for Garmin watches: your data straight from the watch, without an account.
+A native iPhone app for your watch: its data comes straight to the phone, without an account. Garmin's Instinct 3 is the first watch it knows.
 
 Working name. `Config/Brand.xcconfig` holds it; `AGENTS.md` explains how the project is laid out, tested and built.
 

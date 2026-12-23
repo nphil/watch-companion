@@ -1,11 +1,11 @@
 import SwiftUI
 import UserNotifications
-import WatchLink
 
 /// The screen of the first test build: find the watch, then tick off what has to work before anything else is built.
 struct FirstContactView: View {
-    let link: LinkModel
+    @Bindable var link: LinkModel
     let trial: Trial
+    @State private var showsJournal = false
 
     var body: some View {
         NavigationStack {
@@ -15,14 +15,30 @@ struct FirstContactView: View {
                     FindWatch(link: link)
                 } else {
                     Checks(link: link, trial: trial)
-                    if let today = link.today, today.newest != nil { Today(today: today) }
-                    Help(link: link, trial: trial)
+                    if let today = link.today, today.newest != nil { Numbers(today: today) }
                 }
             }
             .animation(.snappy, value: trial.passed)
-            .navigationTitle("First contact")
+            .navigationTitle("Watch test")
+            .navigationDestination(isPresented: $showsJournal) { JournalView(journal: link.journal) }
+            .toolbar {
+                if link.watchID != nil { ToolbarItem { menu } }
+            }
         }
         .fontDesign(.rounded)
+    }
+
+    private var menu: some View {
+        Menu("More", systemImage: "ellipsis") {
+            ShareLink(items: [link.journal.file] + link.shelf.all) {
+                Label("Share report", systemImage: "square.and.arrow.up")
+            }
+            Button("Reconnect", systemImage: "arrow.clockwise") { link.reconnect() }
+            Toggle("Notifications through this app", systemImage: "bell", isOn: $link.offersNotifications)
+            Button("Journal", systemImage: "list.bullet") { showsJournal = true }
+            Divider()
+            Button("Start over", systemImage: "arrow.counterclockwise", role: .destructive) { trial.startOver() }
+        }
     }
 }
 
@@ -58,12 +74,12 @@ private struct StatusRow: View {
     }
 
     private var status: String {
-        if link.watchID == nil { return "Not chosen yet" }
-        if let fetching = link.fetching { return "Fetching file \(min(fetching.done + 1, fetching.of)) of \(fetching.of)" }
+        if link.watchID == nil { return "Not connected" }
+        if let fetching = link.fetching { return "Syncing \(min(fetching.done + 1, fetching.of)) of \(fetching.of)" }
         return switch link.phase {
         case .ready: "Connected"
         case .opening, .introducing: "Connecting"
-        case .connecting: "Looking for the watch"
+        case .connecting: "Searching"
         case .radioOff: "Bluetooth is off"
         case .idle: "Paused"
         }
@@ -72,46 +88,37 @@ private struct StatusRow: View {
 
 private struct FindWatch: View {
     let link: LinkModel
+    @State private var isPairingNew = false
 
     var body: some View {
         Section {
-            Step(number: 1,
-                 text: "Open Settings, then Privacy & Security, then Bluetooth. Switch **\(link.kind.otherApp)** off.")
-            Step(number: 2, text: "Keep the watch next to the iPhone and tap the button. It can take half a minute to show up.")
             Button {
                 link.choose(.existingPairing)
             } label: {
-                Text(link.isPicking ? "Looking…" : "Find my watch")
+                Text(link.isPicking ? "Searching" : "Find my watch")
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(link.isPicking)
-            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } header: {
+            Text("First turn off Bluetooth for \(link.kind.otherApp) in Settings.")
+                .textCase(nil)
         } footer: {
             if let problem = link.problem { Text(problem).foregroundStyle(.red) }
         }
+        .disabled(link.isPicking)
         Section {
-            Text(LocalizedStringKey(link.kind.pairingHint))
-            Button("Pair it as new") { link.choose(.newPairing) }
+            Button("Pair as new") { isPairingNew = true }
                 .disabled(link.isPicking)
-        } header: {
-            Text("Only if it does not show up")
-        }
-    }
-}
-
-private struct Step: View {
-    let number: Int
-    let text: LocalizedStringKey
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(number, format: .number)
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(.tint)
-            Text(text)
+                .alert("Pair as new", isPresented: $isPairingNew) {
+                    Button("Continue") { link.choose(.newPairing) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(link.kind.pairingHint)
+                }
         }
     }
 }
@@ -124,7 +131,7 @@ private struct Checks: View {
         Section {
             ForEach(Trial.Check.allCases) { check in
                 let isPassed = trial.passed[check] != nil
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Label {
                         Text(check.title).foregroundStyle(isPassed ? Color.secondary : Color.primary)
                     } icon: {
@@ -133,7 +140,9 @@ private struct Checks: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     if check == trial.next {
-                        Text(check.instruction).font(.callout).foregroundStyle(.secondary)
+                        if let action = check.action {
+                            Text(action).font(.callout).foregroundStyle(.secondary)
+                        }
                         if check == .notification { NotificationTest(link: link, trial: trial) }
                     }
                 }
@@ -141,8 +150,6 @@ private struct Checks: View {
                 .accessibilityElement(children: check == .notification ? .contain : .combine)
                 .accessibilityValue(isPassed ? "Done" : "To do")
             }
-        } header: {
-            Text(trial.next == nil ? "Everything works" : "\(trial.passed.count) of \(Trial.Check.allCases.count) done")
         }
     }
 }
@@ -150,48 +157,45 @@ private struct Checks: View {
 private extension Trial.Check {
     var title: String {
         switch self {
-        case .connect: "Connects to the watch"
-        case .battery: "Reads the battery"
-        case .files: "Fetches what the watch recorded"
-        case .notification: "iPhone notifications reach the watch"
-        case .range: "Comes back after you walk away"
-        case .airplane: "Comes back after airplane mode"
-        case .restart: "Comes back after an iPhone restart"
+        case .connect: "Connect"
+        case .battery: "Battery"
+        case .files: "Sync"
+        case .notification: "Notifications"
+        case .range: "Out of range"
+        case .airplane: "Airplane mode"
+        case .restart: "iPhone restart"
         }
     }
 
-    var instruction: LocalizedStringKey {
+    /// What the person has to do; nil when it happens by itself.
+    var action: String? {
         switch self {
-        case .connect, .battery: "This happens by itself. Keep the watch close."
-        case .files: "This happens by itself and can take a few minutes the first time."
-        case .notification: "Tap **Send a test**, lock the iPhone and look at the watch."
-        case .range: "Leave the iPhone here and walk away with the watch until it shows no phone. Then come back."
-        case .airplane: "Switch airplane mode on and make sure Bluetooth is off too. Wait 10 seconds and switch it off again."
-        case .restart: "Restart the iPhone and unlock it. Wait one minute **before** you open this app."
+        case .connect, .battery, .files, .notification: nil
+        case .range: "Walk away from the iPhone, then come back."
+        case .airplane: "On for 10 seconds, with Bluetooth off too."
+        case .restart: "Restart, wait a minute, then open this app."
         }
     }
 }
 
 /// Numbers to hold against the watch.
-private struct Today: View {
+private struct Numbers: View {
     let today: TodayReading
 
     var body: some View {
         Section {
-            row("Steps today", today.steps)
+            row("Steps", today.steps)
             row("Heart rate", today.heartRate)
             row("Resting heart rate", today.restingHeartRate)
             row("Stress", today.stress)
-            row("Body Battery", today.bodyBattery)
+            row("Energy", today.bodyBattery)
             if let sleep = today.sleep {
-                LabeledContent("Last sleep") {
+                LabeledContent("Sleep") {
                     Text(Duration.seconds(sleep), format: .units(allowed: [.hours, .minutes], width: .narrow))
                 }
             }
         } header: {
-            Text("Read from the watch")
-        } footer: {
-            if let newest = today.newest { Text("Up to \(newest, format: .dateTime.weekday().hour().minute())") }
+            if let newest = today.newest { Text(newest, format: .dateTime.weekday().hour().minute()) }
         }
         .monospacedDigit()
     }
@@ -209,59 +213,46 @@ private struct NotificationTest: View {
     @State private var isBlocked = false
 
     var body: some View {
-        if isBlocked {
-            Text("Allow notifications for this app in Settings first.").font(.callout).foregroundStyle(.red)
-        }
-        HStack {
+        if wasSent {
+            Text("Lock the iPhone. Did it reach the watch?").font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button("Yes") { trial.pass(.notification) }
+                    .buttonStyle(.borderedProminent)
+                Button("No") {
+                    // Has iOS ask whether the watch may show notifications, then it can be tried again.
+                    if link.sharesNotifications == false { link.askToShareNotifications() }
+                    withAnimation { wasSent = false }
+                }
+                .buttonStyle(.bordered)
+            }
+        } else {
             Button("Send a test") { Task { await send() } }
                 .buttonStyle(.borderedProminent)
-            if wasSent {
-                Button("It arrived") { trial.pass(.notification) }
-                    .buttonStyle(.bordered)
-            }
-        }
-        if wasSent, link.sharesNotifications == false {
-            Button("Nothing came") { link.askToShareNotifications() }
-                .buttonStyle(.bordered)
+                .alert("Notifications are off", isPresented: $isBlocked) {
+                    Button("Settings") {
+                        if let settings = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            UIApplication.shared.open(settings)
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
         }
     }
 
     private func send() async {
         let center = UNUserNotificationCenter.current()
-        isBlocked = (try? await center.requestAuthorization(options: [.alert, .sound])) != true
-        guard !isBlocked else { return }
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
+            isBlocked = true
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = "Hello, watch"
-        content.body = "If you read this on your wrist, notifications work."
+        content.body = "This is a test."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
         try? await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: trigger))
         link.journal.note("Test notification in 10 s, shared by iOS: \(link.sharesNotifications.map { $0 ? "yes" : "no" } ?? "unknown")")
         withAnimation { wasSent = true }
-    }
-}
-
-private struct Help: View {
-    @Bindable var link: LinkModel
-    let trial: Trial
-
-    var body: some View {
-        Section {
-            ShareLink(items: [link.journal.file] + link.shelf.all) {
-                Label("Send the report", systemImage: "square.and.arrow.up")
-            }
-            Button("Connect again", systemImage: "arrow.clockwise") { link.reconnect() }
-            Toggle("Offer notifications through the app", isOn: $link.offersNotifications)
-            NavigationLink("Journal") { JournalView(journal: link.journal) }
-            Button("Start the checks over", systemImage: "arrow.counterclockwise") { trial.startOver() }
-        } header: {
-            Text("If something does not work")
-        } footer: {
-            Text("""
-                The report holds what the watch recorded, your heart rate and sleep included, and its serial number. \
-                Do not choose Forget This Device in Settings: \(link.kind.otherApp) would lose the watch too.
-                """)
-        }
     }
 }
 
