@@ -79,7 +79,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSHealthUpdateUsageDescription: Saves your watch's data in Apple Health.
-        NSHealthShareUsageDescription: Checks what it saved before, so nothing counts twice.
+        NSHealthShareUsageDescription: Reads nothing from Apple Health.
         # App Store Connect requires all four (iPad multitasking rule, error 90474) even for an iPhone-only target.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
