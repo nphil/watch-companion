@@ -18,6 +18,7 @@ let package = Package(
             "WatchStore",
             .product(name: "WatchData", package: "WatchData"),
             .product(name: "PretendData", package: "WatchData"),
+            .product(name: "GRDB", package: "GRDB.swift"),
         ]),
     ]
 )

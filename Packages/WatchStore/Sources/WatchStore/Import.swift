@@ -102,13 +102,21 @@ extension WatchStore {
     public func recompute() throws {
         try importing.withLock { _ in
             try database.write { db in
-                let before = try Row.fetchAll(db, sql: "SELECT metric, hour, seq, removed, data FROM chunk")
+                let chunks = try Row.fetchAll(db, sql: "SELECT metric, hour, seq, removed, data FROM chunk")
+                // Day and night rows stay, but get new numbers while only part of the files has been read again.
+                let days = try Row.fetchAll(db, sql: "SELECT * FROM day")
+                let nights = try Row.fetchAll(db, sql: "SELECT id, record, deleted, seq FROM night")
                 try db.execute(sql: """
                     UPDATE chunk SET n = 0, lo = NULL, hi = NULL, total = NULL, data = x'';
                     DELETE FROM total;
                     DELETE FROM fact;
+                    DELETE FROM recovery;
+                    DELETE FROM training_load;
+                    DELETE FROM vo2_max;
+                    DELETE FROM workout_minute;
                     """)
                 var writer = try Writer(db, now: now())
+                let start = writer.number
                 let stored = try Row.fetchAll(db, sql: "SELECT key, path, utc_offset FROM file ORDER BY id")
                 for row in stored {
                     let bytes = [UInt8](try Data(contentsOf: files.appending(path: row["path"] as String)))
@@ -119,20 +127,47 @@ extension WatchStore {
                                                row["key"] as String])
                 }
                 try writer.refreshNights(from: 0, to: .max)
-                for row in before {
+                // A sample that left a new hour only while the files were read in turn was never seen by anyone.
+                try db.execute(sql: "UPDATE chunk SET removed = 0 WHERE removed > ?", arguments: [start])
+                for row in chunks {
                     let key: StatementArguments = [row["metric"] as Int, row["hour"] as Int]
                     let now = try Data.fetchOne(db, sql: "SELECT data FROM chunk WHERE metric = ? AND hour = ?",
                                                 arguments: key) ?? Data()
                     let old: Data = row["data"]
-                    if now == old {
-                        try db.execute(sql: "UPDATE chunk SET seq = ?, removed = ? WHERE metric = ? AND hour = ?",
-                                       arguments: [row["seq"] as Int, row["removed"] as Int] + key)
-                    } else if !Set(Blob.points(old, hour: 0).map(\.time))
-                                .isSubset(of: Blob.points(now, hour: 0).map(\.time)) {
-                        let number = writer.next()
-                        try db.execute(sql: "UPDATE chunk SET seq = ?, removed = ? WHERE metric = ? AND hour = ?",
-                                       arguments: [number, number] + key)
+                    var number: Int = row["seq"], removed: Int = row["removed"]
+                    if now != old {
+                        number = try Int.fetchOne(db, sql: "SELECT seq FROM chunk WHERE metric = ? AND hour = ?",
+                                                  arguments: key) ?? number
+                        if !Set(Blob.points(old, hour: 0).map(\.time))
+                            .isSubset(of: Blob.points(now, hour: 0).map(\.time)) {
+                            number = writer.next()
+                            removed = number
+                        }
                     }
+                    try db.execute(sql: "UPDATE chunk SET seq = ?, removed = ? WHERE metric = ? AND hour = ?",
+                                   arguments: [number, removed] + key)
+                }
+                for old in days {
+                    let day: Int = old["day"]
+                    let new = try Row.fetchOne(db, sql: "SELECT * FROM day WHERE day = ?", arguments: [day])
+                    // The change number is the last column.
+                    if new?.databaseValues.dropLast().elementsEqual(old.databaseValues.dropLast()) == true {
+                        try db.execute(sql: "UPDATE day SET seq = ? WHERE day = ?", arguments: [old["seq"] as Int, day])
+                    }
+                }
+                func content(_ record: Data) throws -> Night {
+                    var night = try JSONDecoder().decode(Night.self, from: record)
+                    night.updated = 0
+                    return night
+                }
+                for old in nights {
+                    let id: String = old["id"], record: Data = old["record"]
+                    guard let new = try Row.fetchOne(db, sql: "SELECT record, deleted FROM night WHERE id = ?",
+                                                     arguments: [id]),
+                          new["deleted"] as Bool == old["deleted"] as Bool,
+                          try content(new["record"]) == content(record) else { continue }
+                    try db.execute(sql: "UPDATE night SET record = ?, seq = ? WHERE id = ?",
+                                   arguments: [record, old["seq"] as Int, id])
                 }
                 try writer.finish()
             }

@@ -35,7 +35,8 @@ enum Fact: Int {
 struct Writer {
     let db: Database
     let now: Int
-    private var number: Int
+    /// The newest change number.
+    private(set) var number: Int
     private let first: Int
 
     init(_ db: Database, now: Int) throws {
@@ -89,10 +90,16 @@ struct Writer {
             totals[day] = computed
         }
 
+        let summary = report.activity.flatMap(Self.summary)
+        let workoutHours = try setWorkoutMinutes(report.activity?.track, of: summary?.id, file: file)
+
         // Numbered hour by hour, so that what is sent in the order of change numbers is sent in the order of time.
         var hours: [Int: [Metric: [Int: Double]]] = [:]
         for (metric, values) in samples {
             for (time, value) in values { hours[time / 3600, default: [:]][metric, default: [:]][time % 3600] = value }
+        }
+        for hour in workoutHours where hours[hour]?[.heartRate] == nil {
+            hours[hour, default: [:]][.heartRate] = [:]
         }
         for (hour, metrics) in hours.sorted(by: { $0.key < $1.key }) {
             for (metric, values) in metrics.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
@@ -102,14 +109,15 @@ struct Writer {
         for (day, computed) in totals.sorted(by: { $0.key < $1.key }) { try refreshDay(day, computed) }
 
         if let sleep = report.sleep { try addSleep(sleep, offset: offset) }
+        if let metrics = report.metrics { try addTraining(metrics, offset: offset) }
         // New samples and HRV values may change what is known about nights that came earlier.
-        let times = samples.values.flatMap(\.keys)
+        let times = samples.values.flatMap(\.keys) + workoutHours.flatMap { [$0 * 3600, $0 * 3600 + 3599] }
         if let low = times.min(), let high = times.max() { try refreshNights(from: low, to: high) }
         for day in days where report.heartRateVariability != nil {
             let start = day * 86400 - offset
             try refreshNights(from: start - 86400, to: start + 86400)
         }
-        if let activity = report.activity { try addActivity(activity, file: file) }
+        if let summary { try addActivity(summary, file: file) }
     }
 
     // MARK: Samples
@@ -120,19 +128,135 @@ struct Writer {
         var merged: [Int: Float] = [:]
         for point in Blob.points(row ?? Data(), hour: 0) { merged[point.time] = Float(point.value) }
         let old = merged
+        let minutes = metric == .heartRate ? try workoutMinutes(hour: hour) : []
+        // What recordings put there is taken out and put back, so that all-day data that came since wins.
+        for minute in minutes where minute.isShown { merged[minute.second] = nil }
         for (second, value) in values { merged[second] = Float(value) }
+        if !minutes.isEmpty { try fill(&merged, with: minutes, hour: hour) }
         // Compared as read, so that rounding never counts as a change.
-        guard merged.count != old.count || values.contains(where: {
-            old[$0.key].map { Double($0) * 1000 }?.rounded() != (Double(Float($0.value)) * 1000).rounded()
-        }) else { return }
+        func rounded(_ value: Float) -> Double { (Double(value) * 1000).rounded() }
+        guard merged.count != old.count || merged.contains(where: { old[$0.key].map(rounded) != rounded($0.value) })
+        else { return }
         let ordered = merged.sorted { $0.key < $1.key }
         let numbers = ordered.map { Double($0.value) }
+        let number = next()
+        let removed = old.keys.contains { merged[$0] == nil } ? number : 0
         try db.execute(sql: """
-            INSERT INTO chunk VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?) ON CONFLICT (metric, hour) DO UPDATE SET
-            seq = excluded.seq, n = excluded.n, lo = excluded.lo, hi = excluded.hi, total = excluded.total,
-            data = excluded.data
-            """, arguments: [metric.rawValue, hour, next(), ordered.count, numbers.min(), numbers.max(),
+            INSERT INTO chunk VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (metric, hour) DO UPDATE SET
+            seq = excluded.seq, removed = max(removed, excluded.removed), n = excluded.n, lo = excluded.lo,
+            hi = excluded.hi, total = excluded.total, data = excluded.data
+            """, arguments: [metric.rawValue, hour, number, removed, ordered.count, numbers.min(), numbers.max(),
                              numbers.reduce(0, +), Blob.data(ordered.map { ($0.key, $0.value) })])
+    }
+
+    // MARK: Workout minutes
+
+    /// A minute of a recording. `value` is nil once its activity is gone; `isShown` says that the heart rate
+    /// series holds it now.
+    private struct WorkoutMinute {
+        var second: Int
+        var value: Float?
+        var isShown: Bool
+    }
+
+    /// Keeps the recording's heart rate, one value a minute, and drops that of activities this file no longer
+    /// holds. Returns the hours of the heart rate series to write again.
+    private func setWorkoutMinutes(_ track: Track?, of id: String?, file: String) throws -> Set<Int> {
+        var changed: [String] = []
+        for gone in try String.fetchAll(db, sql: "SELECT id FROM activity WHERE file = ? AND id IS NOT ?",
+                                        arguments: [file, id]) {
+            try db.execute(sql: "DELETE FROM activity WHERE id = ?", arguments: [gone])
+            changed.append(gone)
+        }
+        if let id { changed.append(id) }
+        for activity in changed {
+            try db.execute(sql: "UPDATE workout_minute SET value = NULL WHERE activity = ?", arguments: [activity])
+        }
+        if let id, let track {
+            var minutes: [Int: (sum: Int, count: Int)] = [:]
+            for i in 0..<track.count {
+                guard let rate = track.heartRate(at: i), rate > 0 else { continue }
+                let minute = Int(track.time(at: i).timeIntervalSince1970) / 60 * 60
+                let old = minutes[minute] ?? (0, 0)
+                minutes[minute] = (old.sum + rate, old.count + 1)
+            }
+            let statement = try db.cachedStatement(sql: """
+                INSERT INTO workout_minute VALUES (?, ?, ?, 0) ON CONFLICT (t) DO UPDATE SET
+                activity = excluded.activity, value = excluded.value
+                """)
+            for (minute, rates) in minutes {
+                try statement.execute(arguments: [minute, id, (Double(rates.sum) / Double(rates.count)).rounded()])
+            }
+        }
+        var hours: Set<Int> = []
+        for activity in changed {
+            hours.formUnion(try Int.fetchAll(db, sql: "SELECT t / 3600 FROM workout_minute WHERE activity = ?",
+                                             arguments: [activity]))
+        }
+        return hours
+    }
+
+    private func workoutMinutes(hour: Int) throws -> [WorkoutMinute] {
+        try Row.fetchAll(db.cachedStatement(sql: """
+            SELECT t, value, shown FROM workout_minute WHERE t >= ? AND t < ?
+            """), arguments: [hour * 3600, (hour + 1) * 3600]).map {
+            WorkoutMinute(second: $0[0] - hour * 3600, value: $0[1], isShown: $0[2])
+        }
+    }
+
+    /// Puts each recorded minute into the hour, unless the all-day data already has that minute.
+    private func fill(_ samples: inout [Int: Float], with minutes: [WorkoutMinute], hour: Int) throws {
+        let covered = Set(samples.keys.map { $0 / 60 })
+        for minute in minutes {
+            let time = hour * 3600 + minute.second
+            guard let value = minute.value else {
+                try db.execute(sql: "DELETE FROM workout_minute WHERE t = ?", arguments: [time])
+                continue
+            }
+            let isShown = !covered.contains(minute.second / 60)
+            if isShown { samples[minute.second] = value }
+            if isShown != minute.isShown {
+                try db.execute(sql: "UPDATE workout_minute SET shown = ? WHERE t = ?", arguments: [isShown, time])
+            }
+        }
+    }
+
+    // MARK: Training values
+
+    private func addTraining(_ metrics: TrainingMetrics, offset: Int) throws {
+        func seconds(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
+        func recovery(_ time: Date, _ minutes: Int) throws {
+            try db.execute(sql: "INSERT OR REPLACE INTO recovery VALUES (?, ?)", arguments: [seconds(time), minutes])
+        }
+        /// One value a day and source; the watch's own weekly load, which has the band, goes before an acute load.
+        func load(_ time: Date, _ value: Int?, isWeekly: Bool, low: Int? = nil, high: Int? = nil) throws {
+            guard let value, value >= 0 else { return }
+            let hasBand = low.map { low in high.map { low >= 0 && $0 > 0 && $0 >= low } ?? false } ?? false
+            try db.execute(sql: """
+                INSERT INTO training_load VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (day, weekly) DO UPDATE SET
+                t = excluded.t, load = excluded.load, low = excluded.low, high = excluded.high
+                WHERE excluded.t >= training_load.t
+                """, arguments: [LocalDay(time, utcOffset: offset).daysSince1970, isWeekly, seconds(time), value,
+                                 hasBand ? low : nil, hasBand ? high : nil])
+        }
+        for value in metrics.recovery { try recovery(value.start, value.minutes) }
+        for value in metrics.readiness {
+            if let minutes = value.recoveryTime { try recovery(value.time, minutes) }
+            try load(value.time, value.acuteLoad, isWeekly: false)
+        }
+        for value in metrics.load { try load(value.time, value.acute, isWeekly: false) }
+        for value in metrics.status {
+            try load(value.time, value.weeklyLoad, isWeekly: true, low: value.targetLoadMinimum,
+                     high: value.targetLoadMaximum)
+        }
+        for value in metrics.vo2Max where value.value > 0 {
+            try db.execute(sql: """
+                INSERT INTO vo2_max VALUES (?, ?, ?, ?) ON CONFLICT (cycling, day) DO UPDATE SET
+                t = excluded.t, value = excluded.value WHERE excluded.t >= vo2_max.t
+                """, arguments: [value.sport == Sport.cycling.rawValue,
+                                 LocalDay(value.time, utcOffset: offset).daysSince1970, seconds(value.time),
+                                 (value.value * 10).rounded() / 10])
+        }
     }
 
     private func points(_ metric: Metric, from: Int, to: Int) throws -> [Point] {
@@ -370,10 +494,13 @@ struct Writer {
 
     // MARK: Activities
 
-    private mutating func addActivity(_ activity: Activity, file: String) throws {
+    /// Nil when the recording says nothing about when it was.
+    private static func summary(of activity: Activity) -> ActivitySummary? {
         let sessions = activity.sessions
         let first = sessions.first
-        guard let start = first?.start ?? (activity.track.isEmpty ? nil : activity.track.time(at: 0)) else { return }
+        guard let start = first?.start ?? (activity.track.isEmpty ? nil : activity.track.time(at: 0)) else {
+            return nil
+        }
         func sum<Value: AdditiveArithmetic>(_ value: (ActivitySession) -> Value?) -> Value? {
             let values = sessions.compactMap(value)
             return values.isEmpty ? nil : values.reduce(.zero, +)
@@ -384,15 +511,18 @@ struct Writer {
             session.averageHeartRate.map { (rate: Double($0), time: session.timerTime ?? session.elapsedTime ?? 1) }
         }
         let time = weighted.reduce(0) { $0 + $1.time }
-        let summary = ActivitySummary(
+        return ActivitySummary(
             id: "act-\(Int(start.timeIntervalSince1970))",
-            sport: sessions.count > 1 ? "multisport" : Self.name(of: first?.sport),
+            sport: sessions.count > 1 ? "multisport" : name(of: first?.sport),
             subSport: sessions.count == 1 ? first?.subSport : nil, name: first?.name,
             start: Int(start.timeIntervalSince1970), duration: Int(timed.rounded()), distance: sum(\.distance),
             calories: sum(\.calories),
             averageHeartRate: time > 0 ? Int((weighted.reduce(0) { $0 + $1.rate * $1.time } / time).rounded()) : nil,
             maximumHeartRate: sessions.compactMap(\.maximumHeartRate).max(), ascent: sum(\.ascent),
             descent: sum(\.descent))
+    }
+
+    private mutating func addActivity(_ summary: ActivitySummary, file: String) throws {
         if let data = try Data.fetchOne(db, sql: "SELECT record FROM activity WHERE id = ?", arguments: [summary.id]),
            try JSONDecoder().decode(ActivitySummary.self, from: data) == summary {
             try db.execute(sql: "UPDATE activity SET file = ? WHERE id = ?", arguments: [file, summary.id])
