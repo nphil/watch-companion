@@ -12,3 +12,7 @@ __pycache__/
 # Recordings of a real watch hold personal data
 *.btsnoop
 *.fit
+# Pictures the design scripts make again
+design/shots/
+design/icon/*/board.png
+*.answer.json

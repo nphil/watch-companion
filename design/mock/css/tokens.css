@@ -1,0 +1,27 @@
+/* Rosé Pine in the dark, Rosé Pine Dawn in the light. Colours live here and nowhere else. */
+@font-face{font-family:Manrope;src:url(../assets/manrope-latin.woff2) format('woff2');font-weight:200 800;font-display:block}
+@font-face{font-family:Inter;src:url(../assets/inter-latin.woff2) format('woff2');font-weight:100 900;font-display:block}
+:root{
+  color-scheme:dark;--ts:1;
+  --ui:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;--head:Manrope,var(--ui);
+  --canvas:#191724;--panel:#23202f;--panel-2:#2e2a3d;--well:#121019;--edge:rgb(255 255 255/.09);--hair:rgb(255 255 255/.085);
+  --ink:#F2EFF6;--ink-2:#B9B4C8;--ink-3:#9D98B0;
+  --accent:#A79BF5;--accent-fill:#A79BF5;--accent-ink:#17131F;--wash:rgb(167 155 245/.16);
+  --heart:#EB6F92;--energy:#9CCFD8;--stress:#F0A98C;--sleep:#C4A7E7;--sun:#F6C177;--good:#9CCFD8;--bad:#EB6F92;
+  --s0:#F0A98C;--s1:#776C98;--s2:#C4A7E7;--s3:#8F7FF0;
+  --glass:rgb(44 40 62/.66);--glass-edge:rgb(255 255 255/.13);--scrim:rgb(10 8 16/.5);--raise:rgb(255 255 255/.12);--lift:0 10px 30px rgb(0 0 0/.36);
+  --ridge-a:#33294a;--ridge-b:#24344a;--ridge-c:#191724;--line:rgb(255 255 255/.16);--route:#F6C177;--route-edge:#191724;
+  --r-sheet:36px;--r-card:24px;--r-tile:20px;--r-row:18px;--r-control:14px;--r-pill:999px;
+  --ease:cubic-bezier(.33,1,.68,1);
+}
+:root[data-theme=light]{
+  color-scheme:light;
+  --canvas:#FAF4ED;--panel:#FFFCF8;--panel-2:#F3EAE3;--well:#EFE6DF;--edge:rgb(73 55 90/.10);--hair:rgb(73 55 90/.11);
+  --ink:#1F1A2A;--ink-2:#575068;--ink-3:#6A627C;
+  --accent:#6B5794;--accent-fill:#6B5794;--accent-ink:#FFFFFF;--wash:rgb(107 87 148/.12);
+  --heart:#B4506C;--energy:#2F7C93;--stress:#B5603F;--sleep:#7C64A0;--sun:#B06A0C;--good:#286983;--bad:#A8435F;
+  --s0:#C87650;--s1:#9281B7;--s2:#8163B4;--s3:#46367F;
+  --glass:rgb(255 252 248/.68);--glass-edge:rgb(255 255 255/.75);--scrim:rgb(60 46 74/.28);--raise:rgb(255 255 255/.95);--lift:0 8px 26px rgb(74 52 90/.17);
+  --ridge-a:#d9c3d3;--ridge-b:#c3d8dc;--ridge-c:#FAF4ED;--line:rgb(73 55 90/.22);--route:#A8435F;--route-edge:#FFFCF8;
+}
+html{font-size:calc(16px*var(--ts));-webkit-text-size-adjust:100%}

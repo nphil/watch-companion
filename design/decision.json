@@ -1,0 +1,113 @@
+{
+  "title": "Your watch app: pick the look",
+  "intro": "<p><a href=\"http://127.0.0.1:8181/mock/\" target=\"_blank\">Open the clickable version</a> and drag time on Today. The 1, 2, 3 switch changes the look.</p><p>Three choices below. My picks are already ticked.</p>",
+  "root": "/data/home/garmin/iphone/design/shots",
+  "submit": "Send my picks",
+  "blocks": [
+    {
+      "type": "choice",
+      "name": "direction",
+      "label": "1. How should the app work?",
+      "options": [
+        {
+          "value": "1",
+          "label": "Landscape (my pick)",
+          "hint": "Your day is a view you drag sideways. Four clear places.",
+          "image": "direction-1.webp",
+          "checked": true
+        },
+        {
+          "value": "2",
+          "label": "Dial",
+          "hint": "Your day is a ring you turn. Cost: less fits on screen, and apps sit one tap deeper.",
+          "image": "direction-2.webp"
+        },
+        {
+          "value": "3",
+          "label": "Trail",
+          "hint": "Your week is a path you scroll. Cost: comparing two times is harder, and settings hide inside sentences.",
+          "image": "direction-3.webp"
+        }
+      ]
+    },
+    {
+      "type": "choice",
+      "name": "icon",
+      "label": "2. Which icon?",
+      "options": [
+        {
+          "value": "a",
+          "label": "Disc and small light (my pick)",
+          "hint": "The watch's screen and its round window, or a planet and its moon.",
+          "image": "icon-a-board.webp",
+          "checked": true
+        },
+        {
+          "value": "b",
+          "label": "Sun in the gap",
+          "hint": "Warm and outdoorsy. Cost: looks a bit like a photo or weather app.",
+          "image": "icon-b-board.webp"
+        },
+        {
+          "value": "c",
+          "label": "Light through the ring",
+          "hint": "Most technical. Cost: the beam gets faint at the smallest size.",
+          "image": "icon-c-board.webp"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "html": "<b>More of my pick, Landscape</b>"
+    },
+    {
+      "type": "image",
+      "src": "1-dark-at-430.webp",
+      "caption": "Dragged back to 9:00 this morning"
+    },
+    {
+      "type": "image",
+      "src": "1-dark-sleep.webp",
+      "caption": "Last night"
+    },
+    {
+      "type": "image",
+      "src": "1-dark-app.40.webp",
+      "caption": "An app update on its way to the watch"
+    },
+    {
+      "type": "image",
+      "src": "1-dark-alarms.0.webp",
+      "caption": "Changing an alarm"
+    },
+    {
+      "type": "image",
+      "src": "1-light-connections.webp",
+      "caption": "Apple Health and Home Assistant"
+    },
+    {
+      "type": "choice",
+      "name": "builds",
+      "label": "3. Who builds the app on a Mac?",
+      "options": [
+        {
+          "value": "github",
+          "label": "GitHub, with a $10 limit (my pick)",
+          "hint": "Starts at once, already proven with Pulser. About 50 cents a build, so I expect under $5 until January 1. Then about 24 builds a month are free again. You set the limit once.",
+          "checked": true
+        },
+        {
+          "value": "codemagic",
+          "label": "Codemagic, free",
+          "hint": "250 free Mac minutes a month, about 30 builds, and your code stays private. Cost: a new account, more setup for you, and their free Macs have long queues right now."
+        }
+      ]
+    },
+    {
+      "type": "note",
+      "name": "notes",
+      "label": "4. Anything to change or mix?",
+      "placeholder": "For example: Landscape, but with the apps list from Trail"
+    }
+  ]
+}
