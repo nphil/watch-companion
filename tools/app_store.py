@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """app_store.py -> what App Store Connect knows about this app: its ID, its entry, its tester and its newest builds.
 
-Registers the ID and makes the account holder the only TestFlight tester where that is missing.
+Registers the ID and makes the account holder the only TestFlight tester where that is missing. With INVITE=true it
+sends a tester who has not accepted yet the invitation again: one made before the first build was there never arrived.
 
 Runs in the workflow of the same name, which holds the key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8. Its output is public.
 """
@@ -77,6 +78,13 @@ group = groups[0]["id"]
 testers = call(f"betaGroups/{group}/betaTesters")["data"]
 if testers:
     print("tester:", ", ".join(str(tester["attributes"].get("state")) for tester in testers))
+    if os.environ.get("INVITE") == "true":
+        for tester in testers:
+            if tester["attributes"].get("state") in ("NOT_INVITED", "INVITED"):
+                call("betaTesterInvitations", {"data": {"type": "betaTesterInvitations", "relationships": {
+                    "app": {"data": {"type": "apps", "id": app}},
+                    "betaTester": {"data": {"type": "betaTesters", "id": tester["id"]}}}}})
+                print("invitation: sent again")
 else:
     owner = call("users", **{"filter[roles]": "ACCOUNT_HOLDER"})["data"][0]["attributes"]
     who = {"email": owner["username"], "firstName": owner["firstName"], "lastName": owner["lastName"]}

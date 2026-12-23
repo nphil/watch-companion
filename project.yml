@@ -77,6 +77,9 @@ targets:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
+        # The picker needs no permission, but App Store Connect asks for this text in every app with Bluetooth code
+        # (ITMS-90683).
+        NSBluetoothAlwaysUsageDescription: Connects to your watch.
         NSLocalNetworkUsageDescription: Reaches your Home Assistant at home.
         # Plain http for the address at home: IP addresses and .local names.
         NSAppTransportSecurity:
