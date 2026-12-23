@@ -105,7 +105,9 @@ struct AppPageView: View {
     private func maps(_ app: ListedApp) -> some View {
         if app.offer?.feature == AppsModel.outland, app.onWatch != nil, book.apps.hasMapsRoom {
             SectionTitle("Maps").id("maps")
-            MapsCard(book: book, catalog: app.offer?.maps) { catalog in open(.addMap(app: app.id, catalog: catalog)) }
+            MapsCard(book: book, app: app.name, catalog: app.offer?.maps) { catalog in
+                open(.addMap(app: app.id, catalog: catalog))
+            }
         }
     }
 

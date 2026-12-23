@@ -5,6 +5,8 @@ import SwiftUI
 /// The maps on this iPhone, on the app's page: touching one offers what can be done with it.
 struct MapsCard: View {
     var book: Book
+    /// The app on the watch that shows the maps.
+    var app: String
     var catalog: URL?
     var add: (URL) -> Void
 
@@ -14,7 +16,7 @@ struct MapsCard: View {
         let isShown = Binding<Bool>(get: { chosen != nil }, set: { if !$0 { chosen = nil } })
         Card {
             ForEach(book.apps.maps) { map in
-                Button { chosen = map } label: { MapRow(map: map) }.buttonStyle(PressStyle())
+                Button { chosen = map } label: { MapRow(map: map, waiting: waiting) }.buttonStyle(PressStyle())
             }
             if let catalog {
                 Button { add(catalog) } label: { Row("plus", "Add map", "") }.buttonStyle(PressStyle())
@@ -28,6 +30,9 @@ struct MapsCard: View {
         }
     }
 
+    /// A map waits for the app on the watch to fetch it, which it does only while it is open.
+    private var waiting: String { book.watch.isConnected ? "Open \(app) on watch" : "Waiting for watch" }
+
     @ViewBuilder
     private func actions(_ map: ShelfMap) -> some View {
         Button(map.isForWatch ? "Take off watch" : "Put on watch") {
@@ -39,6 +44,7 @@ struct MapsCard: View {
 
 private struct MapRow: View {
     var map: ShelfMap
+    var waiting: String
 
     var body: some View {
         HStack(spacing: 14) {
@@ -61,7 +67,7 @@ private struct MapRow: View {
     private var facts: String {
         let state: String = switch map.state {
         case .onPhone: "On iPhone"
-        case .waiting: "Waiting for watch"
+        case .waiting: waiting
         case .sending(let share): "\(Int((share * 100).rounded()))%"
         case .onWatch: "On watch"
         }

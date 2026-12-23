@@ -169,8 +169,10 @@ final class AppsModel {
             answer = "Not deleted"
         case .opened:
             note("Apps: opened")
-        case .notOpened:
+        case .notOpened(let id):
             note("Apps: not opened")
+            // The watch does not let every phone open an app; its owner always can.
+            if let name = list.app(id)?.name { answer = "Open \(name) on watch" }
         }
     }
 
