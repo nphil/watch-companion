@@ -25,12 +25,12 @@ bundle = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
 phones = [(tuple(int(n) for n in re.findall(r"\d+", runtime)), device["name"], device["udid"])
           for runtime, devices in json.loads(simctl("list", "devices", "available", "-j"))["devices"].items()
           if "iOS" in runtime for device in devices if device["name"].startswith("iPhone")]
-if not phones:
-    raise SystemExit("no iPhone in this simulator")
-newest = max(phones)[0]
-# 402x874 points, the size of the design.
-wanted = [phone for name in ("iPhone 17 Pro", "iPhone 18 Pro", "iPhone 17", "iPhone 16 Pro") for phone in phones
-          if phone[0] == newest and phone[1] == name] or [phone for phone in phones if phone[0] == newest]
+print("available:", ", ".join(sorted({f"{name} ({runtime[0]}.{runtime[1]})" for runtime, name, _ in phones})))
+# 402x874 points, the size of the design. Folding iPhones have two screens, which one picture cannot show.
+wanted = [phone for name in ("iPhone 17 Pro", "iPhone 18 Pro", "iPhone 17", "iPhone 18", "iPhone 16 Pro")
+          for phone in sorted(phones, reverse=True) if phone[1] == name]
+if not wanted:
+    raise SystemExit("no suitable iPhone in this simulator")
 version, name, phone = wanted[0]
 print("iPhone:", name, "iOS", ".".join(map(str, version)), flush=True)
 simctl("boot", phone, check=False)
