@@ -3,6 +3,7 @@ name: Compile
 # Only in the public GitHub copy, whose Macs are free. Logs and artifacts can be read by anyone.
 on:
   push:
+    branches-ignore: [screens]  # screens.yml builds that one
     paths:
       - App/**
       - Config/**

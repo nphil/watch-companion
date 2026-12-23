@@ -26,6 +26,7 @@ jobs:
       - run: swift test --package-path Packages/WatchStore
       - run: swift test --package-path Packages/HomeLink
       - run: swift test --package-path Packages/AppCore
+      - run: swift test --package-path Packages/ScreenData
       - run: SWIFTC=swiftc tools/linux_check.sh
 
   brand:

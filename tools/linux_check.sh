@@ -24,9 +24,10 @@ for map in "$build"/checkouts/*/Sources/C*/include/module.modulemap \
     "$build"/checkouts/GRDB.swift/Sources/GRDBSQLite/module.modulemap; do
     set -- "$@" -Xcc -fmodule-map-file="$map"
 done
-# Each brand's modules.
+# What the screens show, and each brand's modules.
 modules=$*
 source() { name=$1; dir=$2; shift 2; module "$name" -swift-version 6 $modules "$@" $(find "$root/Packages/$dir/Sources/$name" -name '*.swift'); }
+source ScreenData ScreenData
 source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
 echo 'import Foundation

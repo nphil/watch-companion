@@ -8,13 +8,16 @@ struct AppMain: App {
 
     var body: some Scene {
         WindowGroup {
-            FirstContactView(link: .shared, trial: LinkModel.shared.trial, home: .shared)
+            RootView(book: .shared, link: .shared, home: .shared)
                 .asksBeforePairing(.shared)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 LinkModel.shared.trial.opened()
                 HomeModel.shared.send(.front)
+                HealthModel.shared.send()
+                // A watch that is only now connecting syncs by itself.
+                if LinkModel.shared.phase == .ready { Task { await LinkModel.shared.syncNow() } }
             }
             LinkModel.shared.journal.note("App is \(phase)")
         }

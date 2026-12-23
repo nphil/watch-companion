@@ -31,6 +31,8 @@ packages:
     path: Packages/HomeLink
   AppCore:
     path: Packages/AppCore
+  ScreenData:
+    path: Packages/ScreenData
 
 targets:
   App:
@@ -42,12 +44,17 @@ targets:
           - Info.plist
       - path: Resources/Assets.xcassets
       - path: Resources/AppIcon.icon
+      - path: Resources/Fonts
+        buildPhase: resources
+      - path: Resources/Licences
+        buildPhase: resources
     dependencies:
       - package: WatchLink
       - package: WatchData
       - package: WatchStore
       - package: HomeLink
       - package: AppCore
+      - package: ScreenData
       - package: Garmin
         products: [GarminLink, GarminFiles]
     info:
@@ -61,7 +68,11 @@ targets:
         LSRequiresIPhoneOS: true
         # Lifts the iPhone's 60 fps cap on Core Animation so animations reach 120 Hz.
         CADisableMinimumFrameDurationOnPhone: true
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: Canvas
+        UIAppFonts:
+          - Manrope-Medium.ttf
+          - Manrope-SemiBold.ttf
         UIBackgroundModes:
           - bluetooth-central
           - fetch
