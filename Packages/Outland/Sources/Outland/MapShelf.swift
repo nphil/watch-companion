@@ -116,7 +116,8 @@ public final class MapShelf: Sendable {
         }
     }
 
-    /// Takes in a downloaded file by moving it. It is meant for the watch from then on.
+    /// Takes in a downloaded file by moving it. It is meant for the watch from then on. A new version of a map takes the
+    /// place of the one before, here and on the watch.
     @discardableResult
     public func add(_ url: URL) throws(MapError) -> MapInfo {
         let map = try MapFile(url)
@@ -129,11 +130,22 @@ public final class MapShelf: Sendable {
             throw .notKept
         }
         let kept = try MapFile(place)
+        var older: String?
         change { state in
-            state.files[id] = kept
             state.memory.leaving.remove(id)
-            if !state.memory.maps.contains(where: { $0.id == id }) { state.memory.maps.append(.init(id: id, isForWatch: true)) }
+            if !state.memory.maps.contains(where: { $0.id == id }) {
+                if let index = state.memory.maps.firstIndex(where: { state.files[$0.id]?.info.isSameArea(as: kept.info) == true }) {
+                    let before = state.memory.maps[index].id
+                    state.memory.maps[index].id = id
+                    Self.forget(before, &state)
+                    older = before
+                } else {
+                    state.memory.maps.append(.init(id: id, isForWatch: true))
+                }
+            }
+            state.files[id] = kept
         }
+        if let older { try? FileManager.default.removeItem(at: Self.file(older, in: folder)) }
         return kept.info
     }
 
@@ -141,8 +153,7 @@ public final class MapShelf: Sendable {
     public func remove(_ id: String) {
         change { state in
             state.memory.maps.removeAll { $0.id == id }
-            (state.files[id], state.blocks[id], state.reached[id]) = (nil, nil, nil)
-            state.memory.leaving.insert(id)
+            Self.forget(id, &state)
         }
         try? FileManager.default.removeItem(at: Self.file(id, in: folder))
     }
@@ -223,7 +234,7 @@ public final class MapShelf: Sendable {
             // Asked for this one, so all before it arrived.
             let isNews = number > state.reached[id] ?? -1
             if isNews { state.reached[id] = number }
-            return (block.map { ($0, Self.best($0, state.files) ?? Data()) }, isNews)
+            return (block.map { ($0, file.content(of: $0) ?? Data()) }, isNews)
         }
         if isNews { tell(.changed) }
         return tiles.map(Message.tiles)
@@ -233,7 +244,7 @@ public final class MapShelf: Sendable {
         state.withLock { state in
             var room = size - Blocks.header, found: [(Tile, Data)] = []
             for tile in wanted {
-                let content = Self.best(tile, state.files) ?? Data()
+                let content = Self.newest(tile, state.files) ?? Data()
                 room -= content.count + Blocks.tileHeader
                 if room < 0, !found.isEmpty { break }
                 found.append((tile, content))
@@ -279,13 +290,16 @@ public final class MapShelf: Sendable {
         return blocks
     }
 
-    /// The tile from the map that shows most of it, so that it does not matter which of two neighbours came last.
-    private static func best(_ tile: Tile, _ files: [String: MapFile]) -> Data? {
-        let found = files.values.compactMap { file in file.content(of: tile).map { (file, $0) } }
-        return found.max { a, b in
-            (a.0.covers(tile) ? 1 : 0, a.0.info.made, a.1.count, a.0.info.id)
-                < (b.0.covers(tile) ? 1 : 0, b.0.info.made, b.1.count, b.0.info.id)
-        }?.1
+    /// Every map shows a tile completely, so any will do; the newest knows most.
+    private static func newest(_ tile: Tile, _ files: [String: MapFile]) -> Data? {
+        let found = files.values.compactMap { file in file.content(of: tile).map { (info: file.info, content: $0) } }
+        return found.max { ($0.info.made, $0.info.id) < ($1.info.made, $1.info.id) }?.content
+    }
+
+    /// The map is gone here, and leaves the watch when it next asks.
+    private static func forget(_ id: String, _ state: inout State) {
+        (state.files[id], state.blocks[id], state.reached[id]) = (nil, nil, nil)
+        state.memory.leaving.insert(id)
     }
 
     /// `0a1b2c3d.41,99aabbcc.7`: finished blocks per map.

@@ -13,6 +13,9 @@ public struct MapInfo: Equatable, Sendable, Identifiable {
     public var bounds: MapBounds
     /// Whom the data comes from. The app has to show this.
     public var credits: [String]
+
+    /// Two versions of the same map.
+    func isSameArea(as other: MapInfo) -> Bool { name == other.name && region == other.region }
 }
 
 /// Degrees.
@@ -143,23 +146,9 @@ struct MapFile: Sendable {
         return span(before[row] + rectangles[row].count - 1).to - span(before[row]).from
     }
 
-    /// Whether the map reaches beyond every edge of the tile. Tiles at its border show less than there is.
-    func covers(_ tile: Tile) -> Bool {
-        let (left, top) = Self.column(info.bounds.west, info.bounds.north, tile.z)
-        let (right, bottom) = Self.column(info.bounds.east, info.bounds.south, tile.z)
-        return left <= Double(tile.x) && Double(tile.x + 1) <= right && top <= Double(tile.y)
-            && Double(tile.y + 1) <= bottom
-    }
-
     private func span(_ index: Int) -> (from: Int, to: Int) {
         let at = directory + index * 4
         return (index == 0 ? 0 : data.big(at: at - 4, 4), data.big(at: at, 4))
-    }
-
-    /// Column and row of a place, with fractions.
-    private static func column(_ longitude: Double, _ latitude: Double, _ zoom: Int) -> (Double, Double) {
-        let tiles = Double(1 << zoom), slope = tan(latitude * .pi / 180)
-        return ((longitude + 180) / 360 * tiles, (1 - asinh(slope) / .pi) / 2 * tiles)
     }
 }
 

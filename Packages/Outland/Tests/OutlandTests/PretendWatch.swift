@@ -18,6 +18,8 @@ struct PretendWatch {
     private(set) var planned: [Map] = []
     private(set) var removed: [String] = []
     private(set) var largestBlock = 0
+    /// Bytes of tiles that came in blocks.
+    private(set) var loaded = 0
 
     init(_ shelf: MapShelf) { self.shelf = shelf }
 
@@ -66,7 +68,10 @@ struct PretendWatch {
 
     mutating func keep(_ block: [UInt8]) {
         largestBlock = max(largestBlock, block.count)
-        for (tile, content) in Self.tiles(block) where !content.isEmpty { tiles[tile] = content }
+        for (tile, content) in Self.tiles(block) where !content.isEmpty {
+            tiles[tile] = content
+            loaded += content.count
+        }
     }
 
     static func tiles(_ block: [UInt8]) -> [(Tile, Data)] {
@@ -127,10 +132,9 @@ struct MadeUpMap {
         return all
     }
 
-    /// `overlap` moves the borders inwards, in tiles of zoom 14, as when an area ends in the middle of a tile.
-    func bytes(overlap: Double = 0) -> Data {
-        let (west, north) = Self.degrees(Double(columns.lowerBound) + overlap, Double(rows.lowerBound) + overlap)
-        let (east, south) = Self.degrees(Double(columns.upperBound) + 1 - overlap, Double(rows.upperBound) + 1 - overlap)
+    func bytes() -> Data {
+        let (west, north) = Self.degrees(Double(columns.lowerBound), Double(rows.lowerBound))
+        let (east, south) = Self.degrees(Double(columns.upperBound) + 1, Double(rows.upperBound) + 1)
         let look = [(columns.lowerBound * 4 + 2) * 255, (rows.lowerBound * 4 + 2) * 255, 15]
         let text = Data("""
             {"name":"\(name)","region":"Somewhere","made":"\(made)","bbox":[\(south),\(west),\(north),\(east)],
@@ -151,9 +155,9 @@ struct MadeUpMap {
         return out
     }
 
-    func write(overlap: Double = 0) throws -> URL {
+    func write() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try bytes(overlap: overlap).write(to: url)
+        try bytes().write(to: url)
         return url
     }
 

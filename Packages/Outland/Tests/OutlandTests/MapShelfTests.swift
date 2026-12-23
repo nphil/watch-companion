@@ -104,7 +104,7 @@ struct MapShelfTests {
         let map = MadeUpMap(size: { _ in 1000 })  // 4, 16 and 64 tiles
         let desk = try Desk(room: 25_000)
         try desk.shelf.add(try map.write())
-        try desk.shelf.add(try MadeUpMap(id: 2, columns: 5000...5001, size: { _ in 1000 }).write())
+        try desk.shelf.add(try MadeUpMap(name: "Other", id: 2, columns: 5000...5001, size: { _ in 1000 }).write())
         var watch = PretendWatch(desk.shelf)
         watch.askPlan()
         #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14, 15], [14]])
@@ -142,20 +142,55 @@ struct MapShelfTests {
         #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14]])
     }
 
-    /// Where two maps meet, each has only a part of the tile. The one that goes on beyond it wins, in both orders.
-    @Test func picksTheBetterOfTwoMaps() throws {
-        let cut = MadeUpMap(made: "2026-12-24", id: 1, mark: 1), whole = MadeUpMap(id: 2, columns: 4388...4390, mark: 2)
-        let shared = Tile(z: 14, x: 4388, y: 6470)
-        for order in [[1, 2], [2, 1]] {
+    /// Two maps show the same place. Each brings what was planned for it, never more: the watch has no room for that.
+    @Test func keepsOverlappingMapsApart() throws {
+        let small = MadeUpMap(name: "Small", id: 1, size: { _ in 300 })
+        let large = MadeUpMap(name: "Large", id: 2, columns: 4386...4390, size: { _ in 2500 })
+        for maps in [[small, large], [large, small]] {
             let desk = try Desk()
-            for id in order {
-                try desk.shelf.add(try id == 1 ? cut.write(overlap: 0.2) : whole.write())
-                var watch = PretendWatch(desk.shelf)
-                watch.askPlan()
-                watch.load()
-                if id == order.last { #expect(watch.tiles[shared]?.first == 2) }
-            }
+            for map in maps { try desk.shelf.add(try map.write()) }
+            var watch = PretendWatch(desk.shelf)
+            watch.askPlan()
+            watch.load()
+            #expect(watch.largestBlock <= 6000)
+            #expect(watch.loaded == watch.planned.reduce(0) { $0 + $1.bytes })
+            #expect(Set(watch.tiles.keys) == Set(small.tiles.keys).union(large.tiles.keys))
         }
+    }
+
+    @Test func takesSinglePiecesFromTheNewestMap() throws {
+        let desk = try Desk(), tile = Tile(z: 14, x: 4387, y: 6470)
+        for (day, mark) in [("2026-12-23", 1), ("2027-01-02", 2), ("2026-12-30", 3)] as [(String, UInt8)] {
+            try desk.shelf.add(try MadeUpMap(name: day, made: day, id: UInt32(mark), mark: mark).write())
+        }
+        let answer = PretendWatch(desk.shelf).bytes("tiles?size=6000&t=14.\(tile.x).\(tile.y)")!
+        #expect(PretendWatch.tiles(answer).first?.1.first == 2)
+    }
+
+    /// A newer version of a map: the old one goes, the new one comes, in its place and with the choice made for it.
+    @Test func replacesAnOlderVersion() throws {
+        let desk = try Desk()
+        try desk.shelf.add(try MadeUpMap(id: 1).write())
+        try desk.shelf.add(try MadeUpMap(name: "Other", id: 2, columns: 5000...5000).write())
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        watch.load()
+        watch.askPlan()
+        let new = MadeUpMap(made: "2027-01-02", id: 3, mark: 2)
+        try desk.shelf.add(try new.write())
+        #expect(desk.shelf.maps.map(\.id) == ["00000003", "00000002"])
+        #expect(desk.shelf.maps.map(\.state) == [.waiting, .onWatch])
+        watch.askPlan()
+        #expect(watch.removed == ["00000001"] && watch.planned.map(\.id) == ["00000003", "00000002"])
+        watch.load()
+        for (tile, content) in new.tiles { #expect(watch.tiles[tile] == content) }
+
+        desk.shelf.setForWatch("00000003", false)
+        try desk.shelf.add(try MadeUpMap(made: "2027-01-03", id: 4).write())
+        #expect(desk.shelf.maps.map(\.isForWatch) == [false, true])
+        try desk.reopen()
+        #expect(desk.shelf.maps.map(\.id) == ["00000004", "00000002"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: desk.folder.path).filter { $0.hasSuffix(".outmap") }.count == 2)
     }
 
     @Test func handsOverSinglePieces() throws {
@@ -287,6 +322,17 @@ struct MapCatalogTests {
         #expect(maps.search("").count == 3 && maps.search("forest").count == 2)
         #expect(maps.search("nort WAL").map(\.name) == ["Walnut Bald"] && maps.search("hohe").count == 1)
         #expect(maps.search("ald").isEmpty && maps.search("walnut misty").isEmpty)
+    }
+
+    @Test func findsNewerVersions() throws {
+        let offer = try catalog(entry("Test", "Somewhere").replacingOccurrences(of: #""bounds""#, with: #""made":"2027-01-02","bounds""#))
+        let desk = try Desk()
+        let old = try desk.shelf.add(try MadeUpMap(id: 1).write())
+        #expect(offer.update(of: old)?.id == "a1b2c3d4")
+        let same = try desk.shelf.add(try MadeUpMap(made: "2027-01-02").write())
+        #expect(same.id == "a1b2c3d4" && offer.update(of: same) == nil)
+        let newer = try desk.shelf.add(try MadeUpMap(made: "2027-02-01", id: 9).write())
+        #expect(offer.update(of: newer) == nil, "never back to an older one")
     }
 
     @Test func saysWhatIsWrong() async {

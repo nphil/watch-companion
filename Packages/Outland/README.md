@@ -9,6 +9,7 @@ there first**, then here and in the watch app.
 ```swift
 let catalog = try await MapCatalog(from: app.maps, over: web)            // OfferedApp.maps of AppSources
 catalog.search("northwood")                   // [OfferedMap]
+catalog.update(of: shelf.maps[0].info)        // its newer version, if there is one; `get` replaces the old map
 let shelf = try MapShelf(folder: folder)      // one per app
 try await shelf.get(map) { share in … }       // downloads, checks, takes in; the watch gets it when it next asks
 shelf.maps                                    // [ShelfMap]: info, state (onPhone, waiting, sending(share), onWatch), isWhole
@@ -26,7 +27,9 @@ no network, so it works while iOS has the app awake for a moment only.
 - The watch gives an app 10 MB. The shelf plans at most 9: map by map in the order they were added, whole zoom levels
   from far to near. What does not fit comes piece by piece when the watch needs it, with the phone in a pocket and no
   signal.
-- A map leaves the watch only when it was removed here. Maps this phone does not know (the app was installed anew)
+- Every tile of a map is complete, also at the map's border, so overlapping maps fit together. In a block a map brings
+  only its own tiles, as many bytes as were planned.
+- A map leaves the watch only when it was removed or replaced by a newer version here. Maps this phone does not know (the app was installed anew)
   stay.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
