@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  link:
+  packages:
     runs-on: ubuntu-latest
     container: swift:6.2
     steps:
@@ -20,6 +20,7 @@ jobs:
           GIT_CONFIG_KEY_0: http.extraheader
           GIT_CONFIG_VALUE_0: "Authorization: token ${{ github.token }}"
       - run: swift test --package-path Packages/WatchLink
+      - run: swift test --package-path Packages/WatchData
 
   brand:
     runs-on: ubuntu-latest
