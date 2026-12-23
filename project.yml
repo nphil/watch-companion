@@ -1,0 +1,72 @@
+name: App
+
+# Identifiers and the display name come from Config/Brand.xcconfig; nothing here spells them out.
+configFiles:
+  Debug: Config/Brand.xcconfig
+  Release: Config/Brand.xcconfig
+
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "27.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  WatchLink:
+    path: Packages/WatchLink
+
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+      - path: Resources/Assets.xcassets
+    dependencies:
+      - package: WatchLink
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: $(BRAND_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The app uses no encryption of its own, only what iOS provides: exempt.
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        # Lifts the iPhone's 60 fps cap on Core Animation so animations reach 120 Hz.
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - bluetooth-central
+        # The watch is chosen in Apple's accessory picker. Only then does iOS 26 and later restart the app after
+        # airplane mode. The picker stops the app if a filter uses a value that is not listed here.
+        NSAccessorySetupKitSupports:
+          - Bluetooth
+        NSAccessorySetupBluetoothCompanyIdentifiers:
+          - "0087"
+        CFBundleURLTypes:
+          - CFBundleURLName: $(APP_BUNDLE_ID)
+            CFBundleURLSchemes:
+              - $(URL_SCHEME)
+        # App Store Connect requires all four (iPad multitasking rule, error 90474) even for an iPhone-only target.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_NAME: $(BRAND_NAME)
+        PRODUCT_MODULE_NAME: App
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
