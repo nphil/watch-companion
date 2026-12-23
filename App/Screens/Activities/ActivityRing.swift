@@ -76,9 +76,9 @@ struct RouteMap: View {
 
     var body: some View {
         let at = dot.map { Self.place($0.point, in: square, size) }
-        let scale = isNear && at != nil ? 2.4 : 1
+        let scale: CGFloat = isNear && at != nil ? 2.4 : 1, size = CGFloat(size)
         // The dot in the middle, but never past the edge of the picture.
-        let shift = { (value: Double) in min(max(size / 2 - value * scale, size - size * scale), 0) }
+        let shift = { (value: CGFloat) -> CGFloat in min(max(size / 2 - value * scale, size - size * scale), 0) }
         let move = CGSize(width: shift(at?.x ?? 0), height: shift(at?.y ?? 0))
         ZStack(alignment: .topLeading) {
             Color.raised
@@ -94,7 +94,11 @@ struct RouteMap: View {
         .task(id: colorScheme) {
             let key = "\(id) \(colorScheme)" as NSString
             if let known = Self.pictures.object(forKey: key) { return picture = known }
-            guard let made = await Self.picture(of: square, isDark: colorScheme == .dark), !Task.isCancelled else { return }
+            let looks = UITraitCollection {
+                $0.userInterfaceStyle = colorScheme == .dark ? .dark : .light
+                $0.displayScale = 3
+            }
+            guard let made = await Self.picture(of: square, looks: looks), !Task.isCancelled else { return }
             Self.pictures.setObject(made, forKey: key)
             withAnimation(.easeOut(duration: 0.25)) { picture = made }
         }
@@ -105,7 +109,7 @@ struct RouteMap: View {
             if let picture {
                 Image(uiImage: picture).resizable()
                     .saturation(0).contrast(colorScheme == .dark ? 1.25 : 1)
-                    .overlay(Color.stages[1].opacity(colorScheme == .dark ? 0.8 : 0.35).blendMode(.color))
+                    .overlay { Rectangle().fill(Color.stages[1]).opacity(colorScheme == .dark ? 0.8 : 0.35).blendMode(.color) }
                     .transition(.opacity)
             }
             line.stroke(Color.routeEdge, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
@@ -120,14 +124,11 @@ struct RouteMap: View {
         return cache
     }()
 
-    nonisolated private static func picture(of square: MKMapRect, isDark: Bool) async -> UIImage? {
+    nonisolated private static func picture(of square: MKMapRect, looks: UITraitCollection) async -> UIImage? {
         let options = MKMapSnapshotter.Options()
         options.mapRect = square
         options.size = CGSize(width: 480, height: 480)
-        options.traitCollection = UITraitCollection {
-            $0.userInterfaceStyle = isDark ? .dark : .light
-            $0.displayScale = 3
-        }
+        options.traitCollection = looks
         let map = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
         map.pointOfInterestFilter = .excludingAll
         options.preferredConfiguration = map
