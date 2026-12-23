@@ -58,6 +58,7 @@ public struct PretendGarmin: Sendable {
     /// Its settings, and what the phone asked about them: field 42 of each question.
     package var settings = PretendSettings()
     package private(set) var settingsAsked: [Fields] = []
+    package var apps = PretendApps()
     /// It restarted after a question and says nothing until the phone starts over.
     package private(set) var hasCrashed = false
     /// The phone's answers to `askCalendar`: field 1 of each.
@@ -172,6 +173,8 @@ public struct PretendGarmin: Sendable {
             receiveStructured(message)
         case .download:
             open(ByteReader(message.payload))
+        case .createFile, .upload, .fileData:
+            if let extra = apps.receive(message) { answer(message.kind, extra) }
         case .fileFlags:
             let index = UInt16(message.payload[0]) | UInt16(message.payload[1]) << 8
             if let i = files.firstIndex(where: { $0.file.index == index }) { files[i].file.isSynced = true }
@@ -252,6 +255,7 @@ public struct PretendGarmin: Sendable {
         guard let whole = exchange.collect(piece), let fields = Fields(whole[...]) else { return }
         if let calendar = fields[1], calendar.has(2) { calendarAnswers.append(calendar) }
         if let asked = fields[42] { receiveSettings(asked, id: piece.id) }
+        if let answer = fields[3].flatMap({ apps.answer(to: $0) }) { reply(Fields().with(3, answer), to: piece.id) }
         if let answer = fields[2]?[2] { webAnswers.append(answer) }
         if fields[8]?.has(2) == true {
             let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)

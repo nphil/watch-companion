@@ -62,6 +62,19 @@ public protocol WatchConversation: Sendable {
     /// Answers `WatchEvent.web`.
     mutating func answerWeb(_ request: WebRequest, with answer: WebAnswer)
 
+    /// The apps on the watch. Only after `ready`, one thing after the other and after a running sync;
+    /// `WatchEvent.apps` answers.
+    mutating func askApps()
+    /// Also puts a newer version in the place of an older one.
+    mutating func install(_ app: AppPackage)
+    /// Too late once the whole file is on the watch.
+    mutating func cancelInstall(id: String)
+    mutating func removeApp(_ app: WatchApp)
+    /// Starts an app on the watch.
+    mutating func openApp(id: String)
+    /// The apps that are not on the watch yet. The end of the conversation ends them.
+    var installing: [String] { get }
+
     /// What to hand the next conversation after a lost link, so that it goes on where this one stopped.
     var leftover: (any Sendable)? { get }
 }

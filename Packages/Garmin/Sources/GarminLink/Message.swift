@@ -42,7 +42,9 @@ public struct Message: Equatable, Sendable {
 
         public static let answer = Kind(rawValue: 5000)
         public static let download = Kind(rawValue: 5002)
+        public static let upload = Kind(rawValue: 5003)
         public static let fileData = Kind(rawValue: 5004)
+        public static let createFile = Kind(rawValue: 5005)
         public static let fileFlags = Kind(rawValue: 5008)
         public static let fileAvailable = Kind(rawValue: 5009)
         public static let deviceInformation = Kind(rawValue: 5024)
@@ -59,7 +61,8 @@ public struct Message: Equatable, Sendable {
         public static let authNegotiation = Kind(rawValue: 5101)
 
         private static let names: [Kind: String] = [
-            .answer: "answer", .download: "download", .fileData: "file data", .fileFlags: "file flags",
+            .answer: "answer", .download: "download", .upload: "upload", .fileData: "file data",
+            .createFile: "create file", .fileFlags: "file flags",
             .fileAvailable: "file available", .deviceInformation: "device information",
             .deviceSettings: "device settings", .systemEvent: "system event", .fileTypes: "file types",
             .notificationSubscription: "notification subscription", .synchronization: "synchronization",

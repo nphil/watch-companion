@@ -19,6 +19,14 @@ Linux.
     satellite data), which are not read yet. Headers and text travel as `WatchObject`, the watch apps' own value
     format. The answer goes out in pieces as large as the watch's own (its message limit minus 38 bytes): 375 bytes
     each, as other messages use, would be about ten times slower. Not yet tried on the real watch.
+  - **Apps** (`AppsExchange`, structured exchange service 3; `FileUpload`): list, open, remove, and put one on the
+    watch, one thing at a time and never beside a sync. An app travels as a file of kind 255/17: ask for a place
+    (message 5005), ask where to start (5003), then pieces of 3969 bytes (5004), each with the checksum of everything
+    so far. It counts as installed once the watch lists its ID with the exact size of the file, which also tells an
+    update from the version before. The way of the message pieces is the one Gadgetbridge took with this watch
+    (0.9 MB in 24 s, 2026-12-19); **not yet tried from here on the real watch**. The watch also knows a second, faster
+    way (a data channel of its own), which is not built. Hand-installed apps have version 0 in the list.
+  - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings. `PretendSettings`

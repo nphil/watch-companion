@@ -84,6 +84,7 @@ public enum WatchEvent: Equatable, Sendable {
     case settings(SettingsEvent)
     case calendar(CalendarRequest)
     case web(WebRequest)
+    case apps(AppsEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
     /// One line for each message, both ways, while `isTracing` is on.

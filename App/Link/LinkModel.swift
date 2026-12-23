@@ -260,6 +260,8 @@ final class LinkModel {
             receive(event)
         case .event(.calendar):
             journal.note("Calendar: the watch asked")
+        case .event(.web), .event(.apps):
+            break  // comes with the page Apps
         }
     }
 

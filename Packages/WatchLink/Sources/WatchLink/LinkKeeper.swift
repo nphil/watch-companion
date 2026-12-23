@@ -133,6 +133,24 @@ public struct LinkKeeper: Sendable {
         collect(now: now)
     }
 
+    /// False when no watch is there to ask. See `WatchConversation.askApps`.
+    public mutating func askApps(now: Double) -> Bool { withWatch(now: now) { $0.askApps() } }
+
+    /// False when no watch is there. A lost link ends it with `InstallFailure.interrupted`: then install again.
+    public mutating func install(_ app: AppPackage, now: Double) -> Bool { withWatch(now: now) { $0.install(app) } }
+
+    public mutating func cancelInstall(id: String, now: Double) { _ = withWatch(now: now) { $0.cancelInstall(id: id) } }
+    public mutating func removeApp(_ app: WatchApp, now: Double) -> Bool { withWatch(now: now) { $0.removeApp(app) } }
+    public mutating func openApp(id: String, now: Double) -> Bool { withWatch(now: now) { $0.openApp(id: id) } }
+
+    private mutating func withWatch(now: Double, _ body: (inout any WatchConversation) -> Void) -> Bool {
+        guard phase == .ready, var talk = conversation else { return false }
+        body(&talk)
+        conversation = talk
+        collect(now: now)
+        return true
+    }
+
     // MARK: What the radio reports
 
     public mutating func radio(isOn: Bool) {
@@ -234,6 +252,7 @@ public struct LinkKeeper: Sendable {
         if let conversation {
             leftover = conversation.leftover
             if conversation.isSyncing { events.append(.sync(.failed)) }
+            events += conversation.installing.map { .apps(.failed(id: $0, .interrupted)) }
         }
         (conversation, openingEnds, plainAt, readySince) = (nil, nil, nil, nil)
     }

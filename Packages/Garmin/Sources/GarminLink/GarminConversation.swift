@@ -22,6 +22,7 @@ public struct GarminConversation: WatchConversation {
     private var exchange = StructuredExchange()
     private var sync: FileSync?
     private var settings: SettingsExchange
+    private var apps = AppsExchange()
     private var events: [WatchEvent] = []
     /// The abilities the watch listed. No screen needs them yet.
     package private(set) var features: WatchFeatures?
@@ -52,6 +53,7 @@ public struct GarminConversation: WatchConversation {
         self.packetSize = packetSize
         (stage, channel, decoder, exchange, sync) = (.clearing, nil, FrameDecoder(), StructuredExchange(), nil)
         settings = SettingsExchange(locale: phone.locale)
+        apps = AppsExchange()
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
@@ -75,6 +77,7 @@ public struct GarminConversation: WatchConversation {
         guard stage != .closed else { return nil }
         if let end = sync?.deadline, end <= now { perform(FileSync.failure) }
         settings.expire(now: now)
+        apps.expire(now: now)
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
         } else if channel?.isDead == true {
@@ -83,25 +86,34 @@ public struct GarminConversation: WatchConversation {
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
         }
-        // One question about the settings at a time, after a sync.
-        if stage == .ready, sync == nil, let (job, message) = settings.next() {
-            settings.sent(job, as: ask(message), now: now)
+        // One question about the settings and one about the apps at a time, after a sync. An app on its way goes first.
+        if stage == .ready, sync == nil {
+            if !apps.isUploading, let (job, message) = settings.next() {
+                settings.sent(job, as: ask(message), now: now)
+            }
+            while let step = apps.next(number: .random(in: 1 ... .max), now: now) {
+                switch step {
+                case .ask(let message): apps.asked(as: ask(message))
+                case .send(let kind, let payload): send(kind, payload)
+                case .tell(let event): tell(event)
+                }
+            }
         }
         return channel?.nextPacket(now: now).map { Packet($0) }
     }
 
     public func hasPacket(now: Double) -> Bool {
-        stage != .closed && (!control.isEmpty || (stage == .ready && sync == nil && settings.isDue)
-            || channel?.hasPacket(now: now) == true)
+        stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true
+            || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading) || apps.isDue(now: now))))
     }
 
     public var deadline: Double? {
-        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline].compactMap(\.self).min()
+        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline, apps.deadline].compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
         defer { events.removeAll(keepingCapacity: true) }
-        return events + settings.takeEvents().map(WatchEvent.settings)
+        return events + settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
     }
 
     // MARK: Settings and calendar
@@ -126,6 +138,15 @@ public struct GarminConversation: WatchConversation {
         send(first.kind, first.payload)
     }
 
+    // MARK: Apps
+
+    public mutating func askApps() { if stage == .ready { apps.list() } }
+    public mutating func install(_ app: AppPackage) { if stage == .ready { apps.install(app) } }
+    public mutating func cancelInstall(id: String) { apps.cancel(id) }
+    public mutating func removeApp(_ app: WatchApp) { if stage == .ready { apps.remove(app) } }
+    public mutating func openApp(id: String) { if stage == .ready { apps.open(id) } }
+    public var installing: [String] { apps.installing }
+
     // MARK: Requests
 
     public mutating func askBattery() {
@@ -144,7 +165,7 @@ public struct GarminConversation: WatchConversation {
 
     /// Offers the watch's FIT files; its other files are of no use to the app.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double) {
-        guard stage == .ready, sync == nil else { return }
+        guard stage == .ready, sync == nil, !apps.isUploading else { return }
         sync = FileSync(resuming: cutOff, marksSynced: marksSynced) { $0.kind.type == 128 ? wish($0.piece) : .ignore }
         cutOff = nil
         perform(sync?.start(now: now) ?? [])
@@ -192,8 +213,10 @@ public struct GarminConversation: WatchConversation {
         if sync != nil { events.append(.sync(.failed)) }
         (cutOff, sync) = (unfinished, nil)
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
-        events += settings.takeEvents().map(WatchEvent.settings)
+        events += settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
+        events += apps.installing.map { .apps(.failed(id: $0, .interrupted)) }
         settings = SettingsExchange(locale: phone.locale)
+        apps = AppsExchange()
         events.append(.failed(failure))
     }
 
@@ -360,7 +383,9 @@ public struct GarminConversation: WatchConversation {
 
     private mutating func receiveAnswer(_ reader: inout ByteReader, now: Double) throws(ByteReader.Truncated) {
         let kind = Message.Kind(rawValue: try reader.read())
-        guard try reader.read(UInt8.self) == Verdict.ok.rawValue else {
+        let verdict = Verdict(rawValue: try reader.read())
+        if [.createFile, .upload, .fileData].contains(kind) { return try apps.answered(kind, verdict, &reader, now: now) }
+        guard verdict == .ok else {
             if kind == .download, sync != nil { perform(FileSync.failure) }
             return
         }
@@ -368,7 +393,10 @@ public struct GarminConversation: WatchConversation {
         if kind == .structuredRequest || kind == .structuredReply, reader.remaining > 0 {
             let receipt = try StructuredExchange.Receipt(&reader)
             if let more = exchange.nextPiece(of: kind, after: receipt) { send(kind, more) }
-            if kind == .structuredRequest, !receipt.isKept { settings.refused(receipt.id) }
+            if kind == .structuredRequest, !receipt.isKept {
+                settings.refused(receipt.id)
+                apps.refused(receipt.id, now: now)
+            }
         }
     }
 
@@ -385,7 +413,10 @@ public struct GarminConversation: WatchConversation {
     private mutating func receiveStructured(_ kind: Message.Kind, _ reader: inout ByteReader,
                                             now: Double) throws(ByteReader.Truncated) {
         let piece = try StructuredExchange.Piece(kind, &reader)
-        if kind == .structuredReply { settings.wait(for: piece.id, now: now) }
+        if kind == .structuredReply {
+            settings.wait(for: piece.id, now: now)
+            apps.wait(for: piece.id, now: now)
+        }
         guard let whole = exchange.collect(piece) else {
             return answer(kind, .ok, piece.receipt(.kept))  // more to come
         }
@@ -395,6 +426,7 @@ public struct GarminConversation: WatchConversation {
         guard kind == .structuredRequest else {
             answer(kind, .ok, piece.receipt(.kept))
             if let answer = fields[42], settings.answered(piece.id, answer, bytes: whole) { return }
+            if apps.answered(piece.id, fields, now: now) { return }
             return receiveReply(fields)
         }
         if let reply = Self.reply(to: fields) {
