@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""app_store.py -> what App Store Connect knows about this app: its ID (registered here if missing), its entry, its newest builds.
+"""app_store.py -> what App Store Connect knows about this app: its ID, its entry, its tester and its newest builds.
+
+Registers the ID and makes the account holder the only TestFlight tester where that is missing.
 
 Runs in the workflow of the same name, which holds the key: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8. Its output is public.
 """
@@ -62,8 +64,29 @@ print("app ID:", BUNDLE, "was registered already" if known else "registered now"
 apps = call("apps", **{"filter[bundleId]": BUNDLE})["data"]
 if not apps:
     raise SystemExit("app entry: missing, the owner creates it in App Store Connect")
+app = apps[0]["id"]
 print("app entry:", apps[0]["attributes"]["name"])
-builds = call("builds", **{"filter[app]": apps[0]["id"], "sort": "-uploadedDate", "limit": "5"})["data"]
+
+groups = [group for group in call("betaGroups", **{"filter[app]": app})["data"] if group["attributes"]["isInternalGroup"]]
+if not groups:
+    groups = [call("betaGroups", {"data": {
+        "type": "betaGroups",
+        "attributes": {"name": "Owner", "isInternalGroup": True, "hasAccessToAllBuilds": True},
+        "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]]
+group = groups[0]["id"]
+if call(f"betaGroups/{group}/betaTesters")["data"]:
+    print("tester: there already")
+else:
+    owner = call("users", **{"filter[roles]": "ACCOUNT_HOLDER"})["data"][0]["attributes"]
+    who = {"email": owner["username"], "firstName": owner["firstName"], "lastName": owner["lastName"]}
+    for value in who.values():
+        print(f"::add-mask::{value}")  # GitHub hides it in this log from here on
+    call("betaTesters", {"data": {
+        "type": "betaTesters", "attributes": who,
+        "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group}]}}}})
+    print("tester: the account holder, added now")
+
+builds = call("builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": "5"})["data"]
 for build in builds:
     about = build["attributes"]
     print("build", about["version"], about["processingState"], about["uploadedDate"],

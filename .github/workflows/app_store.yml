@@ -1,6 +1,6 @@
 name: App Store Connect
 
-# Registers the app's ID with Apple if needed and lists the newest builds. Started by hand, needs no Mac.
+# Registers the app's ID and its one tester with Apple if needed and lists the newest builds. Started by hand, needs no Mac.
 on:
   workflow_dispatch:
 
