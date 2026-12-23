@@ -4,9 +4,13 @@ import Testing
 import WatchData
 
 /// Reads the real watch's files. They hold personal data, so they stay outside this repository (`captures/fit` in
-/// the notes repository, next to it); without them these tests are skipped.
+/// the notes repository, around this checkout or next to it); without them these tests are skipped.
 struct RealFileTests {
-    static let folder = URL(filePath: #filePath).appending(path: "../../../../../../captures/fit").standardizedFileURL
+    static let folder: URL = {
+        let around = URL(filePath: #filePath).appending(path: "../../../../../..").standardizedFileURL
+        let places = [around.appending(path: "captures/fit"), around.appending(path: "garmin/captures/fit")]
+        return places.first { FileManager.default.fileExists(atPath: $0.path) } ?? places[0]
+    }()
     static let files: [URL] = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
         .allObjects as? [URL] ?? [])
         .filter { $0.pathExtension == "fit" }.sorted { $0.path < $1.path }

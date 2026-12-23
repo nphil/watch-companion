@@ -4,9 +4,14 @@ import WatchLink
 @testable import GarminLink
 
 /// Runs our code against the real watch's recorded conversations. The recordings hold personal data, so they stay
-/// outside this repository (`captures/` in the notes repository, next to it); without them these tests are skipped.
+/// outside this repository (`captures/` in the notes repository, around this checkout or next to it); without them these
+/// tests are skipped.
 struct RecordingTests {
-    static let folder = URL(filePath: #filePath).appending(path: "../../../../../../captures").standardizedFileURL
+    static let folder: URL = {
+        let around = URL(filePath: #filePath).appending(path: "../../../../../..").standardizedFileURL
+        let places = [around.appending(path: "captures"), around.appending(path: "garmin/captures")]
+        return places.first { FileManager.default.fileExists(atPath: $0.path) } ?? places[0]
+    }()
     static let recordings: [(file: String, connection: Int, messages: Int)] = [
         ("01-pair-and-first-sync.btsnoop", 6, 143),
         ("02-pair-sync-switch-reconnect.btsnoop", 20, 77),

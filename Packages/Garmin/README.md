@@ -12,7 +12,10 @@ Linux.
   - **Watch settings** (structured exchange, service 42): `SettingsPages` turns a page and its values into
     `WatchLink`'s rows and changes back into the watch's fields; `SettingsExchange` asks one question at a time (6 s
     each, after a running sync). Left out: hidden rows, rows for Android or the watch only, gaps, explanations,
-    links into the maker's app or the store, row kinds it cannot draw, headings without rows. A page is asked without
+    links into the maker's app or the store, row kinds it cannot draw, headings without rows, rows that would do
+    nothing (no value, nothing to open), and rows to pages with nothing to set: 5 Watch Face, 13 Safety, kind 147
+    ("No Settings"). The row that leads to the notifications (page 90) gets its value from page 66, which the app asks
+    for with the first page: what comes through in general use, or "Off". A page is asked without
     its linked pages (depth 0), and **never** one whose lower 16 bits are 142 (it crashes the watch). Traces of
     settings and calendar messages hold byte counts only.
   - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.

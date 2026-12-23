@@ -8,12 +8,15 @@ public struct SettingsPage: Codable, Equatable, Sendable {
     public var rows: [SettingsRow]
     /// What a page without rows says, for example "No Settings".
     public var emptyText: String?
+    /// The page in a few words of the watch, for the rows elsewhere whose `valuePage` it is.
+    public var summary: String?
 
-    public init(number: Int, title: String, rows: [SettingsRow], emptyText: String? = nil) {
+    public init(number: Int, title: String, rows: [SettingsRow], emptyText: String? = nil, summary: String? = nil) {
         self.number = number
         self.title = title
         self.rows = rows
         self.emptyText = emptyText
+        self.summary = summary
     }
 
     public func row(_ id: Int) -> SettingsRow? { rows.first { $0.id == id } }
@@ -25,6 +28,20 @@ public struct SettingsPage: Codable, Equatable, Sendable {
             rows[i].control != .header || (i + 1 < rows.count && rows[i + 1].control != .header)
         }.map { rows[$0] }
         return page
+    }
+
+    /// The rows whose value stands on `page` show what it says now.
+    public func taking(summaryOf page: SettingsPage) -> SettingsPage {
+        var next = self
+        for i in rows.indices where rows[i].valuePage?.page == page.number { next.rows[i].value = page.summary }
+        return next
+    }
+
+    /// Read again, before the pages that hold the value of some rows: those rows keep what they showed.
+    public func keepingValues(of known: SettingsPage?) -> SettingsPage {
+        var next = self
+        for i in rows.indices where rows[i].valuePage != nil { next.rows[i].value = known?.row(rows[i].id)?.value }
+        return next
     }
 
     /// The page as it should look the moment a row is changed, before the watch answered.
@@ -52,14 +69,17 @@ public struct SettingsRow: Codable, Equatable, Identifiable, Sendable {
     public var title: String
     /// What the row shows as its value, worded by the watch.
     public var value: String?
+    /// The page whose `summary` is this row's value, when the watch says it only there.
+    public var valuePage: SettingsAddress?
     public var isDisabled: Bool
     public var control: SettingsControl
 
-    public init(id: Int, title: String, value: String? = nil, isDisabled: Bool = false,
-                control: SettingsControl = .plain) {
+    public init(id: Int, title: String, value: String? = nil, valuePage: SettingsAddress? = nil,
+                isDisabled: Bool = false, control: SettingsControl = .plain) {
         self.id = id
         self.title = title
         self.value = value
+        self.valuePage = valuePage
         self.isDisabled = isDisabled
         self.control = control
     }

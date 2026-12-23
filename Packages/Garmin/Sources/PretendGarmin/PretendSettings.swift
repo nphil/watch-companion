@@ -8,6 +8,8 @@ package struct PretendSettings: Sendable {
         case header, gap
         /// What an empty page says.
         case empty
+        /// A title and nothing else.
+        case plain
         /// A kind of row nobody knows.
         case unknown(kind: Int)
         case toggle(Bool, asks: Bool = false)
@@ -71,6 +73,8 @@ package struct PretendSettings: Sendable {
     package static let home = 36352
     package static let system = 26
     package static let empty = 147
+    /// The menu of messages, and the page under it that says which ones the watch shows.
+    package static let alerts = 90, messages = 66
     /// The page of an installed app, which crashes the watch.
     package static let appPage = 0x85_008E
 
@@ -80,13 +84,18 @@ package struct PretendSettings: Sendable {
                 Row(1, "Controls", .header),
                 Row(2, "Sounds", .page(11, value: "Tones")),
                 Row(3, "System", .page(Self.system)),
-                Row(4, "Activities", .page(Self.empty)),
+                Row(4, "Saved", .page(0x43_0000 + Self.empty)),
                 Row(5, "Trial App", .page(Self.appPage)),
                 Row(6, "Android Alerts", .page(12), forWhom: 1),
                 Row(7, "Watch Menu", .page(13), forWhom: 3),
                 Row(8, "", .gap),
                 Row(9, "About these settings, at length.", .text(style: 2)),
                 Row(10, "Watch Face", .page(14, link: 7, value: "Analog")),
+                Row(19, "Reset", .page(0, link: 7)),
+                Row(20, "Faces", .page(5)),
+                Row(21, "Safety", .page(13)),
+                Row(22, "Alerts", .page(Self.alerts)),
+                Row(23, "About", .plain),
                 Row(11, "Music", .page(15, link: 6)),
                 Row(12, "More Apps", .page(16, link: 12)),
                 Row(13, "Favorites", .page(17, link: 11)),
@@ -126,6 +135,12 @@ package struct PretendSettings: Sendable {
                 Row(25, "Delete Page", .action(asks: false)),
             ]),
             Self.empty: Page("Activities", [Row(1, "No Settings", .empty)]),
+            13: Page("Safety", [Row(1, "To be set up elsewhere.", .text(style: 2)), Row(2, "Contacts", .page(68), state: 1)]),
+            Self.alerts: Page("Alerts", [Row(1, "Messages", .page(Self.messages))]),
+            Self.messages: Page("Messages", [
+                Row(0, "Status", .toggle(true)),
+                Row(1, "General Use", .page(75, value: "Calls, Texts, Apps")),
+            ]),
         ]
         fates = [23: .refused, 24: .readAgain(newTitle: "Mode Two"), 25: .leave]
     }
@@ -157,6 +172,7 @@ package struct PretendSettings: Sendable {
         case .header: return out.with(2, 1)
         case .gap: return out.with(2, 2)
         case .empty: return out.with(2, 19)
+        case .plain: return out.with(2, 4)
         case .unknown(let kind): return out.with(2, UInt64(kind))
         case .toggle(_, let asks):
             return out.with(2, 3).with(8, asks ? Fields().with(1, Self.confirmation) : Fields())
@@ -210,7 +226,8 @@ package struct PretendSettings: Sendable {
             out.with(4, Fields().with(1, Self.words(text)).with(field, extra))
         }
         switch row.content {
-        case .toggle(let isOn, _): return out.with(3, Fields().with(1, isOn ? 1 : 0))
+        case .toggle(let isOn, _):
+            return out.with(3, Fields().with(1, isOn ? 1 : 0).with(2, Self.words(isOn ? "On" : "Off")))
         case .page(_, _, _, let value):
             return value.map { out.with(4, Fields().with(1, Self.words($0))) } ?? out
         case .choice(let options, let selected, _):

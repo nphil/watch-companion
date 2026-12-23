@@ -52,6 +52,8 @@ final class SampleSettings: SettingsSource {
             link(1, "Sounds", 11, value: "Tones"),
             link(2, "Backlight", 12),
             link(3, "System", system),
+            SettingsRow(id: 7, title: "Notifications & Alerts", value: "Calls, Texts, Apps",
+                        control: .link(SettingsAddress(page: 21))),
             SettingsRow(id: 4, title: "Watch Face", value: "Analog"),
             SettingsRow(id: 5, title: "Gadgets", control: .header),
             link(6, "Power Manager", 19),
@@ -97,6 +99,14 @@ final class SampleSettings: SettingsSource {
             SettingsRow(id: 2, title: "Timeout", value: "0:08",
                         control: .duration(SettingsSpan(8, least: 4, most: 60))),
         ]),
-        SettingsPage(number: 19, title: "Power Manager", rows: [], emptyText: "No Settings"),
+        SettingsPage(number: 19, title: "Power Manager", rows: [
+            SettingsRow(id: 1, title: "Battery Saver", control: .toggle(isOn: false, confirmation: nil)),
+            SettingsRow(id: 2, title: "Battery Percentage", control: .toggle(isOn: true, confirmation: nil)),
+        ]),
+        SettingsPage(number: 21, title: "Notifications", rows: [
+            SettingsRow(id: 1, title: "Status", control: .toggle(isOn: true, confirmation: nil)),
+            choice(2, "General Use", ["Off", "Calls and Texts", "Calls, Texts, Apps"], 2),
+            choice(3, "During Activity", ["Off", "Calls and Texts", "Calls, Texts, Apps"], 1),
+        ]),
     ]
 }

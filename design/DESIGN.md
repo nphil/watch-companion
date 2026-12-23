@@ -120,7 +120,7 @@ Only there when a watch takes apps. With two watches, one line under the title s
 5. **Storage**: what is free on the watch, 20.6 MB free.
 
 **The button is its own progress.** Get or Update turns into a bar that fills, with the percentage and a cross to stop, then "Installed" with a check; it never jumps or runs backwards. On Apps the badge goes at "Installed"; the Update card stays 1.3 s, fades, and what is below glides up. Out of reach it says "Waiting for watch" and starts by itself later. One success haptic when the app is on the watch.
-**App page:** picture, name, maker, button, the app's own description (two lines at most; all of it at the large accessibility text sizes), pictures, what is new, its maps where it has them, size, Delete app (asks once). Automatic updates are set per source only. **Maps** are listed with their size and where they are (On watch, Waiting for watch, a percentage, On iPhone); a map too big for the watch says "Close zoom from iPhone". Touching one offers Take off watch or Put on watch, and Delete map, with whom its data comes from. **Add map** opens a list with a search field, the same button, and the same credits under it.
+**App page:** picture, name, maker, button, the app's own description (two lines at most; all of it at the large accessibility text sizes), pictures, what is new, its maps where it has them, size, Delete app (asks once). Automatic updates are set per source only. **Maps** are listed with their size and where they are (On watch, a percentage, On iPhone; one that is not fetched yet says "Open Outland on watch", or "Waiting for watch" out of reach); a map too big for the watch says "Close zoom from iPhone". Touching one offers Take off watch or Put on watch, and Delete map, with whom its data comes from. **Add map** opens a list with a search field, the same button, and the same credits under it.
 A failure stands on the button in two or three words with an arrow to try again: No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app.
 **Add source** is a sheet: a field for the link, Paste and (where there is a camera) Scan code, and Add. Add says "Adding" while the source is read; it then stands in the list, or the sheet says what is wrong. While the field is empty, Add is grey and touching it opens the keyboard.
 
@@ -130,7 +130,7 @@ One page, no segments: what you check first, then what you do now, then everythi
 2. **Battery**: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands alone in the middle and opens nothing.
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
 4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock.
-5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, and follows a change at once. The rows are kept from last time; without the watch they are dimmed like Find watch.
+5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, below the name when both do not fit, and follows a change at once. **Notifications** says what comes through, in the watch's words: "Calls, Texts, Apps", or "Off". No row leads to a page with nothing to set. The rows are kept from last time; without the watch they are dimmed like Find watch.
 6. Software, Add watch.
 
 A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
@@ -289,7 +289,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
-| Short answers | Up to date, Watch not connected, No connection, Waiting for watch, Source added, Source removed, Outland deleted, Not deleted |
+| Short answers | Up to date, Watch not connected, No connection, Waiting for watch, Open Outland on watch, Source added, Source removed, Outland deleted, Not deleted |
 
 "Energy" is our word for the watch's body energy score, whose usual name is a maker's trademark.
 

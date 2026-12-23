@@ -14,7 +14,8 @@ protocol SettingsSource: AnyObject {
     func keep(_ memory: SettingsMemory)
 }
 
-/// The watch's own settings as the screens show them. Pages are asked for when someone opens them, never before.
+/// The watch's own settings as the screens show them. A page is asked for when someone opens it, never before; only the
+/// pages that hold the value of a row on the first page come with that one.
 @MainActor
 @Observable
 final class SettingsModel {
@@ -131,13 +132,21 @@ final class SettingsModel {
         }
     }
 
-    private func take(_ page: SettingsPage, isFirst: Bool) {
+    private func take(_ read: SettingsPage, isFirst: Bool) {
+        let page: SettingsPage = isFirst ? read.keepingValues(of: firstPage) : read
         pages[page.number] = page
         live.insert(page.number)
         failed.remove(page.number)
         if isFirst { first = page.number }
         let known = memory
         memory.keep(page, isFirst: isFirst, software: software)
+        if !isFirst, let first, let told = pages[first]?.taking(summaryOf: page) {
+            pages[first] = told
+            memory.keep(told, isFirst: true, software: software)
+        }
         if memory != known { source?.keep(memory) }
+        if isFirst {
+            for address in page.rows.compactMap(\.valuePage) { open(address) }
+        }
     }
 }

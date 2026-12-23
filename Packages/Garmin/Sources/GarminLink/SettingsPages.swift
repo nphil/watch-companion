@@ -10,6 +10,14 @@ enum SettingsPages {
     /// watch crashes and restarts.
     static func isForbidden(_ page: Int) -> Bool { page & 0xFFFF == 142 }
 
+    /// Pages with nothing in them for a phone without the maker's app, so no row leads there: Watch Face (a link into
+    /// the store), Safety (to be set up in that app) and all of kind 147 ("No Settings"). Seen on the real watch.
+    static func isBare(_ page: Int) -> Bool { page == 5 || page == 13 || page & 0xFFFF == 147 }
+
+    /// The page that says which of the iPhone's notifications the watch shows, and the one above it, which a row of the
+    /// first page opens: that row shows it.
+    private static let notices = (page: 66, menu: 90)
+
     /// What a row can be, by the number the watch gives it.
     private enum Kind: Int {
         case text = 0, header = 1, toggle = 3, title = 4, titleAndValue = 5, action = 7, textInput = 16
@@ -30,6 +38,7 @@ enum SettingsPages {
     static func page(_ definition: Fields, values: [Int: Fields]) -> SettingsPage {
         var rows: [SettingsRow] = []
         var emptyText: String?
+        var explanation: String?
         for row in definition.list(5) {
             let id = row.integer(1) ?? 0
             let value = values[id]
@@ -40,14 +49,23 @@ enum SettingsPages {
                 emptyText = emptyText ?? title
                 continue
             }
+            if kind == .text, row[6]?.number(1) == 2 { explanation = explanation ?? title }
             var made = SettingsRow(id: id, title: title, value: value.flatMap { text($0[4], 1) },
                                    isDisabled: value?.number(2) == 2)
             guard complete(&made, kind: kind, row: row, value: value) else { continue }
             rows.append(made)
         }
-        let page = SettingsPage(number: definition.integer(1) ?? 0, title: text(definition, 4) ?? "", rows: rows,
-                                emptyText: emptyText)
-        return page.withoutEmptyHeaders()
+        var page = SettingsPage(number: definition.integer(1) ?? 0, title: text(definition, 4) ?? "", rows: rows)
+            .withoutEmptyHeaders()
+        if page.rows.isEmpty { page.emptyText = emptyText ?? explanation }
+        if page.number == notices.page { page.summary = noticesShown(page, values: values) }
+        return page
+    }
+
+    /// The word of the switch when it is off, else what comes through in general use: "Calls, Texts, Apps".
+    private static func noticesShown(_ page: SettingsPage, values: [Int: Fields]) -> String? {
+        if case .toggle(isOn: false, _)? = page.row(0)?.control { return text(values[0]?[3], 2) }
+        return page.row(1)?.value
     }
 
     /// Gives the row its control; false leaves the row out.
@@ -79,6 +97,8 @@ enum SettingsPages {
                 made.control = .action(confirmation(action[1]))
             } else if let link = row[9] {
                 return complete(&made, link: link, value: value)
+            } else {
+                return made.value != nil
             }
         case .emptyPage:
             return false
@@ -90,8 +110,9 @@ enum SettingsPages {
         let current = value?[4]
         switch Link(rawValue: link.integer(1) ?? 0) {
         case .page, .pageReadAnew, .anotherPage:
-            guard let page = link.integer(2), !isForbidden(page) else { return false }
+            guard let page = link.integer(2), !isForbidden(page), !isBare(page) else { return false }
             made.control = .link(SettingsAddress(page: page, token: link.data(10)))
+            if page == notices.menu { made.valuePage = SettingsAddress(page: notices.page) }
         case .choose, .chooseAndConfirm:
             guard let list = link[4] else { return false }
             let options = list.list(1).map { choice in
@@ -135,7 +156,7 @@ enum SettingsPages {
             made.value = made.value ?? now.flatMap { text($0, 1) }
             made.control = .height(now?.integer(2), isImperial: now?.number(3) == 1)
         case .onWatchOnly:
-            break  // the watch shows its value; only the watch changes it
+            return made.value != nil  // only the watch changes it: a row without a value would do nothing
         case .onlyInMakersApp, .chooseSeveral, .store, nil:
             return false
         }

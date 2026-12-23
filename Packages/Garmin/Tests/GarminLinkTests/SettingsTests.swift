@@ -74,13 +74,13 @@ struct SettingsTests {
         let home = try #require(events.pages.last)
         #expect(events.contains { if case .page(_, isHome: true) = $0 { true } else { false } })
         #expect(home.title == "Watch Settings")
-        #expect(home.rows.map(\.title) == ["Controls", "Sounds", "System", "Activities", "Watch Face", "Gadgets",
-                                           "Power Manager"])
+        #expect(home.rows.map(\.title) == ["Controls", "Sounds", "System", "Watch Face", "Alerts", "Gadgets",
+                                           "Power Manager"], "no row that does nothing or leads to an empty page")
         #expect(home.rows[0].control == .header)
         #expect(home.rows[1].value == "Tones")
         #expect(home.rows[1].control == .link(SettingsAddress(page: 11)))
-        #expect(home.rows[4].control == .plain, "only the watch changes it")
-        #expect(home.rows[4].value == "Analog")
+        #expect(home.rows[3].control == .plain, "only the watch changes it")
+        #expect(home.rows[3].value == "Analog")
         #expect(home.rows[6].control == .link(SettingsAddress(page: 19, token: [8, 7])))
         #expect(events.contains { if case .answer(36352, false, _) = $0 { true } else { false } })
         #expect(events.contains { if case .answer(36352, true, _) = $0 { true } else { false } })
@@ -185,6 +185,23 @@ struct SettingsTests {
         let page = try run.page(PretendSettings.empty)
         #expect(page.rows.isEmpty)
         #expect(page.emptyText == "No Settings")
+        #expect(try run.page(13).emptyText == "To be set up elsewhere.", "never blank")
+    }
+
+    /// The row of the first page that leads to the notifications shows what comes through.
+    @Test func theFirstPageSaysWhichNotificationsComeThrough() throws {
+        var run = Run()
+        let home = try run.page(nil)
+        let row = try #require(home.rows.first { $0.title == "Alerts" })
+        #expect(row.valuePage == SettingsAddress(page: PretendSettings.messages) && row.value == nil)
+        let messages = try run.page(PretendSettings.messages)
+        #expect(messages.summary == "Calls, Texts, Apps")
+        #expect(home.taking(summaryOf: messages).row(row.id)?.value == "Calls, Texts, Apps")
+        let off = try run.change(0, .toggle(false), page: PretendSettings.messages).page
+        #expect(off.summary == "Off")
+        #expect(home.taking(summaryOf: off).row(row.id)?.value == "Off")
+        let system = try run.page(PretendSettings.system)
+        #expect(system.summary == nil && home.taking(summaryOf: system) == home)
     }
 
     /// The page of an installed app crashes the watch.
@@ -361,8 +378,33 @@ struct SettingsTests {
     // MARK: The real watch
 
     /// The real watch's answers hold its owner's profile: they are read in place and never copied here.
-    static let interview = URL(filePath: #filePath)
-        .appending(path: "../../../../../../captures/interview-2026-12-23.json").standardized
+    static let interview = RecordingTests.folder.appending(path: "interview-2026-12-23.json")
+    /// The report of the app: each page as he opened it, with its values.
+    static let report = RecordingTests.folder.appending(path: "settings-answers-2026-12-23.json")
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: report.path())))
+    func noPageOfTheRealWatchIsADeadEnd() throws {
+        let answers = try JSONDecoder().decode([String: [String: Data]].self, from: Data(contentsOf: Self.report))
+        var pages: [Int: SettingsPage] = [:]
+        for (number, answer) in answers {
+            let definition = try #require(Fields([UInt8](answer["page"] ?? Data())[...])?[42]?[2]?.list(2).first)
+            let told = Fields([UInt8](answer["values"] ?? Data())[...])?[42]?[4]?[2]?.list(4) ?? []
+            let values = Dictionary(told.map { ($0.integer(1) ?? 0, $0) }) { $1 }
+            pages[Int(number) ?? -1] = SettingsPages.page(definition, values: values)
+        }
+        #expect(pages.count == 20)
+        let home = try #require(pages[SettingsPages.home])
+        let reached = Set(pages.values.flatMap(\.rows).compactMap { row -> Int? in
+            if case .link(let address) = row.control { address.page } else { nil }
+        })
+        for page in pages.values where page.number == home.number || reached.contains(page.number) {
+            #expect(!page.rows.isEmpty, "\(page.title) is empty")
+            #expect(!page.rows.contains { $0.control == .plain && $0.value == nil }, "\(page.title) has a dead row")
+        }
+        #expect(!home.rows.contains { $0.title == "Safety" })
+        let notices = try #require(home.rows.first { $0.valuePage != nil }?.valuePage)
+        #expect(pages[notices.page]?.summary == "Calls, Texts, Apps")
+    }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: interview.path())))
     func everyPageOfTheRealWatchIsUnderstood() throws {
