@@ -77,6 +77,8 @@ public actor HomeService {
     }
 
     static let wakeInterval = 600.0
+    /// Seconds the first contact goes on trying, and between two tries.
+    static let greetingTime = 120.0, greetingPause = 2.0
     private static let pairingKey = "home.pairing"
     private static let memoryKey = "home.memory"
 
@@ -85,6 +87,8 @@ public actor HomeService {
     private let hands: any CommandHands
     private let transport: any Transport
     private let now: @Sendable () -> Date
+    private let pause: @Sendable (Double) async -> Void
+    private var greetings = 0
     private var pairing: Pairing?
     /// True while the pairing is being replaced or removed.
     private var isSwapping = false
@@ -95,8 +99,10 @@ public actor HomeService {
 
     public init(secrets: any Vault, settings: any Vault, hands: any CommandHands,
                 transport: any Transport = URLSessionTransport(),
-                now: @escaping @Sendable () -> Date = { Date() }) {
-        (self.secrets, self.settings, self.hands, self.transport, self.now) = (secrets, settings, hands, transport, now)
+                now: @escaping @Sendable () -> Date = { Date() },
+                pause: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
+        (self.secrets, self.settings, self.hands, self.transport) = (secrets, settings, hands, transport)
+        (self.now, self.pause) = (now, pause)
         memory = settings.data(for: Self.memoryKey).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) }
             ?? Memory()
     }
@@ -119,7 +125,7 @@ public actor HomeService {
         return pairing
     }
 
-    /// Takes the text of a pairing link. Send with `.paired` afterwards.
+    /// Takes the text of a pairing link. `greet` afterwards.
     public func pair(link text: String) async throws {
         let new = try Pairing(link: text)
         try await replacePairing {
@@ -127,6 +133,22 @@ public actor HomeService {
             pairing = new
             (memory.state, memory.lastAttempt) = (.waiting, nil)
         }
+    }
+
+    /// The first contact after pairing. The first time ever, iOS asks the person whether the app may use the local
+    /// network, and refuses every connection until they have answered. So this goes on trying before it says that Home
+    /// Assistant is not there.
+    public func greet(_ source: Source) async {
+        let start = now()
+        greetings += 1
+        defer { greetings -= 1 }
+        repeat {
+            await send(.paired, from: source)
+            guard memory.state == .waiting, !Task.isCancelled else { return }
+            await pause(Self.greetingPause)
+        } while now().timeIntervalSince(start) < Self.greetingTime
+        memory.state = .unreachable(since: now())
+        save()
     }
 
     public func forget() async throws {
@@ -220,6 +242,7 @@ public actor HomeService {
             // Running out of time says nothing about Home Assistant.
             if Task.isCancelled { return }
             if case .unreachable = memory.state { return }
+            if greetings > 0, memory.state == .waiting { return }
             state = .unreachable(since: now())
         }
         memory.state = state
