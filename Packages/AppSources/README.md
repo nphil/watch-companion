@@ -25,7 +25,8 @@ after the phone's app was closed. After `ready` and after each change ask the wa
 
 ## A source
 
-A JSON file anywhere on the web. Addresses may be relative to it. `watch/tools/make_source.py` of the notes repository
+A JSON file anywhere on the web. A link to the page of a repository works too, when `list.json` is on top of its main
+branch (GitHub, Gitea, Forgejo), and so does one to a folder that shows a page. Addresses may be relative to the list. `watch/tools/make_source.py` of the notes repository
 writes it from the owner's own apps.
 
 ```json

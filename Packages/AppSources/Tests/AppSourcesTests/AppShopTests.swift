@@ -22,6 +22,20 @@ struct AppShopTests {
         #expect(await shop.sources.isEmpty)
     }
 
+    @Test(arguments: [("git.example/me/apps", "https://git.example/me/apps/raw/branch/HEAD/list.json"),
+                      ("https://github.com/me/apps/", "https://raw.githubusercontent.com/me/apps/HEAD/list.json"),
+                      ("a.example/deep/down/here?x=1", "https://a.example/deep/down/here/list.json")])
+    func findsTheListBehindAPage(link: String, list: String) async throws {
+        let street = Street(), shop = try street.shop()
+        for page in ["https://git.example/me/apps", "https://github.com/me/apps/", "https://a.example/deep/down/here?x=1"] {
+            street.web.put(page, Data("<html>Hello</html>".utf8))
+        }
+        street.web.put(list, Data(#"{"format":1,"name":"Mine","apps":[]}"#.utf8))
+        #expect(try await shop.add(link).address.absoluteString == list)
+        try await shop.add(link)
+        #expect(await shop.sources.count == 1)
+    }
+
     @Test func saysWhatIsWrongWithALink() async throws {
         let street = Street(), shop = try street.shop()
         street.web.put("https://a.example/page", Data("<html>Hello</html>".utf8))

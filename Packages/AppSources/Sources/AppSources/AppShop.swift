@@ -63,14 +63,15 @@ public actor AppShop {
 
     public var sources: [AppSource] { memory.sources }
 
-    /// Takes a link as people paste it. The same source twice is there once.
+    /// Takes a link as people paste it: to the list, or to the page of the repository that holds it. The same source
+    /// twice is there once.
     @discardableResult
     public func add(_ link: String) async throws -> AppSource {
         let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: text.contains("://") ? text : "https://" + text), let host = url.host(), !host.isEmpty,
               ["https", "http"].contains(url.scheme?.lowercased()) else { throw SourceError.badLink }
-        var source = try await fetch(url)
-        if let index = memory.sources.firstIndex(where: { $0.address == url }) {
+        var source = try await find(url)
+        if let index = memory.sources.firstIndex(where: { $0.address == source.address }) {
             source.isAutomatic = memory.sources[index].isAutomatic
             memory.sources[index] = source
         } else {
@@ -100,6 +101,32 @@ public actor AppShop {
             memory.sources[index] = source
         }
         changed()
+    }
+
+    private func find(_ url: URL) async throws -> AppSource {
+        do {
+            return try await fetch(url)
+        } catch SourceError.notASource {
+            for place in Self.places(in: url) {
+                if let source = try? await fetch(place) { return source }
+            }
+            throw SourceError.notASource
+        }
+    }
+
+    /// Where the list is when `page` only shows its folder or repository.
+    private static func places(in page: URL) -> [URL] {
+        let path = page.pathComponents.filter { $0 != "/" }
+        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return [] }
+        (parts.query, parts.fragment) = (nil, nil)
+        var places = parts.url.map { [$0.appending(path: "list.json")] } ?? []
+        if path.count == 2 {
+            let isGitHub = parts.host?.lowercased() == "github.com"
+            if isGitHub { parts.host = "raw.githubusercontent.com" }
+            parts.path = "/" + (path + (isGitHub ? ["HEAD"] : ["raw", "branch", "HEAD"]) + ["list.json"]).joined(separator: "/")
+            if let place = parts.url { places.insert(place, at: 0) }
+        }
+        return places
     }
 
     private func fetch(_ url: URL) async throws -> AppSource {

@@ -5,6 +5,8 @@ Linux.
 
 - **`GarminLink`**: the Bluetooth conversation, `GarminConversation`, a `WatchConversation` of `WatchLink`:
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
+  The channel ends the conversation after 31 seconds without a word from the watch. One that answers but misses
+  packets gets them again every second, up to 30 times.
   It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
   watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
   - **Watch settings** (structured exchange, service 42): `SettingsPages` turns a page and its values into
