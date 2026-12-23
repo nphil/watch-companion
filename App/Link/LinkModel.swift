@@ -46,6 +46,8 @@ final class LinkModel {
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
+    /// When an app on the watch last asked for something.
+    @ObservationIgnored private var lastWeb = Date.distantPast
     @ObservationIgnored private let stores: Stores
     @ObservationIgnored private var store: WatchStore?
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -273,7 +275,8 @@ final class LinkModel {
             self.battery = battery.percent
             trial.batteryWasRead()
         case .event(.trace(let line)):
-            journal.note(line)
+            // A map takes thousands of messages, which would push everything else out of the journal.
+            if Date.now.timeIntervalSince(lastWeb) > 2 { journal.note(line) }
         case .event(.failed(let failure)):
             journal.note("Conversation ended: \(failure)")
         case .event(.find(let result)):
@@ -292,7 +295,7 @@ final class LinkModel {
         case .event(.apps(let event)):
             apps.heard(event)
         case .event(.web):
-            break  // answered by the radio; its address can hold a position
+            lastWeb = .now  // answered by the radio; its address can hold a position
         }
     }
 
