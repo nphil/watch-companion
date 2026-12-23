@@ -13,18 +13,22 @@ struct TestView: View {
 
     var body: some View {
         List {
-            Checks(link: link, trial: trial)
-            if let readings, readings.newest != nil { Numbers(readings: readings) }
-            Section {
-                NavigationLink("Journal") { JournalView(journal: link.journal) }
-                ShareLink("Share report", items: [link.journal.file] + [link.interviewFile].compactMap(\.self) + files)
-                if link.phase == .ready || asked != nil { InterviewRow(link: link, progress: asked ?? link.interviewed) }
-                Button("Reconnect") { link.reconnect() }
-                Toggle("Notifications through this app", isOn: $link.offersNotifications)
-                Button("Start over", role: .destructive) { trial.startOver() }
+            Group {
+                Checks(link: link, trial: trial)
+                if let readings, readings.newest != nil { Numbers(readings: readings) }
+                Section {
+                    NavigationLink("Journal") { JournalView(journal: link.journal) }
+                    ShareLink("Share report", items: [link.journal.file] + [link.interviewFile].compactMap(\.self) + files)
+                    if link.phase == .ready || asked != nil { InterviewRow(link: link, progress: asked ?? link.interviewed) }
+                    Button("Reconnect") { link.reconnect() }
+                    Toggle("Notifications through this app", isOn: $link.offersNotifications)
+                    Button("Start over", role: .destructive) { trial.startOver() }
+                }
+                Section { NavigationLink("Licences") { LicencesView() } }
             }
-            Section { NavigationLink("Licences") { LicencesView() } }
+            .listRowBackground(Color.panel)
         }
+        .scrollContentBackground(.hidden).background(Color.ground)
         .task(id: link.dataVersion) {
             readings = await link.read { try Readings($0) }
             files = await link.read { try $0.fileURLs() } ?? []

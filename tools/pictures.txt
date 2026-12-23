@@ -23,6 +23,7 @@ health-dark -sample normal -page health wait=6
 health-light -sample normal -page health look=light wait=6
 health-refused -sample normal -page health.1 wait=6
 test-asking -sample normal -page test.12 wait=6
+test-light -sample normal -page test look=light wait=6
 new-dark -sample new -page new
 new-light -sample new -page new look=light
 today-430 -sample normal -page today.430 wait=6
