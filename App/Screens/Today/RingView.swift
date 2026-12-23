@@ -49,7 +49,6 @@ struct RingView: View {
             withAnimation(.settle) { grown = 1 }
         }
         .onChange(of: isStill, initial: true) { time.isStill = isStill }
-        .sensoryFeedback(.selection, trigger: time.ticks)
         .sensoryFeedback(.selection, trigger: model.measure)
         .task(id: saidDaylight) {
             guard saidDaylight, (try? await Task.sleep(for: .seconds(2))) != nil else { return }

@@ -75,7 +75,7 @@ Size `S = min(width - 24, 0.48 x height)`, so 378 at 402x874 and 320 at 375x667.
 | Now | Glides back to the last data, 0.38 s, or 0.56 s from far away. |
 | Pull the sheet up | It stops 56 below the safe area; the ring fades and shrinks to 92 %. A pull down, or a tap on the header of the sheet, closes it. |
 
-Haptics: a selection tick each time an hour passes the mark, on changing the measure, and on arriving at now.
+Haptics: the ring clicks like a good dial, tight and strong enough to feel every step (a light tick an hour was too little). A short dry click for every bar that passes the mark, a heavier one for every hour, a dull stop on arriving at now and at the first data. Turned faster it clicks at half hours, then hours, never more than about 24 times a second: more is a buzz. It is quiet when it moves on by itself. A selection tick on changing the measure. The same clicks lead a finger along the night: every five minutes, harder where the stage changes, a stop at both ends (`Clicks`, `Clicker`).
 
 Performance: turning must only rotate. In the mock-up the ring is 16 pieces of an hour and a half on one disc; a piece is drawn again only at the moment it is behind the round window. Do the same in SwiftUI (pieces in a `drawingGroup`, one `rotationEffect`), and set the hour names by offset only.
 

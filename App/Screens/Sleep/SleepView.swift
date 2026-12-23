@@ -11,6 +11,7 @@ struct SleepView: View {
     @State private var chosen: Int?
     /// The moment under the finger.
     @State private var held: Double?
+    @State private var clicks = Clicks.night
     @State private var touches = 0
 
     var body: some View {
@@ -35,15 +36,29 @@ struct SleepView: View {
         .task(id: book.edition) { await load() }
         .settles("sleep", when: page != nil)
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
-        .sensoryFeedback(.selection, trigger: heldStage) { $0 != nil && $1 != nil }
         .task(id: touches) {
             guard touches > 0, (try? await Task.sleep(for: .seconds(1.8))) != nil else { return }
             held = nil
         }
     }
 
-    private var night: SleepNight? { page?.days.first { $0.day == chosen }?.night }
-    private var heldStage: SleepStage? { held.flatMap { night?.stage(at: $0) } }
+    /// The finger is at another moment: a click for every five minutes, a harder one where the stage changes.
+    private func hold(_ minute: Double, in night: SleepNight) {
+        defer { held = minute }
+        guard let held else {
+            clicks = .night
+            return Clicker.shared.wake()
+        }
+        let step = clicks.move(from: held, to: minute, within: night.slept.start...night.slept.end,
+                               at: ProcessInfo.processInfo.systemUptime)
+        if step == .end {
+            Clicker.shared.play(.end)
+        } else if night.stage(at: held) != night.stage(at: minute) {
+            Clicker.shared.play(.mark)
+        } else if let step {
+            Clicker.shared.play(step)
+        }
+    }
 
     private func load() async {
         let day = min(day, book.today)
@@ -87,7 +102,7 @@ struct SleepView: View {
                         }
                     }
                     .contentShape(.rect)
-                    .gesture(Scrub(move: { held = minute($0.x) }, end: { held = nil }))
+                    .gesture(Scrub(move: { hold(minute($0.x), in: night) }, end: { held = nil }))
                     .onTapGesture { place in
                         held = minute(place.x)
                         touches += 1

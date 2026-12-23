@@ -23,8 +23,6 @@ final class RingTime {
     @ObservationIgnored private(set) var stepStart = 0.0
     private(set) var range = 0.0...0.0
     private(set) var isResting = true
-    /// Goes up when an hour passes the mark, and on arriving at the newest reading.
-    private(set) var ticks = 0
 
     /// On the newest reading. It stays there when newer ones come.
     var isLive: Bool { told >= range.upperBound }
@@ -32,6 +30,9 @@ final class RingTime {
     @ObservationIgnored private var glide: Glide?
     @ObservationIgnored private var began = 0.0
     @ObservationIgnored private var pulled = 0.0
+    @ObservationIgnored private var clicks = Clicks.ring
+    /// A hand turns it, so it clicks. Moving on by itself with new readings it is quiet.
+    @ObservationIgnored private var isByHand = false
     @ObservationIgnored var isStill = false
     private let clock: any FrameClock
 
@@ -42,8 +43,9 @@ final class RingTime {
         let wasLive = isLive
         guard new != range else { return }
         range = new
+        if isResting { isByHand = false }
         if jumps || new.upperBound - shown > 7 * 1440 && wasLive { place(new.upperBound) }
-        else if wasLive && isResting { go(to: new.upperBound) }
+        else if wasLive && isResting { move(to: new.upperBound) }
         else if shown > new.upperBound || shown < new.lowerBound { place(min(max(shown, new.lowerBound), new.upperBound)) }
     }
 
@@ -53,6 +55,13 @@ final class RingTime {
         stop()
         pulled = shown
         isResting = false
+        takeInHand()
+    }
+
+    private func takeInHand() {
+        clicks = .ring
+        isByHand = true
+        Clicker.shared.wake()
     }
 
     /// Follows the finger one to one; past an end it gives less and less.
@@ -67,6 +76,11 @@ final class RingTime {
     }
 
     func go(to target: Double) {
+        takeInHand()
+        move(to: target)
+    }
+
+    private func move(to target: Double) {
         let target = min(max(target, range.lowerBound), range.upperBound)
         run(Glide(from: shown, to: target, response: abs(target - shown) > 700 ? 0.56 : 0.38))
     }
@@ -105,15 +119,13 @@ final class RingTime {
     }
 
     private func place(_ minute: Double) {
-        let before = shown
+        if isByHand, shown != 0, let click = clicks.move(from: shown, to: minute, within: range, at: clock.now) {
+            Clicker.shared.play(click)
+        }
         shown = minute
         let now = minute >= range.upperBound - 0.5 ? range.upperBound
             : max((minute / RingTime.telling).rounded(.down) * RingTime.telling, range.lowerBound)
-        if now != told {
-            let arrived = now == range.upperBound && told != 0
-            if before != 0, arrived || Int(told / 60) != Int(now / 60) { ticks += 1 }
-            told = now
-        }
+        if now != told { told = now }
         let new = RingLayout.step(shown: minute)
         if new != step {
             stepStart = minute
