@@ -132,9 +132,9 @@ final class SettingsModel {
         pages[page.number] = page
         live.insert(page.number)
         failed.remove(page.number)
-        guard isFirst else { return }
-        first = page.number
-        memory.keep(first: page)
-        source?.keep(memory)
+        if isFirst { first = page.number }
+        let known = memory
+        memory.keep(page, isFirst: isFirst, software: software)
+        if memory != known { source?.keep(memory) }
     }
 }

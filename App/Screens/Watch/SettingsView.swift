@@ -30,7 +30,11 @@ struct SettingsView: View {
                         Button("Try again") { model.open(address) }
                             .font(.system(.body, weight: .semibold)).frame(minHeight: 60).padding(.top, 30)
                     } else {
-                        ProgressView().padding(.top, 60)
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            if book.watch.isSyncing { Text("Syncing").foregroundStyle(Color.ink2) }  // it goes first
+                        }
+                        .padding(.top, 60)
                     }
                 }
             }
@@ -57,7 +61,8 @@ struct SettingsRows<Last: View>: View {
     var open: (SettingsAddress, String) -> Void
     var choose: (Int) -> Void
     @Binding var answer: String?
-    /// The app's own rows, at the end of the last card.
+    /// The app's own rows: at the end of the last card, or in a card of their own when a heading of the watch stands
+    /// over that one.
     @ViewBuilder var last: Last
 
     /// The row whose value is picked on a sheet.
@@ -106,8 +111,11 @@ struct SettingsRows<Last: View>: View {
                 }
                 Card(inset: 16) {
                     ForEach(block.rows) { row in line(row) }
-                    if block.id == blocks.last?.id { last }
+                    if block.id == blocks.last?.id, block.title == nil { last }
                 }
+            }
+            if blocks.last?.title != nil, Last.self != EmptyView.self {
+                Card(inset: 16) { last }.padding(.top, 12)
             }
         }
         .buttonStyle(PressStyle())

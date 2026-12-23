@@ -14,7 +14,7 @@ final class SampleSettings: SettingsSource {
 
     init() {
         var memory = SettingsMemory()
-        memory.keep(first: Self.made[0])
+        memory.keep(Self.made[0], isFirst: true, software: "")
         model.source = self
         model.load(memory, software: "")
     }
