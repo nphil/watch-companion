@@ -40,15 +40,6 @@ final class LinkModel {
     let journal = Journal()
     let trial = Trial()
 
-    /// Test switch: how the app answers when the watch asks to get notifications through it.
-    var offersNotifications: Bool {
-        didSet {
-            UserDefaults.standard.set(offersNotifications, forKey: Key.offersNotifications)
-            startRadio()
-            radio.restart()
-        }
-    }
-
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
     @ObservationIgnored private let stores: Stores
@@ -61,7 +52,6 @@ final class LinkModel {
     private enum Key {
         static let watch = "watch"
         static let kind = "watchKind"
-        static let offersNotifications = "offersNotifications"
         static let serial = "watchSerial"
     }
 
@@ -70,7 +60,6 @@ final class LinkModel {
         let saved = UserDefaults.standard.string(forKey: Key.kind)
         let kind = WatchKind.all.first { $0.id == saved } ?? WatchKind.all[0]
         self.kind = kind
-        offersNotifications = UserDefaults.standard.bool(forKey: Key.offersNotifications)
         let (reports, inbox) = AsyncStream.makeStream(of: WatchRadio.Report.self)
         let phone = Phone(name: UIDevice.current.name, maker: "Apple", model: UIDevice.current.model,
                           locale: Locale.current.identifier(.icu).split(separator: "@").first.map(String.init) ?? "en_US")
@@ -86,8 +75,18 @@ final class LinkModel {
         journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
         Awakening.arrange()
+        removeInterview()
         openRemembered()
         if watchID != nil { startRadio() }
+    }
+
+    /// An earlier version left what it read from the watch here; it has been handed over.
+    private func removeInterview() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: .applicationSupportDirectory,
+                                                                  includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("interview-") {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     // MARK: What the screens ask for
@@ -182,7 +181,6 @@ final class LinkModel {
         guard let watchID else { return }
         var options = LinkOptions()
         options.isFirstPairing = isFirstPairing
-        options.sendsNotifications = offersNotifications
         options.isTracing = true
         radio.start(watch: watchID, as: kind, options)
     }

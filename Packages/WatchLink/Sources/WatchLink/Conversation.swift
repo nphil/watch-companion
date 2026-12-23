@@ -13,8 +13,6 @@ public struct Packet: Equatable, Sendable {
 public struct LinkOptions: Equatable, Sendable {
     /// True right after pairing: the watch leaves its setup screen.
     public var isFirstPairing = false
-    /// What to say when the watch asks to receive notifications through the app instead of through iOS.
-    public var sendsNotifications = false
     /// Report every message as a `WatchEvent.trace`.
     public var isTracing = false
 

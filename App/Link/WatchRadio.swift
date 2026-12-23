@@ -322,11 +322,15 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         guard let central, central.state == .poweredOn else { return }
         switch command {
         case .connect(let delay):
-            // Never both: iOS refused every request that asked for a pause and for its own reconnecting.
-            var options: [String: Any] = delay > 0
-                ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: delay)]
-                : [CBConnectPeripheralOptionEnableAutoReconnect: true]
-            if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
+            // A pause travels alone: iOS refused every request that also asked for its own reconnecting or for
+            // notification sharing.
+            var options: [String: Any] = [:]
+            if delay > 0 {
+                options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: delay)
+            } else {
+                options[CBConnectPeripheralOptionEnableAutoReconnect] = true
+                if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
+            }
             connect(central, options)
         case .connectPlainly:
             report(.note("Connecting without options"))

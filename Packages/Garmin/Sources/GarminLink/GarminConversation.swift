@@ -216,8 +216,8 @@ public struct GarminConversation: WatchConversation {
             case .structuredRequest, .structuredReply:
                 try receiveStructured(message.kind, &reader)
             case .notificationSubscription:
-                // First byte: 0 means the app delivers notifications, 1 that it does not.
-                answer(message.kind, .ok, [options.sendsNotifications ? 0 : 1] + reader.rest())
+                // First byte: 0 means the app delivers notifications, 1 that it does not. iOS delivers them itself.
+                answer(message.kind, .ok, [1] + reader.rest())
             case .musicCapabilities:
                 answer(message.kind, .ok, [0])  // no music commands: the watch controls music through iOS
             case .authNegotiation:
