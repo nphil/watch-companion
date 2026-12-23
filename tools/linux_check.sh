@@ -1,6 +1,7 @@
 #!/bin/sh
-# Type-checks the app's code that has no screens in it, on Linux, against stand-ins for Apple's frameworks
-# (tools/linux-check: only what the app uses, extend them with it). It finds most mistakes before they cost Mac minutes.
+# Compiles the app's code that has no screens in it, on Linux, against stand-ins for Apple's frameworks
+# (tools/linux-check: only what the app uses, extend them with it). -emit-sil also runs the setup-order and data race
+# checks. It finds most mistakes before they cost Mac minutes.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 swiftc=${SWIFTC:-$HOME/toolchains/swift/usr/bin/swiftc}
@@ -15,6 +16,6 @@ module WatchLink -swift-version 6 -package-name link $(find "$root/Packages/Watc
 module WatchData -swift-version 6 $(find "$root/Packages/WatchData/Sources/WatchData" -name '*.swift')
 echo 'import Foundation
 extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") } }' > linux.swift
-"$swiftc" -typecheck -module-name App -swift-version 6 -strict-concurrency=complete -I . linux.swift \
+"$swiftc" -emit-sil -wmo -o /dev/null -module-name App -swift-version 6 -strict-concurrency=complete -I . linux.swift \
     $(grep -rL '^import SwiftUI' "$root/App" --include='*.swift')
 echo "linux_check: ok"
