@@ -191,16 +191,6 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
-    /// False when no watch is connected to be asked.
-    func interview() async -> Bool {
-        await withCheckedContinuation { done in
-            queue.async { [self] in
-                done.resume(returning: keeper.interview(now: Self.now))
-                work()
-            }
-        }
-    }
-
     /// False when no watch is connected to be read.
     func syncNow() async -> Bool {
         await withCheckedContinuation { done in
@@ -332,21 +322,26 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         guard let central, central.state == .poweredOn else { return }
         switch command {
         case .connect(let delay):
-            guard let watch = findPeripheral(central) else {
-                return report(.note("iOS does not know this watch yet"))
-            }
-            if watch.state == .connected {
-                return linked(watch)
-            }
-            var options: [String: Any] = [CBConnectPeripheralOptionEnableAutoReconnect: true]
+            // Never both: iOS refused every request that asked for a pause and for its own reconnecting.
+            var options: [String: Any] = delay > 0
+                ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: delay)]
+                : [CBConnectPeripheralOptionEnableAutoReconnect: true]
             if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
-            if delay > 0 { options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: delay) }
-            central.connect(watch, options: options)
+            connect(central, options)
+        case .connectPlainly:
+            report(.note("Connecting without options"))
+            peripheral = nil  // fetched anew, in case its old object is what iOS did not take
+            connect(central)
         case .openChannels:
             peripheral?.discoverServices(kind.channels.map { CBUUID(string: $0.service) })
         case .disconnect:
             if let peripheral { central.cancelPeripheralConnection(peripheral) }
         }
+    }
+
+    private func connect(_ central: CBCentralManager, _ options: [String: Any]? = nil) {
+        guard let watch = findPeripheral(central) else { return report(.note("iOS does not know this watch yet")) }
+        watch.state == .connected ? linked(watch) : central.connect(watch, options: options)
     }
 
     private func findPeripheral(_ central: CBCentralManager) -> CBPeripheral? {
@@ -369,11 +364,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         work()
     }
 
-    private func lost(_ error: (any Error)?, systemReconnects: Bool) {
+    private func lost(_ error: (any Error)?, systemReconnects: Bool = false, isRefused: Bool = false) {
         if let error { report(.note("Link lost: \(Self.describe(error))")) }
         forgetChannels()
         answerFind(false)
-        keeper.dropped(systemReconnects: systemReconnects, now: Self.now)
+        keeper.dropped(systemReconnects: systemReconnects, isRefused: isRefused, now: Self.now)
         work()
     }
 
@@ -415,7 +410,7 @@ extension WatchRadio: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        lost(error, systemReconnects: false)
+        lost(error, isRefused: (error as? CBError)?.code == .invalidParameters)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,

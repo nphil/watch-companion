@@ -31,10 +31,6 @@ final class LinkModel {
     private(set) var sharesNotifications: Bool?
     /// Files fetched and files wanted in the sync under way.
     private(set) var fetching: (done: Int, of: Int)?
-    /// Questions answered and known of the interview under way.
-    private(set) var interviewed: (done: Int, of: Int)?
-    /// The raw answers of the last interview, to be shared with the report.
-    private(set) var interviewFile = InterviewFile.last
     /// When the watch was last read completely.
     private(set) var lastSync: Date?
     /// Until when the watch rings, after `ringWatch`.
@@ -55,7 +51,6 @@ final class LinkModel {
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
-    @ObservationIgnored private var answers: InterviewFile?
     @ObservationIgnored private let stores: Stores
     @ObservationIgnored private var store: WatchStore?
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -116,8 +111,7 @@ final class LinkModel {
         journal.note("Watch removed")
         radio.stop()
         (watchID, name, battery, software, sharesNotifications) = (nil, nil, nil, nil, nil)
-        (store, lastSync, ringingUntil, fetching, interviewed) = (nil, nil, nil, nil, nil)
-        answers = nil
+        (store, lastSync, ringingUntil, fetching) = (nil, nil, nil, nil)
         changes?.cancel()
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
@@ -137,11 +131,6 @@ final class LinkModel {
     }
 
     func stopRinging() { radio.stopFinding() }
-
-    /// Asks the watch about its apps and settings, which changes nothing on it; a running sync goes first.
-    /// `interviewed` shows how far it is, `interviewFile` holds the answers. False when no watch is connected.
-    @discardableResult
-    func interview() async -> Bool { await radio.interview() }
 
     /// Starts a sync. False when no watch is connected.
     @discardableResult
@@ -255,28 +244,6 @@ final class LinkModel {
             receive(event)
         case .event(.syncWanted):
             break
-        case .event(.interview(let event)):
-            receive(event)
-        }
-    }
-
-    private func receive(_ event: InterviewEvent) {
-        switch event {
-        case .progress(let done, let of):
-            interviewed = (done, of)
-        case .answer(let question, let bytes):
-            var file = answers ?? InterviewFile()
-            do {
-                try file.add(question, bytes)
-                interviewFile = file.url
-            } catch {
-                journal.note("Interview: could not be kept: \(error)")
-            }
-            answers = file
-            journal.note("Interview: \(question), \(bytes.count) bytes")
-        case .finished, .failed:
-            journal.note("Interview: \(event == .finished ? "finished" : "cut off")")
-            (interviewed, answers) = (nil, nil)
         }
     }
 

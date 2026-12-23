@@ -3,6 +3,10 @@ import Foundation
 public typealias CFAbsoluteTime = Double
 
 open class CBUUID: NSObject { public init(string: String) {} }
+public struct CBError: Error {
+    public enum Code: Int { case invalidParameters = 1 }
+    public var code: Code { .invalidParameters }
+}
 public enum CBManagerState: Int { case unknown, resetting, unsupported, unauthorized, poweredOff, poweredOn }
 open class CBManager: NSObject { open var state: CBManagerState { .poweredOn } }
 open class CBPeer: NSObject { open var identifier: UUID { UUID() } }

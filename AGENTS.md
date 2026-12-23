@@ -29,13 +29,13 @@ One package per brand:
 The app:
 
 - `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) finds the watch (`WatchSearch`), opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `Awakening` has iOS start the app now and then; `Journal` is the log of what happened while nobody looked.
-  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch, starts a sync and interviews the watch about its apps and settings (read only; raw answers in `InterviewFile`, Garmin README).
+  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch and starts a sync.
 - `App/Home`: `HomeModel` is what screens read about Home Assistant: its state, the kinds sent, pair and forget. `PhoneServices.swift`: Keychain, notifications, iOS background time.
 - `App/Health`: `HealthModel` is what the Apple Health page reads and calls: a switch per kind (all off at first), the last write, what iOS refuses; `send()` after a sync. `HealthKitWriter` turns the neutral items of `HealthService` into HealthKit objects (the capability and both usage texts are in `project.yml`).
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/Screens`: the pages of the design, one folder per place. `RootView` shows the connecting page or the three places. `Book` is what every page reads from: the chosen watch, or a made-up one while someone looks around without a watch (or a picture is taken). `Kit` holds colours, type and shared pieces.
   - Today: `RingTime` is the one moving value; `RingDisc` is sixteen pieces that are drawn once and only rotated. Nothing that follows a finger may read data.
-- `App/FirstContact`: the page **Test** at the end of Watch: checks on the real watch that tick themselves off, numbers, journal, the interview of the watch (**Ask the watch**, while connected), report (journal, answers and the watch's files) and licences.
+- `App/FirstContact`: the page **Test** at the end of Watch: checks on the real watch that tick themselves off, numbers, journal, report (journal and the watch's files) and licences.
 - `design/`: `DESIGN.md` is the specification of every page, state and word; `mock/` is the same as a clickable iPhone (`node design/check/serve.mjs`, port 8181, `/mock/`); `check/` presses every control and checks layout, texts and motion. A screen is done when it matches the mock.
 - `Resources/Fonts`: Manrope in two weights, Latin letters only. `Resources/Licences`: the texts the app shows under Licences.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
@@ -73,7 +73,8 @@ The neutral interfaces hold only what Garmin needs today; they grow when the sec
 - **Clean room.** Gadgetbridge is AGPL: never copy or translate its code. Our notes and recordings are the specification.
 - **No AccessorySetupKit** (tried on the owner's iPhone, 2026-12-23): iOS itself stays connected to a paired watch, the watch then broadcasts nothing, and Apple's picker shows only what broadcasts. Declaring it in `Info.plist` also takes ordinary Bluetooth away until something was picked, so both cannot be in one app. The app asks for Bluetooth instead and takes the watch iOS holds (`retrieveConnectedPeripherals`). The price: from iOS 26 on, iOS no longer restarts such an app after airplane mode if it was not in memory; `Awakening` makes up for that within the hours iOS allows.
 - iOS may list a held watch only under services it has seen itself, so a kind names some standard ones too (`commonServices`), read from a recording of the real watch.
-- iOS may suspend the app at any moment: never rely on a timer to reconnect. `LinkKeeper` hands the delay to iOS with the connection request.
+- iOS may suspend the app at any moment: never rely on a timer to reconnect. `LinkKeeper` hands the delay to iOS with the connection request. Never ask for that delay and for iOS's own reconnecting in one request: iOS refuses it at once (`CBError` 1), which made the app ask hundreds of times a second (2026-12-23). After a refusal `LinkKeeper` waits itself and asks without options.
+- **Never ask the watch for something it has not named itself.** A tool that tried numbers as settings pages made the watch crash and restart, twice at the same question (2026-12-23); it is gone. Reading can do harm too.
 - Mark a file as synced on the watch only after it is stored and its checksum matches.
 - Recordings and journals hold serial numbers and personal data: never commit them.
 - Never touch the watch's firmware.

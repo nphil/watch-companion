@@ -19,7 +19,6 @@ public struct GarminConversation: WatchConversation {
     private var decoder = FrameDecoder()
     private var exchange = StructuredExchange()
     private var sync: FileSync?
-    private var interview: Interview?
     private var events: [WatchEvent] = []
     /// The abilities the watch listed. No screen needs them yet.
     package private(set) var features: WatchFeatures?
@@ -48,7 +47,6 @@ public struct GarminConversation: WatchConversation {
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
         (stage, channel, decoder, exchange, sync) = (.clearing, nil, FrameDecoder(), StructuredExchange(), nil)
-        interview = nil
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
@@ -78,16 +76,15 @@ public struct GarminConversation: WatchConversation {
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
         }
-        proceed(now: now)
         return channel?.nextPacket(now: now).map { Packet($0) }
     }
 
     public func hasPacket(now: Double) -> Bool {
-        stage != .closed && (!control.isEmpty || isQuestionDue || channel?.hasPacket(now: now) == true)
+        stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true)
     }
 
     public var deadline: Double? {
-        [channel?.deadline, introductionEnds, sync?.deadline, interview?.deadline].compactMap(\.self).min()
+        [channel?.deadline, introductionEnds, sync?.deadline].compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
@@ -125,40 +122,6 @@ public struct GarminConversation: WatchConversation {
         perform(sync?.stored(isSafe, now: now) ?? [])
     }
 
-    /// Asks about the installed apps and the settings pages, one question at a time (see `Interview`). A running
-    /// file sync goes first: the next question waits until it is over.
-    public mutating func interview(now: Double) {
-        guard stage == .ready, interview == nil else { return }
-        interview = Interview(language: phone.locale)
-        report()  // at once, also while a sync holds the first question back
-    }
-
-    private mutating func report() {
-        events.append(.interview(.progress(done: interview?.done ?? 0, of: interview?.total ?? 0)))
-    }
-
-    public var isInterviewing: Bool { interview != nil }
-
-    private var isQuestionDue: Bool { sync == nil && interview != nil && interview?.openID == nil }
-
-    private mutating func proceed(now: Double) {
-        if let end = interview?.deadline, end <= now { close([], now: now) }
-        guard isQuestionDue else { return }
-        guard let question = interview?.take(), let message = interview?.message(for: question) else {
-            interview = nil
-            return events.append(.interview(.finished))
-        }
-        let piece = exchange.begin(message.bytes)
-        // Before it goes out, so that its trace is left out.
-        interview?.sent(question, as: piece.id, now: now)
-        send(piece.kind, piece.payload)
-        report()
-    }
-
-    private mutating func close(_ answer: [UInt8], now: Double) {
-        if let name = interview?.close(answer, now: now) { events.append(.interview(.answer(name, answer))) }
-    }
-
     private mutating func perform(_ steps: [FileSync.Step]) {
         for step in steps {
             switch step {
@@ -186,8 +149,7 @@ public struct GarminConversation: WatchConversation {
 
     private mutating func fail(_ failure: LinkFailure) {
         if sync != nil { events.append(.sync(.failed)) }
-        if interview != nil { events.append(.interview(.failed)) }
-        (cutOff, sync, interview) = (unfinished, nil, nil)
+        (cutOff, sync) = (unfinished, nil)
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
         events.append(.failed(failure))
     }
@@ -209,27 +171,7 @@ public struct GarminConversation: WatchConversation {
         }
     }
 
-    /// The open question and its answer, which the interview reports whole.
-    private func isOfInterview(_ message: Message) -> Bool {
-        guard let id = interview?.openID else { return false }
-        var reader = ByteReader(message.payload)
-        switch message.kind {
-        case .structuredRequest, .structuredReply:
-            break
-        case .answer:
-            let kind = (try? reader.read(UInt16.self)).map(Message.Kind.init)
-            guard kind == .structuredRequest || kind == .structuredReply, (try? reader.read(UInt8.self)) != nil else {
-                return false
-            }
-        default:
-            return false
-        }
-        return (try? reader.read(UInt16.self)) == id
-    }
-
     private mutating func trace(_ direction: String, _ message: Message) {
-        // The interview would push everything else out of the app's log.
-        if isOfInterview(message) { return }
         let shown = message.kind == .fileData ? "\(message.payload.count) bytes"
             : message.payload.prefix(96).map { String(format: "%02x", $0) }.joined()
                 + (message.payload.count > 96 ? "… (\(message.payload.count))" : "")
@@ -272,7 +214,7 @@ public struct GarminConversation: WatchConversation {
             case .currentTime:
                 tellTime(reference: try reader.read())
             case .structuredRequest, .structuredReply:
-                try receiveStructured(message.kind, &reader, now: now)
+                try receiveStructured(message.kind, &reader)
             case .notificationSubscription:
                 // First byte: 0 means the app delivers notifications, 1 that it does not.
                 answer(message.kind, .ok, [options.sendsNotifications ? 0 : 1] + reader.rest())
@@ -372,8 +314,6 @@ public struct GarminConversation: WatchConversation {
         if kind == .structuredRequest || kind == .structuredReply, reader.remaining > 0 {
             let receipt = try StructuredExchange.Receipt(&reader)
             if let more = exchange.nextPiece(of: kind, after: receipt) { send(kind, more) }
-            // A question the watch does not take gets no answer.
-            if kind == .structuredRequest, !receipt.isKept, receipt.id == interview?.openID { close([], now: now) }
         }
     }
 
@@ -384,16 +324,12 @@ public struct GarminConversation: WatchConversation {
         send(piece.kind, piece.payload)
     }
 
-    private mutating func receiveStructured(_ kind: Message.Kind, _ reader: inout ByteReader,
-                                            now: Double) throws(ByteReader.Truncated) {
+    private mutating func receiveStructured(_ kind: Message.Kind,
+                                            _ reader: inout ByteReader) throws(ByteReader.Truncated) {
         let piece = try StructuredExchange.Piece(kind, &reader)
-        let isAwaited = kind == .structuredReply && piece.id == interview?.openID
         guard let whole = exchange.collect(piece) else {
-            if isAwaited { interview?.wait(now: now) }
             return answer(kind, .ok, piece.receipt(.kept))  // more to come
         }
-        // Closed after our receipt went out, so that the receipt is left out of the trace too.
-        defer { if isAwaited { close(whole, now: now) } }
         guard let fields = Fields(whole[...]) else {
             return answer(kind, .ok, piece.receipt(.unreadable))
         }

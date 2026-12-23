@@ -6,6 +6,8 @@ public struct LinkKeeper: Sendable {
     public enum Command: Equatable, Sendable {
         /// Ask the system to connect, now or after some seconds, however long it takes.
         case connect(after: Double)
+        /// Connect now, with no wishes at all: the system did not take the last request.
+        case connectPlainly
         /// Find the watch's channels and switch their notifications on.
         case openChannels
         case disconnect
@@ -29,6 +31,8 @@ public struct LinkKeeper: Sendable {
     private var isWanted = false
     private var isRadioOn = false
     private var openingEnds: Double?
+    /// When to ask again after a refused request.
+    private var plainAt: Double?
     private var readySince: Double?
     private var failures = 0
     private var conversation: (any WatchConversation)?
@@ -95,14 +99,6 @@ public struct LinkKeeper: Sendable {
         collect(now: now)
     }
 
-    /// False when no watch is there to ask. See `WatchConversation.interview`.
-    public mutating func interview(now: Double) -> Bool {
-        guard phase == .ready else { return false }
-        conversation?.interview(now: now)
-        collect(now: now)
-        return true
-    }
-
     // MARK: What the radio reports
 
     public mutating func radio(isOn: Bool) {
@@ -114,7 +110,7 @@ public struct LinkKeeper: Sendable {
 
     public mutating func connected(now: Double) {
         guard isWanted, conversation == nil else { return }
-        phase = .opening
+        (phase, plainAt) = (.opening, nil)
         openingEnds = now + Self.openingTime
         commands.append(.openChannels)
     }
@@ -133,12 +129,15 @@ public struct LinkKeeper: Sendable {
     }
 
     /// The link is gone, or could not be made. `systemReconnects`: iOS is already connecting again by itself.
-    public mutating func dropped(systemReconnects: Bool = false, now: Double) {
+    /// `isRefused`: iOS did not take the request, so it keeps no pause for us either. The next one waits here.
+    public mutating func dropped(systemReconnects: Bool = false, isRefused: Bool = false, now: Double) {
         let wasGood = readySince.map { now - $0 >= Self.goodTime } ?? false
         failures = wasGood ? 0 : failures + 1
         end(as: isRadioOn ? .idle : .radioOff)
         guard isWanted, isRadioOn else { return }
-        if systemReconnects, failures < 3 {
+        if isRefused {
+            (phase, plainAt) = (.connecting, now + pause)
+        } else if systemReconnects, failures < 3 {
             phase = .connecting
         } else {
             if systemReconnects { commands.append(.disconnect) }  // it would hurry; we want the pause
@@ -162,11 +161,15 @@ public struct LinkKeeper: Sendable {
             openingEnds = nil
             commands.append(.disconnect)
         }
+        if let at = plainAt, at <= now {
+            plainAt = nil
+            commands.append(.connectPlainly)
+        }
         defer { collect(now: now) }
         return conversation?.nextPacket(now: now)
     }
 
-    public var deadline: Double? { openingEnds ?? conversation?.deadline }
+    public var deadline: Double? { openingEnds ?? plainAt ?? conversation?.deadline }
 
     public mutating func takeCommands() -> [Command] {
         defer { commands.removeAll() }
@@ -182,18 +185,19 @@ public struct LinkKeeper: Sendable {
 
     private mutating func connect() {
         guard isRadioOn else { return phase = .radioOff }
-        phase = .connecting
-        commands.append(.connect(after: Self.delays[min(failures, Self.delays.count - 1)]))
+        (phase, plainAt) = (.connecting, nil)
+        commands.append(.connect(after: pause))
     }
+
+    private var pause: Double { Self.delays[min(failures, Self.delays.count - 1)] }
 
     private mutating func end(as phase: Phase) {
         self.phase = phase
         if let conversation {
             leftover = conversation.leftover
             if conversation.isSyncing { events.append(.sync(.failed)) }
-            if conversation.isInterviewing { events.append(.interview(.failed)) }
         }
-        (conversation, openingEnds, readySince) = (nil, nil, nil)
+        (conversation, openingEnds, plainAt, readySince) = (nil, nil, nil, nil)
     }
 
     private mutating func collect(now: Double) {

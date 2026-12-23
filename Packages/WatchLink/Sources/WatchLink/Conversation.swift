@@ -49,19 +49,8 @@ public protocol WatchConversation: Sendable {
     /// Answers `SyncEvent.received`: the piece is safely on disk, or could not be kept.
     mutating func stored(_ isSafe: Bool, now: Double)
 
-    /// Asks the watch to describe itself: its apps, settings and the like, as raw answers for a report. Nothing on
-    /// the watch changes. Reports `WatchEvent.interview`. Does nothing before `ready` or while one is under way.
-    mutating func interview(now: Double)
-    var isInterviewing: Bool { get }
-
     /// What to hand the next conversation after a lost link, so that it goes on where this one stopped.
     var leftover: (any Sendable)? { get }
-}
-
-extension WatchConversation {
-    /// A brand without an interview does nothing.
-    public mutating func interview(now: Double) {}
-    public var isInterviewing: Bool { false }
 }
 
 /// Makes the next conversation; `leftover` is what the one before wanted remembered.

@@ -4,7 +4,7 @@ import WatchLink
 
 /// A phone's Bluetooth in software: it obeys the keeper's commands and tells it what happened.
 private struct Radio {
-    enum Fault { case none, noChannel, dropsAtOnce, silentWatch }
+    enum Fault { case none, noChannel, dropsAtOnce, silentWatch, refusesWishes, refusesAll }
 
     var keeper = LinkKeeper.test()
     var watch = PretendGarmin()
@@ -13,6 +13,7 @@ private struct Radio {
     var reconnectsByItself = true
     private(set) var now = 0.0
     private(set) var connections: [Double] = []
+    private(set) var refusals = 0
     private(set) var events: [WatchEvent] = []
     private var connectAt: Double?
     private var isConnected = false
@@ -40,17 +41,25 @@ private struct Radio {
     private mutating func obey(_ command: LinkKeeper.Command) {
         switch command {
         case .connect(let delay):
-            connectAt = now + delay
+            if fault == .refusesWishes || fault == .refusesAll { refuse() } else { connectAt = now + delay }
+        case .connectPlainly:
+            if fault == .refusesAll { refuse() } else { connectAt = now }
         case .openChannels:
             switch fault {
             case .noChannel: keeper.channelFailed()
             case .dropsAtOnce: lose()
-            case .none, .silentWatch: keeper.channelsOpened(packetSize: 147, now: now)
+            default: keeper.channelsOpened(packetSize: 147, now: now)
             }
         case .disconnect:
             connectAt = nil
             if isConnected { lose(byUs: true) }
         }
+    }
+
+    /// iOS says no at once, whatever pause was asked for.
+    private mutating func refuse() {
+        refusals += 1
+        keeper.dropped(isRefused: true, now: now)
     }
 
     private mutating func lose(byUs: Bool = false) {
@@ -149,6 +158,38 @@ struct LinkKeeperTests {
         let before = radio.now
         radio.run(5)
         #expect(radio.connections.last == before, "quick again after a good conversation")
+    }
+
+    @Test func asksPlainlyAfterARefusal() {
+        var radio = Radio()
+        radio.fault = .refusesWishes
+        radio.keeper.start()
+        radio.switchBluetooth(on: true)
+        radio.run(60)
+        #expect(radio.keeper.phase == .ready && radio.refusals == 1)
+    }
+
+    @Test func neverHurriesWhileEverythingIsRefused() {
+        var radio = Radio()
+        radio.fault = .refusesAll
+        radio.keeper.start()
+        radio.switchBluetooth(on: true)
+        radio.run(24 * 3600)
+        #expect(radio.refusals < 160, "\(radio.refusals) in a day")
+        #expect(radio.refusals > 100, "but it never gives up")
+        radio.fault = .none
+        radio.run(700)
+        #expect(radio.keeper.phase == .ready)
+    }
+
+    @Test func forgetsAWaitingRequestWhenToldTo() {
+        var radio = Radio()
+        radio.fault = .refusesAll
+        radio.keeper.start()
+        radio.switchBluetooth(on: true)
+        radio.run(5)
+        radio.keeper.stop()
+        #expect(radio.keeper.phase == .idle && radio.keeper.deadline == nil)
     }
 
     @Test func startsOverWhenTheWatchEndsTheConversation() {

@@ -55,13 +55,6 @@ public struct PretendGarmin: Sendable {
     /// Whether it rings when asked to, and for how many seconds it is ringing now.
     package var canRing = true
     package private(set) var ringing: Int?
-    /// Its made-up settings pages: what each page's rows lead to. Page `silentPage` is never answered.
-    package var pages: [UInt64: [UInt64]] = [16: [201, 202], 201: [16, 303], 202: [404], 303: []]
-    package static let silentPage: UInt64 = 404
-    /// Pages above this number are not answered either.
-    package var isSilentBeyond = UInt64.max
-    /// Every page leads to two more, without end.
-    package var isEndless = false
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -237,17 +230,6 @@ public struct PretendGarmin: Sendable {
             let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
             reply(Fields().with(8, Fields().with(3, level)), to: piece.id)
         }
-        if fields[3]?.has(1) == true { reply(Fields().with(3, Fields().with(2, apps)), to: piece.id) }
-        if let ask = fields[42]?[1] {
-            let number = ask.number(1)
-            if number != Self.silentPage, number ?? 0 <= isSilentBeyond {
-                reply(Fields().with(42, Fields().with(2, page(number))), to: piece.id)
-            }
-        }
-        if let ask = fields[42]?[3] {
-            let value = Fields().with(1, 0).with(2, "On")
-            reply(Fields().with(42, Fields().with(4, Fields().with(1, ask.number(1) ?? 0).with(2, value))), to: piece.id)
-        }
         if let find = fields[12] {
             let status = Fields().with(1, canRing ? 100 : 200)
             if let start = find[1] {
@@ -258,26 +240,6 @@ public struct PretendGarmin: Sendable {
                 reply(Fields().with(12, Fields().with(4, status)), to: piece.id)
             }
         }
-    }
-
-    /// Long enough to travel in pieces.
-    private var apps: Fields {
-        (1...12).reduce(Fields().with(1, 1_000_000).with(2, 30)) { list, number in
-            let app = Fields().with(1, "made-up-id-\(number)").with(2, 1).with(3, "Pretend app \(number)")
-            return list.with(3, app)
-        }
-    }
-
-    /// A page is its number, a title and rows; each row has a number, a type, a title and what a tap does. A page
-    /// that is not there is its number and a complaint.
-    private func page(_ number: UInt64?) -> Fields {
-        guard let number, let links = isEndless ? [number * 2 + 1000, number * 2 + 1001] : pages[number] else {
-            return Fields().with(1, number ?? 0).with(9, 1)
-        }
-        return links.enumerated().reduce(Fields().with(1, number).with(2, "Settings page \(number)")) { page, link in
-            let row = Fields().with(1, UInt64(link.offset)).with(2, 2).with(3, "Row title")
-            return page.with(3, row.with(4, Fields().with(1, link.element)))
-        }.with(3, Fields().with(1, 9).with(2, 1).with(3, "A row that leads nowhere"))
     }
 
     private mutating func reply(_ fields: Fields, to id: UInt16) {
