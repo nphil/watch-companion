@@ -86,7 +86,7 @@ struct ActivitiesView: View {
                         HeartInRing(row: row)
                     }
                 }
-                .matchedTransitionSource(id: row.id, in: zoom) { $0.clipShape(.circle) }
+                .matchedTransitionSource(id: row.id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: size / 2)) }
                 Text(row.title).font(.head(27, like: .title)).foregroundStyle(Color.ink).titleSize()
                     .multilineTextAlignment(.center).padding(.top, 12)
                 Text([words.day(row.day, today: book.today), row.distance.map(words.distance), words.length(row.length)]
