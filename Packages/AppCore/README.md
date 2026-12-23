@@ -8,6 +8,17 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   so that a launch without the watch can still send.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command
   does (`CommandHands`). Cancel the task of `send` when time runs out; what did not arrive goes next time.
+- `HealthService`: which kinds (`HealthKind`) are switched on and what Apple Health lacks, as neutral `HealthItem`s
+  for a `HealthWriting` (the app's HealthKit writer, a fake one in tests). `HealthPlan` makes the items:
+  - every item has an ID that is the same however often it is computed, and a version from the store's change
+    number; what was written of a day, night or workout is kept in the store, so what no longer holds is deleted;
+  - heart rate, breathing and blood oxygen go reading by reading; a removed reading rewrites its whole hour;
+  - steps, floors, distance and active energy are the increments of the day's running total in quarter hours of the
+    watch's local day; resting energy is spread evenly over the part of the day that passed;
+  - a workout carries its own distance, active energy (calories minus resting), heart rate and route, and the
+    day's quarter hours give that distance and energy up;
+  - each kind has its own position in the store's changes (`health.at`), so a kind switched on or allowed later
+    gets everything, in batches of a few hundred things; a run cut off goes on next time.
 
 ```sh
 ~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/AppCore --scratch-path "$CODY_SCRATCH/ac"
