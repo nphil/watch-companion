@@ -1,0 +1,110 @@
+name: TestFlight
+
+# Only in the private GitHub copy, started by hand. Every upload needs the owner's OK first.
+# Signs with the Apple Distribution certificate; xcodebuild registers the app ID and makes the profile through the
+# App Store Connect key. Secrets: DIST_CERT_P12 (base64), DIST_CERT_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to TestFlight (off = build, sign and check only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+
+jobs:
+  testflight:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Generate the project
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          xcodegen generate
+
+      - name: Install the certificate and the key
+        env:
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -e
+          umask 077
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          PW=$(openssl rand -hex 24)
+          echo "::add-mask::$PW"
+          security create-keychain -p "$PW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$PW" "$KC"
+          printf '%s' "$DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$DIST_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          echo "KEYCHAIN_PATH=$KC" >> "$GITHUB_ENV"
+          echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/asc" >> "$GITHUB_ENV"
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          TEAM=$(sed -nE 's/^DEVELOPMENT_TEAM_ID *= *([^ ]+).*/\1/p' Config/Brand.xcconfig)
+          echo "TEAM=$TEAM" >> "$GITHUB_ENV"
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive -derivedDataPath build/DD \
+            -allowProvisioningUpdates -authenticationKeyPath "$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            | tee archive.log | xcbeautify --quiet
+
+      - name: Export and check
+        run: |
+          set -eo pipefail
+          plutil -create xml1 build/ExportOptions.plist
+          plutil -insert method -string app-store-connect build/ExportOptions.plist
+          plutil -insert destination -string export build/ExportOptions.plist
+          plutil -insert signingStyle -string automatic build/ExportOptions.plist
+          plutil -insert teamID -string "$TEAM" build/ExportOptions.plist
+          # The profile requests go to Apple and time out now and then; a retry is cheap.
+          for attempt in 1 2 3; do
+            rm -rf build/export
+            if xcodebuild -exportArchive -archivePath build/App.xcarchive -exportPath build/export \
+                 -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates \
+                 -authenticationKeyPath "$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8" \
+                 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+                 | tee export.log | xcbeautify --quiet; then break; fi
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep $((attempt * 20))
+          done
+          unzip -q build/export/*.ipa -d build/verify
+          codesign --verify --deep --strict --verbose=2 build/verify/Payload/*.app
+          codesign -d --entitlements :- build/verify/Payload/*.app
+
+      - name: Upload to TestFlight
+        if: ${{ inputs.upload }}
+        run: xcrun altool --upload-app -f build/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Errors
+        if: failure()
+        run: |
+          cat archive.log export.log 2>/dev/null | grep -E 'error:|FAILED' | sort -u | head -60
+
+      - name: Remove the certificate and the key
+        if: always()
+        run: |
+          if [ -n "$KEYCHAIN_PATH" ]; then security delete-keychain "$KEYCHAIN_PATH" || true; fi
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/dist.p12"
