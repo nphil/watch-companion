@@ -32,6 +32,15 @@ struct AppPageView: View {
             Text("Its settings are deleted too.")
         }
         .onChange(of: isThere) { if isDeleting && !isThere { dismiss() } }
+        .settles("app", when: isDrawn(app))
+    }
+
+    /// For the pictures: the page shows the app, and the bar when one with a bar was asked for.
+    private func isDrawn(_ app: ListedApp?) -> Bool {
+        guard let app else { return false }
+        if Show.asked.value == nil { return true }
+        if case .moving? = app.button { return true }
+        return false
     }
 
     private func content(_ app: ListedApp) -> some View {
@@ -131,5 +140,6 @@ struct AppPageView: View {
         guard Show.asked.page == "maps" else { return }
         try? await Task.sleep(for: .milliseconds(600))
         reader.scrollTo("maps", anchor: .top)
+        Show.settled()
     }
 }

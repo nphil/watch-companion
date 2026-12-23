@@ -24,6 +24,7 @@ struct AppsView: View {
             .sheet(isPresented: $isAdding) { AddSourceSheet(book: book) }
             .task(id: book.watch.isConnected) { await model.appear() }
             .task { await showAsked() }
+            .settles("apps")
     }
 
     private var overview: some View {

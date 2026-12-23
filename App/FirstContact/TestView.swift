@@ -31,6 +31,7 @@ struct TestView: View {
         }
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
+        .settles("test")
     }
 }
 

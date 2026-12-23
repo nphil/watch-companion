@@ -54,6 +54,7 @@ struct TrainingView: View {
         .fadesUnderBar()
         .background(Color.ground)
         .navigationTitle("Training").navigationBarTitleDisplayMode(.inline)
+        .settles("training", when: page != nil)
         .task(id: book.edition) {
             let now = book.now
             page = await book.read { try $0.training(now: now) } ?? nil

@@ -1,75 +1,77 @@
-# One picture per line: file name, then the launch arguments. `look=light` switches the simulator, `wait=3` waits longer.
-today-dark -sample normal -page today wait=6
-today-light -sample normal -page today look=light wait=6
-up-dark -sample normal -page up wait=6
-up-light -sample normal -page up look=light wait=6
-sleep-dark -sample normal -page sleep wait=6
-sleep-light -sample normal -page sleep look=light wait=6
-activities-dark -sample normal -page acts wait=6
-activities-light -sample normal -page acts look=light wait=6
-hike-dark -sample normal -page hike wait=6
-hike-light -sample normal -page hike look=light wait=6
-run-dark -sample normal -page run wait=6
-run-light -sample normal -page run look=light wait=6
-watch-dark -sample normal -page watch wait=6
-watch-light -sample normal -page watch look=light wait=6
-battery-dark -sample normal -page battery wait=6
-battery-light -sample normal -page battery look=light wait=6
-home-dark -sample normal -page home wait=6
-home-light -sample normal -page home look=light wait=6
-settings-dark -sample normal -page settings wait=6
-settings-light -sample normal -page settings look=light wait=6
-settings-large -sample normal -page settings text=accessibility-large wait=6
-choices-dark -sample normal -page choices wait=6
-wheel-dark -sample normal -page wheel wait=6
-wheel-light -sample normal -page wheel look=light wait=6
-training-dark -sample normal -page training wait=6
-training-light -sample normal -page training look=light wait=6
-health-dark -sample normal -page health wait=6
-health-light -sample normal -page health look=light wait=6
-health-refused -sample normal -page health.1 wait=6
-test-dark -sample normal -page test wait=6
-test-light -sample normal -page test look=light wait=6
+# One picture per line: file name, then the launch arguments. `look=light` and `text=accessibility-large` switch the
+# simulator. A picture is taken when the app says its page stands still; `wait=20` is how long to wait for that at most,
+# where 10 seconds are too few.
+today-dark -sample normal -page today
+today-light -sample normal -page today look=light
+up-dark -sample normal -page up
+up-light -sample normal -page up look=light
+sleep-dark -sample normal -page sleep
+sleep-light -sample normal -page sleep look=light
+activities-dark -sample normal -page acts
+activities-light -sample normal -page acts look=light
+hike-dark -sample normal -page hike
+hike-light -sample normal -page hike look=light
+run-dark -sample normal -page run
+run-light -sample normal -page run look=light
+watch-dark -sample normal -page watch
+watch-light -sample normal -page watch look=light
+battery-dark -sample normal -page battery
+battery-light -sample normal -page battery look=light
+home-dark -sample normal -page home
+home-light -sample normal -page home look=light
+settings-dark -sample normal -page settings
+settings-light -sample normal -page settings look=light
+settings-large -sample normal -page settings text=accessibility-large
+choices-dark -sample normal -page choices
+wheel-dark -sample normal -page wheel
+wheel-light -sample normal -page wheel look=light
+training-dark -sample normal -page training
+training-light -sample normal -page training look=light
+health-dark -sample normal -page health
+health-light -sample normal -page health look=light
+health-refused -sample normal -page health.1
+test-dark -sample normal -page test
+test-light -sample normal -page test look=light
 new-dark -sample new -page new
 new-light -sample new -page new look=light
-today-430 -sample normal -page today.430 wait=6
-hike-held -sample normal -page hike.46 wait=6
+today-430 -sample normal -page today.430
+hike-held -sample normal -page hike.46
 new-searching -sample new -page new.1
 new-connecting -sample new -page new.2
 new-connected -sample new -page new.3
 new-notallowed -sample new -page new.5
-fresh-today -sample fresh -page today wait=6
-fresh-acts -sample fresh -page acts wait=6
-fresh-watch -sample fresh -page watch wait=6
-nosleep-today -sample nosleep -page today.200 wait=6
-nosleep-sleep -sample nosleep -page sleep wait=6
-away-today -sample away -page today wait=6
-away-watch -sample away -page watch wait=6
-syncing-today -sample syncing -page today wait=6
-nohome-home -sample nohome -page home wait=6
-nohome-watch -sample nohome -page watch wait=6
-today-large -sample normal -page today text=accessibility-large wait=6
-training-large -sample normal -page training text=accessibility-large wait=6
-watch-large -sample normal -page watch text=accessibility-large wait=6
-sleep-large -sample normal -page sleep text=accessibility-large wait=6
-apps-dark -sample normal -page apps wait=6
-apps-light -sample normal -page apps look=light wait=6
-apps-large -sample normal -page apps text=accessibility-large wait=6
-app-dark -sample normal -page app wait=6
-app-light -sample normal -page app look=light wait=6
-app-large -sample normal -page app text=accessibility-large wait=6
-source-dark -sample normal -page source wait=6
-source-light -sample normal -page source look=light wait=6
-source-large -sample normal -page source text=accessibility-large wait=6
-add-source-dark -sample normal -page addsource wait=6
-add-source-light -sample normal -page addsource look=light wait=6
-add-source-large -sample normal -page addsource text=accessibility-large wait=6
-maps-dark -sample normal -page maps wait=6
-maps-light -sample normal -page maps look=light wait=6
-maps-large -sample normal -page maps text=accessibility-large wait=6
-add-map-dark -sample normal -page addmap wait=6
-add-map-light -sample normal -page addmap look=light wait=6
-add-map-large -sample normal -page addmap text=accessibility-large wait=6
-app-updating -sample normal -page app.60 wait=6
-apps-away -sample away -page apps wait=6
-apps-fresh -sample fresh -page apps wait=6
+fresh-today -sample fresh -page today
+fresh-acts -sample fresh -page acts
+fresh-watch -sample fresh -page watch
+nosleep-today -sample nosleep -page today.200
+nosleep-sleep -sample nosleep -page sleep
+away-today -sample away -page today
+away-watch -sample away -page watch
+syncing-today -sample syncing -page today
+nohome-home -sample nohome -page home
+nohome-watch -sample nohome -page watch
+today-large -sample normal -page today text=accessibility-large
+training-large -sample normal -page training text=accessibility-large
+watch-large -sample normal -page watch text=accessibility-large
+sleep-large -sample normal -page sleep text=accessibility-large
+apps-dark -sample normal -page apps
+apps-light -sample normal -page apps look=light
+apps-large -sample normal -page apps text=accessibility-large
+app-dark -sample normal -page app
+app-light -sample normal -page app look=light
+app-large -sample normal -page app text=accessibility-large
+source-dark -sample normal -page source
+source-light -sample normal -page source look=light
+source-large -sample normal -page source text=accessibility-large
+add-source-dark -sample normal -page addsource
+add-source-light -sample normal -page addsource look=light
+add-source-large -sample normal -page addsource text=accessibility-large
+maps-dark -sample normal -page maps
+maps-light -sample normal -page maps look=light
+maps-large -sample normal -page maps text=accessibility-large
+add-map-dark -sample normal -page addmap
+add-map-light -sample normal -page addmap look=light
+add-map-large -sample normal -page addmap text=accessibility-large
+app-updating -sample normal -page app.60
+apps-away -sample away -page apps
+apps-fresh -sample fresh -page apps

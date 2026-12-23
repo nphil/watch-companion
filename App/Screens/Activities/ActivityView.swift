@@ -60,6 +60,7 @@ struct ActivityView: View {
             isHeld = false
         }
         .sensoryFeedback(.selection, trigger: isHeld)
+        .settles("hike", "run", when: page != nil)
     }
 
     private var times: String {

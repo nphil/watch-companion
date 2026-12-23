@@ -22,6 +22,7 @@ struct SourceView: View {
         .background(Color.ground)
         .navigationTitle(source?.name ?? "")
         .navigationBarTitleDisplayMode(.large)
+        .settles("source", when: source != nil)
         .confirmationDialog("Its apps stay on your watch.", isPresented: $asksToRemove, titleVisibility: .visible) {
             Button("Remove source", role: .destructive) {
                 dismiss()
@@ -118,6 +119,7 @@ struct AddSourceSheet: View {
             }
         }
         .onChange(of: link) { problem = nil }
+        .settles("addsource")
     }
 
     private var field: some View {

@@ -68,10 +68,16 @@ struct TodayView: View {
     private func open() async {
         let asked = Show.asked
         guard asked.page != nil else { return }
-        while model.ring.range == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        while !model.isRead { try? await Task.sleep(for: .milliseconds(50)) }
         switch asked.page {
-        case "today": if let minute = asked.value { model.time.go(to: Double(Clock.day(of: book.now)) * 1440 + minute) }
-        case "up": lift.settle(open: true)
+        case "today":
+            if let minute = asked.value { model.time.go(to: Double(Clock.day(of: book.now)) * 1440 + minute) }
+            // The ring turns there.
+            while !model.time.isResting { try? await Task.sleep(for: .milliseconds(50)) }
+            Show.settled()
+        case "up":
+            lift.settle(open: true)
+            Show.settled()
         case "sleep": opened = .sleep
         case "training": opened = .training
         default: break

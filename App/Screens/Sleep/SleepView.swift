@@ -33,6 +33,7 @@ struct SleepView: View {
         .background(Color.ground)
         .navigationTitle("Sleep").navigationBarTitleDisplayMode(.inline)
         .task(id: book.edition) { await load() }
+        .settles("sleep", when: page != nil)
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
         .sensoryFeedback(.selection, trigger: heldStage) { $0 != nil && $1 != nil }
         .task(id: touches) {

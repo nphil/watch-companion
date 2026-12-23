@@ -10,6 +10,8 @@ final class TodayModel {
     private(set) var training: TrainingPage?
     /// Goes up when the ring's data changed.
     private(set) var version = 0
+    /// The store answered once, with data or without.
+    @ObservationIgnored private(set) var isRead = false
     private(set) var measures = Ring().measures
     var measure = Measure.heart
     let time: RingTime
@@ -37,6 +39,7 @@ final class TodayModel {
         // Before the first data the ring is empty and stands at this minute.
         if ring.range == nil { time.set(book.now...book.now, jumps: true) }
         self.edition = edition
+        isRead = true
         if book.edition != edition { await load(book) }
     }
 

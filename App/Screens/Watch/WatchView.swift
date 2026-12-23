@@ -11,6 +11,8 @@ struct WatchView: View {
     var health: HealthModel
 
     @State private var battery: BatteryPage?
+    /// The battery's history was asked for once, with or without an answer.
+    @State private var isRead = false
     @State private var answer: String?
     @State private var asksToRemove = false
     @State private var path: [Page] = []
@@ -29,6 +31,7 @@ struct WatchView: View {
             .task { book.refreshCalendar() }
             .task(id: book.edition) { await load() }
             .task { await showAsked() }
+            .settles("watch", when: isRead)
     }
 
     // Cut small, with the types written out: in one piece Apple's compiler gives up on this page.
@@ -157,6 +160,7 @@ struct WatchView: View {
 
     private func load() async {
         battery = await book.read { try $0.battery() } ?? nil
+        isRead = true
         await health.refresh()
     }
 

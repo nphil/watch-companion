@@ -23,4 +23,28 @@ struct Show: Sendable {
         #endif
         return show
     }()
+
+    /// Things still being made that a picture would miss, like the map under a route.
+    @MainActor static var unfinished = 0
+    @MainActor private static var hasSettled = false
+
+    /// For the pictures: the asked page is open and shows what it has. Once its animation is over, and nothing is
+    /// unfinished, the app writes the file `settled` into its temporary folder: the cue for `tools/pictures.py`.
+    /// Only the first call counts, and only after `-sample`.
+    @MainActor
+    static func settled(after animation: Duration = .seconds(1)) {
+        #if DEBUG
+        guard asked.sample != nil, !hasSettled else { return }
+        hasSettled = true
+        // A task of its own: the page's would end with it, and cut the wait short.
+        Task {
+            try? await Task.sleep(for: animation)
+            if unfinished > 0 {
+                while unfinished > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+                try? await Task.sleep(for: .milliseconds(400))  // it fades in
+            }
+            try? Data().write(to: URL.temporaryDirectory.appending(path: "settled"))
+        }
+        #endif
+    }
 }

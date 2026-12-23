@@ -189,3 +189,13 @@ extension Words {
         time(Clock.minute(Int(date.timeIntervalSince1970), offset: TimeZone.current.secondsFromGMT(for: date)))
     }
 }
+
+extension View {
+    /// For the pictures: once this page, asked for under one of `names`, has what it shows, it counts as settled after
+    /// its animation (`Show.settled`).
+    func settles(_ names: String..., when isReady: Bool = true, after animation: Duration = .seconds(1)) -> some View {
+        task(id: isReady) {
+            if isReady, let page: String = Show.asked.page, names.contains(page) { Show.settled(after: animation) }
+        }
+    }
+}

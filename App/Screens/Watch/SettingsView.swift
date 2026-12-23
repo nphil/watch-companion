@@ -30,6 +30,7 @@ struct SettingsView: View {
             .onAppear { model.appeared(address.page) }
             .onDisappear { model.disappeared(address.page) }
             .onChange(of: model.leaving, initial: true) { leave() }
+            .settles("settings", when: page != nil)
     }
 
     private func heading(of page: SettingsPage?) -> String {
@@ -558,6 +559,7 @@ struct ChoicesView: View {
         .onChange(of: isGone, initial: true) { if isGone { dismiss() } }  // the watch no longer has this choice
         .onAppear { book.settings.appeared(page) }
         .onDisappear { book.settings.disappeared(page) }
+        .settles("choices", when: !isGone)
     }
 
     private var found: SettingsRow? { book.settings.page(page)?.row(row) }

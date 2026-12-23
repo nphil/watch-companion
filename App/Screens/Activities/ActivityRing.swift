@@ -98,6 +98,8 @@ struct RouteMap: View {
                 $0.userInterfaceStyle = colorScheme == .dark ? .dark : .light
                 $0.displayScale = 3
             }
+            Show.unfinished += 1
+            defer { Show.unfinished -= 1 }
             guard let made = await Self.picture(of: square, looks: looks), !Task.isCancelled else { return }
             Self.pictures.setObject(made, forKey: key)
             withAnimation(.easeOut(duration: 0.25)) { picture = made }

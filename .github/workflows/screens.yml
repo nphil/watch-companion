@@ -14,6 +14,11 @@ on:
       - tools/pictures.*
       - .github/workflows/screens.yml
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only these pictures (names or their beginnings, like apps or today-dark, spaces between). Empty takes all.
+        type: string
+        required: false
 
 concurrency:
   group: screens-${{ github.ref }}
@@ -46,7 +51,9 @@ jobs:
         run: |
           grep -E ':[0-9]+:[0-9]+: (error|warning): |error: ' build.log | sort -u | head -120
       - name: Take the pictures
-        run: python3 -B tools/pictures.py build/DD/Build/Products/Debug-iphonesimulator/*.app build/pictures
+        env:
+          ONLY: ${{ inputs.only }}
+        run: python3 -B tools/pictures.py build/DD/Build/Products/Debug-iphonesimulator/*.app build/pictures "$ONLY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

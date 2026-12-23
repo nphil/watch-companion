@@ -52,6 +52,7 @@ struct HomeView: View {
         .fadesUnderBar()
         .background(Color.ground)
         .navigationTitle("Home Assistant").navigationBarTitleDisplayMode(.inline)
+        .settles("home")
     }
 
     private var again: some View {

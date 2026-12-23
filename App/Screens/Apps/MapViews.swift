@@ -86,6 +86,7 @@ struct AddMapView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .task { await book.apps.loadCatalog(catalog) }
+            .settles("addmap", when: found != nil)
     }
 
     private func content(_ found: [OfferedMap]?) -> some View {

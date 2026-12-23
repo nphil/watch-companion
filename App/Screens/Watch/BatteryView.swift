@@ -41,6 +41,7 @@ struct BatteryView: View {
         .background(Color.ground)
         .navigationTitle("Battery").navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: held.map { Clock.day(of: $0) })
+        .settles("battery")
     }
 
     private var title: String {

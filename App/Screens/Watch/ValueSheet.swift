@@ -66,6 +66,7 @@ struct ValueSheet: View {
                 .toolbar { buttons }
         }
         .presentationDetents([.medium])
+        .settles("wheel")
     }
 
     @ToolbarContentBuilder

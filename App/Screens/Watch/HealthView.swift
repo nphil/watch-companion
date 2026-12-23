@@ -28,6 +28,7 @@ struct HealthView: View {
         .background(Color.ground)
         .navigationTitle("Apple Health").navigationBarTitleDisplayMode(.inline)
         .task { await health.refresh() }
+        .settles("health")
     }
 }
 

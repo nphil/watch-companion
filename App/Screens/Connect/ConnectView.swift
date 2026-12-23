@@ -54,6 +54,7 @@ struct ConnectView: View {
         .overlay(alignment: .top) { corners(step) }
         .animation(.page, value: step).animation(.page, value: takesLong)
         .sensoryFeedback(trigger: step) { $1 == .connected ? .success : nil }
+        .settles("new", after: .seconds(1.5))  // the arriving ring takes 1.1 s
         .onChange(of: step) { AccessibilityNotification.Announcement(title($1)).post() }
         .task { if link.watchID == nil, Show.asked.sample == nil { book.prepareSample() } }
         .task(id: step == .searching) {

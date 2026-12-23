@@ -64,8 +64,12 @@ struct ActivitiesView: View {
         }
         .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
         .task(id: chosen) { await show() }
+        .settles("acts", "activity", when: isDrawn)
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
     }
+
+    /// The week and the chosen activity's ring are there, or it is known that there are none.
+    private var isDrawn: Bool { hero != nil || rows?.isEmpty == true }
 
     private func load() async {
         let limit = limit, now = book.now
