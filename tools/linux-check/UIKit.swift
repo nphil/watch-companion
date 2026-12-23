@@ -19,6 +19,14 @@ open class UIImage: NSObject, @unchecked Sendable {
     nonisolated public override init() {}
     public class var shared: UIApplication { UIApplication() }
     open var applicationState: State { .active }
+    open func beginBackgroundTask(
+        withName name: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil
+    ) -> UIBackgroundTaskIdentifier { .invalid }
+    open func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {}
+}
+
+public struct UIBackgroundTaskIdentifier: Equatable, Sendable {
+    public static let invalid = UIBackgroundTaskIdentifier()
 }
 
 // In Foundation on Apple's systems.

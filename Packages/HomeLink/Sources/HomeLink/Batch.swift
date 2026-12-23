@@ -18,13 +18,13 @@ struct Batch {
     static let replacedAfter = 13 * 86400
     /// Home Assistant drops what is older than 400 days.
     static let oldest = 399 * 86400
-    /// Nil when nothing is pending. `limit` is the size aimed for in bytes.
-    static func next(from store: WatchStore, now: Int, limit: Int) throws -> Batch? {
+    /// Nil when nothing is pending. `limit` is the size aimed for in bytes. What is not of `kinds` counts as sent.
+    static func next(from store: WatchStore, now: Int, limit: Int, kinds: Set<DataKind>) throws -> Batch? {
         var most = 5000
         while true {
             let pending = try store.pending(.homeAssistant, limit: most)
             if pending.isEmpty { return nil }
-            guard let batch = try build(pending, from: store, now: now, limit: limit) else { return nil }
+            guard let batch = try build(pending, from: store, now: now, limit: limit, kinds: kinds) else { return nil }
             if batch.content.isEmpty {
                 // Nothing in it that Home Assistant takes.
                 try store.confirm(.homeAssistant, through: batch.through)
@@ -36,7 +36,8 @@ struct Batch {
         }
     }
 
-    private static func build(_ pending: [Change], from store: WatchStore, now: Int, limit: Int) throws -> Batch? {
+    private static func build(_ pending: [Change], from store: WatchStore, now: Int, limit: Int,
+                              kinds: Set<DataKind>) throws -> Batch? {
         let cursor = try store.confirmed(.homeAssistant)
         var series: [Metric: [Int: [Point]]] = [:]
         var daily: [Daily] = [], sleep: [SleepEntry] = [], activities: [ActivityEntry] = []
@@ -47,7 +48,7 @@ struct Batch {
         for change in pending {
             switch change.item {
             case .samples(let metric, let hour):
-                guard hour >= (now - oldest) / 3600 else { break }
+                guard kinds.contains(DataKind(metric)), hour >= (now - oldest) / 3600 else { break }
                 guard let chunk = try store.chunks(metric, hours: hour...hour).first else { break }
                 if hour < (now - replacedAfter) / 3600 || chunk.removedAt > cursor {
                     if let range = replaced {
@@ -65,17 +66,17 @@ struct Batch {
                     series[.utcOffset, default: [:]][hour] = zone.points
                 }
             case .day(let day):
-                if let record = try store.day(day).flatMap(Daily.init) {
+                if let record = try store.day(day).flatMap({ Daily($0, kinds: kinds) }) {
                     daily.append(record)
                     size += 250
                 }
             case .night(let id):
-                if let night = try store.night(id: id) {
+                if kinds.contains(.sleep), let night = try store.night(id: id) {
                     sleep.append(SleepEntry(night))
                     size += 300 + night.stages.count * 32
                 }
             case .activity(let id):
-                if let activity = try store.activity(id: id) {
+                if kinds.contains(.activities), let activity = try store.activity(id: id) {
                     activities.append(ActivityEntry(activity))
                     size += 300
                 }
@@ -145,7 +146,7 @@ private struct Daily: Encodable {
     var hrv: HRV?
 
     /// Nil when the day has nothing but running totals, which travel as series.
-    init?(_ day: DayRecord) {
+    init?(_ day: DayRecord, kinds: Set<DataKind>) {
         let parts = day.day.components
         let numbers = (parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
         date = String(format: "%04d-%02d-%02d", numbers.0, numbers.1, numbers.2)
@@ -161,6 +162,8 @@ private struct Daily: Encodable {
             return HRV(last_night_avg: $0.lastNight, weekly_avg: $0.weeklyAverage, baseline_low: $0.baselineLow,
                        baseline_high: $0.baselineHigh, status: status)
         }
+        if !kinds.contains(.heart) { (resting_hr, hrv) = (nil, nil) }
+        if !kinds.contains(.steps) { (step_goal, total_kcal) = (nil, nil) }
         if resting_hr == nil, step_goal == nil, total_kcal == nil, hrv == nil { return nil }
     }
 }

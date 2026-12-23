@@ -52,6 +52,9 @@ public struct PretendGarmin: Sendable {
     package var refuses: Set<UInt16> = []
     package var damages: Set<UInt16> = []
     package var stallsOn: UInt16?
+    /// Whether it rings when asked to, and for how many seconds it is ringing now.
+    package var canRing = true
+    package private(set) var ringing: Int?
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -218,10 +221,26 @@ public struct PretendGarmin: Sendable {
         var reader = ByteReader(message.payload)
         guard let piece = try? StructuredExchange.Piece(message.kind, &reader) else { return }
         answer(message.kind, piece.receipt(.kept))
-        guard let whole = exchange.collect(piece), Fields(whole[...])?[8]?.has(2) == true else { return }
-        let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
-        let reply = exchange.begin(Fields().with(8, Fields().with(3, level)).bytes, answering: piece.id)
-        say(reply.kind, reply.payload)
+        guard let whole = exchange.collect(piece), let fields = Fields(whole[...]) else { return }
+        if fields[8]?.has(2) == true {
+            let level = Fields().with(1, 1).with(2, UInt64(profile.batteryPercent)).with(3, 0)
+            reply(Fields().with(8, Fields().with(3, level)), to: piece.id)
+        }
+        if let find = fields[12] {
+            let status = Fields().with(1, canRing ? 100 : 200)
+            if let start = find[1] {
+                if canRing { ringing = start.number(1).map { Int($0) } }
+                reply(Fields().with(12, Fields().with(2, status)), to: piece.id)
+            } else if find.has(3) {
+                ringing = nil
+                reply(Fields().with(12, Fields().with(4, status)), to: piece.id)
+            }
+        }
+    }
+
+    private mutating func reply(_ fields: Fields, to id: UInt16) {
+        let piece = exchange.begin(fields.bytes, answering: id)
+        say(piece.kind, piece.payload)
     }
 
     private mutating func answer(_ kind: Message.Kind, _ extra: [UInt8] = []) {

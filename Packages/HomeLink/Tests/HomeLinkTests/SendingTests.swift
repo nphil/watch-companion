@@ -83,6 +83,29 @@ struct SendingTests {
         }
     }
 
+    @Test func aSwitchedOffKindStaysHereAndArrivesWhenSwitchedOnAgain() async throws {
+        let scratch = try Scratch(), home = FakeHome()
+        try scratch.store.importFile(monitoring(day: 1, upTo: 600), defaultUTCOffset: 0)
+        let link = try link(scratch)
+        try await link.choose([.heart, .sleep, .activities, .battery])
+        #expect(try await link.sync(device: device, over: home).outcome == .delivered)
+        try scratch.store.importFile(monitoring(day: 1, upTo: 1200), defaultUTCOffset: 0)
+        #expect(try await link.sync(device: device, over: home).outcome == .delivered)
+        #expect(await home.series()["heart_rate"]?.count == 20)
+        let early = await home.series()
+        #expect(early["steps_day"] == nil && early["tz_offset_min"] == nil)
+        #expect(try scratch.store.pending(.homeAssistant, limit: 1).isEmpty)
+        let hello = try #require(json(await home.taken).first)
+        #expect(hello["capabilities"] as? [String] == ["heart_rate"])
+
+        // The app is started again with the kind switched on.
+        let again = try self.link(scratch)
+        try await again.choose(Set(DataKind.allCases))
+        #expect(try await again.sync(device: device, over: home).outcome == .delivered)
+        #expect(await home.series()["steps_day"] == (try stored(scratch.store, .steps)))
+        #expect(await home.series()["tz_offset_min"] == (try stored(scratch.store, .utcOffset)))
+    }
+
     @Test func theEncryptedAddressComesFirst() async throws {
         let scratch = try Scratch(), home = FakeHome(), link = try link(scratch)
         _ = try await link.sync(device: device, over: home)

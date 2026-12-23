@@ -98,6 +98,16 @@ public struct GarminConversation: WatchConversation {
         ask(Fields().with(8, Fields().with(2, Fields())))
     }
 
+    public mutating func findWatch(seconds: Int) {
+        guard stage == .ready else { return }
+        ask(Fields().with(12, Fields().with(1, Fields().with(1, UInt64(max(1, seconds))))))
+    }
+
+    public mutating func stopFinding() {
+        guard stage == .ready else { return }
+        ask(Fields().with(12, Fields().with(3, Fields())))
+    }
+
     /// Offers the watch's FIT files; its other files are of no use to the app.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double) {
         guard stage == .ready, sync == nil else { return }
@@ -340,6 +350,9 @@ public struct GarminConversation: WatchConversation {
         if let status = fields[8]?[3], status.number(1) == 1, let percent = status.number(2), percent <= 100 {
             events.append(.battery(Battery(percent: Int(percent))))
         }
+        // The answer to starting or stopping the ringing: 100 is fine.
+        if let started = fields[12]?[2]?.number(1) { events.append(.find(started == 100 ? .ringing : .failed)) }
+        if let stopped = fields[12]?[4]?.number(1) { events.append(.find(stopped == 100 ? .stopped : .failed)) }
     }
 
     /// News that needs no reply. False for anything we do not know.

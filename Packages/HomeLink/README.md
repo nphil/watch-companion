@@ -7,6 +7,7 @@ made the one it speaks for.
 ```swift
 let pairing = try Pairing(link: scannedText)          // keep it; `key` belongs in the Keychain, never in a log
 let link = try HomeLink(store: store, pairing: pairing)   // one per app
+try await link.choose([.heart, .sleep])                  // the rest stays on the phone; all of them by default
 
 let verdict = try await link.sync(device: device, watchSynced: time, over: URLSessionTransport())
 for command in verdict.commands { /* do it */ try await link.finished(command.id, .done) }
@@ -29,6 +30,9 @@ let result = try await link.run(item.id, command: "toggle", confirmed: true, ove
   deletes what it covers and may know more than a new phone does. Data older than 399 days is not sent.
 - A command is recorded before the app gets it and never handed out twice, also across restarts. One that was
   not reported when the app went away is reported as failed ("interrupted").
+- `choose` says which kinds (`DataKind`) go there. What is left out counts as sent; a kind switched on again moves
+  the position back to where it was switched off, so it arrives after all (the rest of that stretch is sent again,
+  which Home Assistant takes as the same).
 - Actions are never queued: they are sent at once or reported as not run.
 - An `https` address is tried first, then the other; between two alike the one that answered last. A plain `http`
   address can be a stranger's machine on another network: before anything personal goes there it must answer an

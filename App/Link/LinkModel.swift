@@ -1,6 +1,9 @@
+import AppCore
+import Foundation
 import Observation
 import UIKit
 import WatchLink
+import WatchStore
 
 /// The watch as the screens see it.
 @MainActor
@@ -12,15 +15,21 @@ final class LinkModel {
     private(set) var watchID: UUID?
     /// The brand of the chosen watch; before one is chosen, the one on offer.
     private(set) var kind: WatchKind
-    private(set) var identity: WatchIdentity?
+    /// The watch's name, also while it is away.
+    private(set) var name: String?
+    /// The level last read, also while the watch is away.
     private(set) var battery: Int?
     private(set) var sharesNotifications: Bool?
     private(set) var problem: String?
     private(set) var isPicking = false
     /// Files fetched and files wanted in the sync under way.
     private(set) var fetching: (done: Int, of: Int)?
-    private(set) var today: TodayReading?
-    let shelf = FileShelf()
+    /// When the watch was last read completely.
+    private(set) var lastSync: Date?
+    /// Until when the watch rings, after `ringWatch`.
+    private(set) var ringingUntil: Date?
+    /// Goes up whenever stored data changed: the cue to `read` again.
+    private(set) var dataVersion = 0
     let journal = Journal()
     let trial = Trial()
 
@@ -36,11 +45,18 @@ final class LinkModel {
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var picker: WatchPicker?
     @ObservationIgnored private var isFirstPairing = false
+    @ObservationIgnored private let stores: Stores
+    @ObservationIgnored private var store: WatchStore?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var changes: Task<Void, Never>?
+
+    private static let ringSeconds = 30
 
     private enum Key {
         static let watch = "watch"
         static let kind = "watchKind"
         static let offersNotifications = "offersNotifications"
+        static let serial = "watchSerial"
     }
 
     private init() {
@@ -52,7 +68,9 @@ final class LinkModel {
         let (reports, inbox) = AsyncStream.makeStream(of: WatchRadio.Report.self)
         let phone = Phone(name: UIDevice.current.name, maker: "Apple", model: UIDevice.current.model,
                           locale: Locale.current.identifier(.icu).split(separator: "@").first.map(String.init) ?? "en_US")
-        radio = WatchRadio(phone: phone, kind: kind, shelf: shelf) { inbox.yield($0) }
+        let stores = Stores(in: .applicationSupportDirectory.appending(path: "watches", directoryHint: .isDirectory))
+        self.stores = stores
+        radio = WatchRadio(phone: phone, kind: kind, stores: stores) { inbox.yield($0) }
         Task { for await report in reports { self.receive(report) } }
     }
 
@@ -61,8 +79,8 @@ final class LinkModel {
         let isBackground = UIApplication.shared.applicationState == .background
         journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
+        openRemembered()
         if watchID != nil { startRadio() }
-        readToday()
         let picker = WatchPicker { [weak self] in self?.receive($0) }
         picker.activate()
         self.picker = picker
@@ -89,6 +107,59 @@ final class LinkModel {
     func readBattery() { radio.readBattery() }
     func reconnect() { radio.restart() }
     func askToShareNotifications() { radio.askToShareNotifications() }
+
+    /// Makes the watch ring or vibrate for a while. False when no watch did.
+    @discardableResult
+    func ringWatch() async -> Bool {
+        let isRinging = await radio.findWatch(seconds: Self.ringSeconds)
+        journal.note("Ring the watch: \(isRinging ? "ringing" : "no watch answered")")
+        return isRinging
+    }
+
+    func stopRinging() { radio.stopFinding() }
+
+    /// Starts a sync. False when no watch is connected.
+    @discardableResult
+    func syncNow() async -> Bool { await radio.syncNow() }
+
+    /// Reads from the watch's data, off the main thread. Nil while there is none or when reading fails.
+    func read<Value: Sendable>(_ read: @escaping @Sendable (WatchStore) throws -> Value) async -> Value? {
+        guard let store else { return nil }
+        return await Task.detached(priority: .userInitiated) { try? read(store) }.value
+    }
+
+    /// What Home Assistant is sent from. Waits for the data to be opened.
+    func homeSource() async -> HomeService.Source? {
+        await opening?.value
+        return store.map { HomeService.Source(store: $0, isConnected: phase == .ready) }
+    }
+
+    // MARK: The watch's data
+
+    /// The data of the watch met last, so that it is there before the watch is, also in the background.
+    private func openRemembered() {
+        guard watchID != nil, let serial = UserDefaults.standard.string(forKey: Key.serial) else { return }
+        let (stores, reader) = (stores, kind.reader)
+        opening = Task {
+            let found = await Task.detached { () -> (WatchStore, KnownWatch?)? in
+                guard let store = try? stores.store(serial: serial, reader: reader) else { return nil }
+                return (store, store.knownWatch)
+            }.value
+            if let found, watchID != nil, store == nil { adopt(found.0, found.1) }
+        }
+    }
+
+    private func adopt(_ store: WatchStore, _ known: KnownWatch?) {
+        name = name ?? known?.device.name
+        battery = battery ?? known?.device.battery?.percent
+        lastSync = known?.synced ?? lastSync
+        guard store !== self.store else { return }
+        self.store = store
+        dataVersion += 1
+        changes?.cancel()
+        let updates = store.updates()
+        changes = Task { for await _ in updates { dataVersion += 1 } }
+    }
 
     // MARK: What happened
 
@@ -117,8 +188,12 @@ final class LinkModel {
             use(watch, isFirstPairing: way == .newPairing)
         case .removed:
             radio.stop()
-            (watchID, identity, battery, sharesNotifications) = (nil, nil, nil, nil)
+            (watchID, name, battery, sharesNotifications) = (nil, nil, nil, nil)
+            (store, lastSync, ringingUntil) = (nil, nil, nil)
+            changes?.cancel()
+            dataVersion += 1
             UserDefaults.standard.removeObject(forKey: Key.watch)
+            UserDefaults.standard.removeObject(forKey: Key.serial)
         case .note(let text):
             journal.note(text)
         }
@@ -128,6 +203,7 @@ final class LinkModel {
         switch report {
         case .phase(let phase):
             self.phase = phase
+            if phase != .ready { ringingUntil = nil }
             journal.note("Link: \(phase)")
             trial.link(is: phase)
         case .sharesNotifications(let shares):
@@ -135,8 +211,16 @@ final class LinkModel {
             journal.note("Notifications shared by iOS: \(shares)")
         case .note(let text):
             journal.note(text)
+        case .store(let store, let known):
+            adopt(store, known)
+        case .synced(let time):
+            lastSync = time
+            HomeModel.shared.send(.synced)
+        case .awake:
+            HomeModel.shared.send(.wake)
         case .event(.identified(let watch)):
-            identity = watch
+            name = watch.name
+            UserDefaults.standard.set(watch.serial, forKey: Key.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
@@ -144,6 +228,8 @@ final class LinkModel {
             journal.note(line)
         case .event(.failed(let failure)):
             journal.note("Conversation ended: \(failure)")
+        case .event(.find(let result)):
+            ringingUntil = result == .ringing ? .now.addingTimeInterval(Double(Self.ringSeconds)) : nil
         case .event(.ready):
             isFirstPairing = false
         case .event(.sync(let event)):
@@ -170,17 +256,9 @@ final class LinkModel {
             fetching = nil
             journal.note("Sync: finished")
             trial.filesWereFetched()
-            readToday()
         case .failed:
             fetching = nil
             journal.note("Sync: cut off")
-        }
-    }
-
-    private func readToday() {
-        Task {
-            let shelf = shelf, reader = kind.reader
-            today = await Task.detached { TodayReading(shelf.recent(days: 3), reader: reader) }.value
         }
     }
 }

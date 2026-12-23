@@ -5,7 +5,8 @@ Linux.
 
 - **`GarminLink`**: the Bluetooth conversation, `GarminConversation`, a `WatchConversation` of `WatchLink`:
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
-  It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`.
+  It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
+  watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings.

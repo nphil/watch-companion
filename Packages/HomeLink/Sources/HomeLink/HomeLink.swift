@@ -30,17 +30,16 @@ public actor HomeLink {
         var capabilities: Set<String> = []
         var actionsRev: String?
         var batchLimit = HomeLink.batchLimit
+        /// Kinds switched off, each with the last change sent before that.
+        var off: [DataKind: Int] = [:]
     }
 
     /// The contract allows 2 MiB; smaller pieces get through a poor connection.
     static let batchLimit = 500_000
     private static let stateKey = "home.state"
 
-    public init(store: WatchStore, pairing: Pairing) throws {
-        try self.init(store: store, pairing: pairing, now: { Int(Date().timeIntervalSince1970) })
-    }
-
-    init(store: WatchStore, pairing: Pairing, now: @escaping @Sendable () -> Int) throws {
+    public init(store: WatchStore, pairing: Pairing,
+                now: @escaping @Sendable () -> Int = { Int(Date().timeIntervalSince1970) }) throws {
         (self.store, self.pairing, self.now) = (store, pairing, now)
         let saved = try store.value(for: Self.stateKey)
             .flatMap { try? JSONDecoder().decode(State.self, from: Data($0.utf8)) }
@@ -58,6 +57,24 @@ public actor HomeLink {
         if state != saved { try store.set(try Batch.encode(state), for: Self.stateKey) }
     }
 
+    // MARK: What goes there
+
+    private var kinds: Set<DataKind> { Set(DataKind.allCases).subtracting(state.off.keys) }
+
+    /// Only these kinds are sent from now on; all of them until this is called. A kind switched on again gets what
+    /// was left out.
+    public func choose(_ kinds: Set<DataKind>) throws {
+        let before = state.off
+        for kind in DataKind.allCases {
+            if !kinds.contains(kind) {
+                if state.off[kind] == nil { state.off[kind] = try store.confirmed(.homeAssistant) }
+            } else if let since = state.off.removeValue(forKey: kind) {
+                try store.rewind(.homeAssistant, to: since)
+            }
+        }
+        if state.off != before { try save() }
+    }
+
     // MARK: One message at a time
 
     /// The next message to send, nil when there is nothing to say. `ping` asks for one even then, to report
@@ -69,26 +86,28 @@ public actor HomeLink {
             state.capabilities.formUnion(capabilities)
             try save()
         }
+        var device = device
+        if !kinds.contains(.battery) { device.battery = nil }
         var about = device
         (about.battery, about.link) = (nil, nil)
-        let names = state.capabilities.sorted()
+        let names = state.capabilities.subtracting(state.off.keys.flatMap(\.capabilities)).sorted()
         let hello = Pairing.sha256(Data((try Batch.encode(about) + names.joined(separator: ",")).utf8))
-        let device = try Batch.encode(device)
+        let json = try Batch.encode(device)
 
         if state.hello != hello {
-            var outgoing = try message(.hello, ["\"device\":\(device)", "\"capabilities\":\(try Batch.encode(names))"])
+            var outgoing = try message(.hello, ["\"device\":\(json)", "\"capabilities\":\(try Batch.encode(names))"])
             outgoing.ticket.hello = hello
             return outgoing
         }
         let sync = watchSynced.map { "\"sync\":{\"completed_at\":\($0)}" }
-        if let batch = try Batch.next(from: store, now: now(), limit: state.batchLimit) {
+        if let batch = try Batch.next(from: store, now: now(), limit: state.batchLimit, kinds: kinds) {
             var outgoing = try message(
-                .batch, ["\"batch_id\":\"\(batch.id)\"", "\"device\":\(device)", sync, batch.content])
+                .batch, ["\"batch_id\":\"\(batch.id)\"", "\"device\":\(json)", sync, batch.content])
             outgoing.ticket.through = batch.through
             return outgoing
         }
         guard ping || !state.results.isEmpty else { return nil }
-        return try message(.ping, ["\"device\":\(device)", sync])
+        return try message(.ping, ["\"device\":\(json)", sync])
     }
 
     private func message(_ kind: Ticket.Kind, _ members: [String?]) throws -> Outgoing {

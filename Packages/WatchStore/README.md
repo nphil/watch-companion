@@ -18,6 +18,8 @@ try store.day(day); try store.nights(on: day); try store.latest(.heartRate)
 try store.buckets(.heartRate, from: a, to: b, count: 96); try store.usualRange(.steps, before: day)
 try store.activities(limit: 20); try store.recording(ofActivity: id)
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
+try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
+try store.fileURLs()                                // the raw files, for sharing
 ```
 
 ## Import

@@ -18,7 +18,8 @@ Neutral, the same for every watch (no Apple framework, none may name a brand):
   - `LinkKeeper`: when to connect, start over and slow down. `WatchConversation`: what each brand implements. Data comes as named pieces (`WatchPiece`): the app says which it wants, and confirms each one stored.
 - `Packages/WatchData`: health and activity data as every watch delivers it (`WatchReport`), and `WatchReader`, which each brand implements to turn a piece into a report. `PretendData`: a made-up reader for tests.
 - `Packages/WatchStore`: the app's memory: the pieces and everything computed from them in SQLite, what screens read, and what each destination still has to get (README). One store per watch.
-- `Packages/HomeLink`: the client of the LibreWatch integration for Home Assistant: pairing, signed messages, batches, commands, actions (README).
+- `Packages/HomeLink`: the client of the LibreWatch integration for Home Assistant: pairing, signed messages, batches, commands, actions, which kinds of data are sent (README).
+- `Packages/AppCore`: what the app decides, away from Apple's frameworks (README).
 
 One package per brand:
 
@@ -26,18 +27,28 @@ One package per brand:
 
 The app:
 
-- `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) opens its channels and obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `FileShelf` keeps the watch's data as it came; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
+- `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `WatchPicker` is Apple's accessory picker; `Journal` is the log of what happened while nobody looked.
+  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch and starts a sync.
+- `App/Home`: `HomeModel` is what screens read about Home Assistant: its state, the kinds sent, pair and forget. `PhoneServices.swift`: Keychain, notifications, iOS background time.
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.
 - `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
 - `Resources/AppIcon.icon`: the app icon in Apple's layered Icon Composer format: flat drawings in `Assets/`, colours and glass in `icon.json` (groups run front to back). iOS makes the dark, tinted and clear versions itself. The compile run saves pictures of all six as the artifact `icon`.
 
+## How data moves
+
+- **Watch to phone:** each piece is imported into that watch's `WatchStore` (`Application Support/watches/watch-<serial>`, readable after the first unlock, part of the iPhone's backup); the watch hears "stored" only after the import returned. The watch is not told to mark files as synced, so the maker's app still sees them.
+- **Phone to Home Assistant** (`HomeService`): after every finished watch sync, when the app comes to the front, after pairing, and when Bluetooth wakes the app but at most every ten minutes. Always inside iOS background time. A kind switched off stays on the phone and follows when switched on again.
+- **Pairing:** a `librewatch://pair?…` link, pasted or opened. It is kept in the Keychain (this device only).
+- **Commands** from Home Assistant, each done once and reported: `message` becomes a notification (iOS hands it to the watch), `find_watch` rings the watch, `sync_now` starts a sync.
+- Plain `http` is allowed for IP addresses and `.local` names only (`NSAllowsLocalNetworking`).
+
 ## Work on it
 
-- Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Garmin --scratch-path $CODY_SCRATCH/g` (needs `libncurses6` and `libsqlite3-dev`; under a minute each, a first build longer). `Garmin`, `WatchStore` and `HomeLink` have tests; `WatchLink` and `WatchData` are tested through them. Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
-- `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (15 s). Run it before spending Mac minutes.
-- `python3 tools/check_brand.py` and `python3 tools/check_layers.py` before every commit. The forge runs all three on every push (`.gitea/workflows/checks.yml`).
+- Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Garmin --scratch-path $CODY_SCRATCH/g` (needs `libncurses6` and `libsqlite3-dev`; under a minute each, a first build longer). `Garmin`, `WatchStore`, `HomeLink` and `AppCore` have tests; `WatchLink` and `WatchData` are tested through them. Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
+- `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (90 s: it builds the neutral packages first). Run it before spending Mac minutes. Screens (files that import SwiftUI) are only checked by the Mac.
+- `python3 tools/check_brand.py` and `python3 tools/check_layers.py` before every commit. The forge runs the tests and these three on every push (`.gitea/workflows/checks.yml`).
 - The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy runs on every push that touches the app. Push to both remotes (`origin` is the forge, `github` the copy).
 - **Every TestFlight upload needs the owner's OK.**
 

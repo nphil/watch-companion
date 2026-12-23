@@ -1,11 +1,16 @@
+import AppCore
 import SwiftUI
 import UserNotifications
+import WatchStore
 
 /// The screen of the first test build: find the watch, then tick off what has to work before anything else is built.
 struct FirstContactView: View {
     @Bindable var link: LinkModel
     let trial: Trial
+    let home: HomeModel
     @State private var showsJournal = false
+    @State private var readings: Readings?
+    @State private var files: [URL] = []
 
     var body: some View {
         NavigationStack {
@@ -15,8 +20,13 @@ struct FirstContactView: View {
                     FindWatch(link: link)
                 } else {
                     Checks(link: link, trial: trial)
-                    if let today = link.today, today.newest != nil { Numbers(today: today) }
+                    if let readings, readings.newest != nil { Numbers(readings: readings) }
                 }
+                Section { HomeRow(home: home) }
+            }
+            .task(id: link.dataVersion) {
+                readings = await link.read { try Readings($0) }
+                files = await link.read { try $0.fileURLs() } ?? []
             }
             .animation(.snappy, value: trial.passed)
             .navigationTitle("Watch test")
@@ -30,7 +40,7 @@ struct FirstContactView: View {
 
     private var menu: some View {
         Menu("More", systemImage: "ellipsis") {
-            ShareLink(items: [link.journal.file] + link.shelf.all) {
+            ShareLink(items: [link.journal.file] + files) {
                 Label("Share report", systemImage: "square.and.arrow.up")
             }
             Button("Reconnect", systemImage: "arrow.clockwise") { link.reconnect() }
@@ -54,7 +64,7 @@ private struct StatusRow: View {
                 .opacity(link.phase == .ready ? 1 : 0.45)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(link.identity?.name ?? "Your watch")
+                Text(link.name ?? "Your watch")
                     .font(.headline)
                 Text(status)
                     .foregroundStyle(link.phase == .ready ? Color.green : Color.secondary)
@@ -180,22 +190,22 @@ private extension Trial.Check {
 
 /// Numbers to hold against the watch.
 private struct Numbers: View {
-    let today: TodayReading
+    let readings: Readings
 
     var body: some View {
         Section {
-            row("Steps", today.steps)
-            row("Heart rate", today.heartRate)
-            row("Resting heart rate", today.restingHeartRate)
-            row("Stress", today.stress)
-            row("Energy", today.bodyBattery)
-            if let sleep = today.sleep {
+            row("Steps", readings.steps)
+            row("Heart rate", readings.heartRate)
+            row("Resting heart rate", readings.restingHeartRate)
+            row("Stress", readings.stress)
+            row("Energy", readings.bodyBattery)
+            if let minutes = readings.sleepMinutes {
                 LabeledContent("Sleep") {
-                    Text(Duration.seconds(sleep), format: .units(allowed: [.hours, .minutes], width: .narrow))
+                    Text(Duration.seconds(minutes * 60), format: .units(allowed: [.hours, .minutes], width: .narrow))
                 }
             }
         } header: {
-            if let newest = today.newest { Text(newest, format: .dateTime.weekday().hour().minute()) }
+            if let newest = readings.newest { Text(newest, format: .dateTime.weekday().hour().minute()) }
         }
         .monospacedDigit()
     }
@@ -203,6 +213,49 @@ private struct Numbers: View {
     @ViewBuilder
     private func row(_ title: LocalizedStringKey, _ value: Int?) -> some View {
         if let value { LabeledContent(title) { Text(value, format: .number) } }
+    }
+}
+
+private struct HomeRow: View {
+    let home: HomeModel
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Home Assistant")
+                status
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            PasteButton(payloadType: String.self) { texts in
+                Task { @MainActor in
+                    if let text = texts.first { home.pair(text) }
+                }
+            }
+            .labelStyle(.iconOnly)
+        }
+        .swipeActions {
+            if home.state != .notSetUp {
+                Button("Forget", role: .destructive) { home.forget() }
+            }
+        }
+    }
+
+    private var status: Text {
+        if let problem = home.pairingProblem { return Text(problem) }
+        return switch home.state {
+        case .notSetUp: Text("Not set up")
+        case .waiting: Text("Waiting")
+        case .connected(let time): Text("Connected \(time, format: .dateTime.hour().minute())")
+        case .unreachable(let time): Text("Unreachable since \(time, format: .dateTime.hour().minute())")
+        case .needsAttention(.pairAgain): Text("Pair again")
+        case .needsAttention(.confirmInHomeAssistant): Text("Press Submit there")
+        case .needsAttention(.update): Text("Update needed")
+        case .needsAttention(.wrongWatch): Text("Other watch paired")
+        case .needsAttention(.phoneClock): Text("Check iPhone clock")
+        case .needsAttention(.appFault): Text("App error")
+        }
     }
 }
 

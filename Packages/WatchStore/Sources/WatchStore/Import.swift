@@ -84,6 +84,12 @@ extension WatchStore {
         }
     }
 
+    /// Where the raw files lie, oldest first, for sharing them.
+    public func fileURLs() throws -> [URL] {
+        try database.read { try String.fetchAll($0, sql: "SELECT path FROM file ORDER BY id") }
+            .map { files.appending(path: $0) }
+    }
+
     /// The raw bytes of a stored file.
     public func bytes(ofFile key: String) throws -> [UInt8]? {
         let path = try database.read {

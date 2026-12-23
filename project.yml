@@ -25,6 +25,12 @@ packages:
     path: Packages/WatchData
   Garmin:
     path: Packages/Garmin
+  WatchStore:
+    path: Packages/WatchStore
+  HomeLink:
+    path: Packages/HomeLink
+  AppCore:
+    path: Packages/AppCore
 
 targets:
   App:
@@ -39,6 +45,9 @@ targets:
     dependencies:
       - package: WatchLink
       - package: WatchData
+      - package: WatchStore
+      - package: HomeLink
+      - package: AppCore
       - package: Garmin
         products: [GarminLink, GarminFiles]
     info:
@@ -66,6 +75,12 @@ targets:
           - CFBundleURLName: $(APP_BUNDLE_ID)
             CFBundleURLSchemes:
               - $(URL_SCHEME)
+              # Home Assistant's pairing link.
+              - librewatch
+        NSLocalNetworkUsageDescription: Reaches your Home Assistant at home.
+        # Plain http for the address at home: IP addresses and .local names.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         # App Store Connect requires all four (iPad multitasking rule, error 90474) even for an iPhone-only target.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

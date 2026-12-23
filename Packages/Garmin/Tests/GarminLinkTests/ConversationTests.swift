@@ -78,6 +78,27 @@ struct ConversationTests {
         #expect(events.last == .battery(Battery(percent: 41)))
     }
 
+    @Test func makesTheWatchRingAndStops() {
+        let (events, watch, _) = meet { phone, _ in phone.findWatch(seconds: 20) }
+        #expect(events.last == .find(.ringing))
+        #expect(watch.ringing == 20)
+
+        let stopped = meet { phone, watch in
+            phone.findWatch(seconds: 20)
+            var wire = Wire()
+            _ = wire.run(&phone, &watch, seconds: 5)
+            phone.stopFinding()
+        }
+        #expect(stopped.events.last == .find(.stopped))
+        #expect(stopped.watch.ringing == nil)
+
+        let refused = meet { phone, watch in
+            watch.canRing = false
+            phone.findWatch(seconds: 20)
+        }
+        #expect(refused.events.last == .find(.failed))
+    }
+
     @Test func reportsWhenTheWatchEndsIt() {
         let (events, _, phone) = meet { _, watch in watch.closeConversation() }
         #expect(events.last == .failed(.closedByWatch))

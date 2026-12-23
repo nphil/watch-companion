@@ -1,10 +1,13 @@
+import AppCore
 @preconcurrency import CoreBluetooth
 import Foundation
 import WatchLink
+import WatchStore
 
 /// The iPhone's Bluetooth. It obeys `LinkKeeper`, tells it what happens, and moves the packets.
 ///
-/// All state is touched on `queue` only, which is also where Core Bluetooth calls back.
+/// All state is touched on `queue` only, which is also where Core Bluetooth calls back. What the watch sends is stored
+/// on `filing`, so that a slow write never holds up the packets.
 final class WatchRadio: NSObject, @unchecked Sendable {
     enum Report: Sendable {
         case phase(LinkKeeper.Phase)
@@ -12,11 +15,26 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         /// Whether iOS shares this phone's notifications with the watch.
         case sharesNotifications(Bool)
         case note(String)
+        /// The watch has introduced itself and its data is at hand.
+        case store(WatchStore, KnownWatch?)
+        /// Everything of a sync is stored.
+        case synced(Date)
+        /// The link woke the app; at most once a minute.
+        case awake
     }
 
     private let queue = DispatchQueue(label: "watch-radio", qos: .userInitiated)
+    private let filing = DispatchQueue(label: "watch-filing", qos: .userInitiated)
     private let report: @Sendable (Report) -> Void
-    private let shelf: FileShelf
+    private let stores: Stores
+    /// Where `filing` writes to.
+    private var filed: WatchStore?
+    private var store: WatchStore?
+    /// Counts the conversations: an answer about a piece is only for the one that sent it.
+    private var conversationNumber = 0
+    private var lastAwake = -Double.infinity
+    private var finding: CheckedContinuation<Bool, Never>?
+    private var findNumber = 0
     private let phone: Phone
     private var kind: WatchKind
     private var keeper: LinkKeeper
@@ -36,11 +54,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return timer
     }()
 
-    init(phone: Phone, kind: WatchKind, shelf: FileShelf, report: @escaping @Sendable (Report) -> Void) {
+    init(phone: Phone, kind: WatchKind, stores: Stores, report: @escaping @Sendable (Report) -> Void) {
         self.phone = phone
         self.kind = kind
         keeper = LinkKeeper(phone: phone, conversation: kind.conversation)
-        self.shelf = shelf
+        self.stores = stores
         self.report = report
     }
 
@@ -49,7 +67,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Connect to the watch and stay connected. Call it while the app launches: iOS then hands back a link it kept.
     func start(watch id: UUID, as kind: WatchKind, _ options: LinkOptions) {
         queue.async { [self] in
-            if watchID != id { peripheral = nil }
+            if watchID != id {
+                (peripheral, store) = (nil, nil)
+                filing.async { [self] in filed = nil }
+            }
             watchID = id
             if kind.id != self.kind.id {  // another brand talks in its own way
                 keeper.stop()
@@ -88,10 +109,51 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Fetches everything that is not on the shelf yet and leaves the watch as it is.
-    private func sync() {
-        keeper.startSync(marksSynced: false, wish: { [shelf] piece in shelf.has(piece) ? .ignore : .fetch },
-                         now: Self.now)
+    /// Makes the watch ring or vibrate. False when none answered that it does.
+    func findWatch(seconds: Int) async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                answerFind(false)
+                guard keeper.findWatch(seconds: seconds) else { return done.resume(returning: false) }
+                finding = done
+                findNumber += 1
+                queue.asyncAfter(deadline: .now() + 10) { [self, number = findNumber] in
+                    if number == findNumber { answerFind(false) }
+                }
+                work()
+            }
+        }
+    }
+
+    func stopFinding() {
+        queue.async { [self] in
+            keeper.stopFinding()
+            work()
+        }
+    }
+
+    /// False when no watch is connected to be read.
+    func syncNow() async -> Bool {
+        await withCheckedContinuation { done in
+            filing.async { [self] in
+                queue.async { [self] in
+                    done.resume(returning: sync())
+                    work()
+                }
+            }
+        }
+    }
+
+    private func answerFind(_ isRinging: Bool) {
+        finding?.resume(returning: isRinging)
+        finding = nil
+    }
+
+    /// Fetches everything that is not stored yet and leaves the watch as it is.
+    private func sync() -> Bool {
+        guard let store, keeper.phase == .ready else { return false }
+        keeper.startSync(marksSynced: false, wish: { [store] piece in store.wish(for: piece) }, now: Self.now)
+        return true
     }
 
     /// Connects again and has iOS ask whether the watch may show this phone's notifications.
@@ -116,6 +178,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             report(.phase(keeper.phase))
         }
         let now = Self.now
+        if now - lastAwake >= 60 {
+            lastAwake = now
+            report(.awake)
+        }
         // Blocked: Core Bluetooth says when it has room again. The second look covers the times it does not.
         let next = keeper.hasPacket(now: now) ? now + 0.25 : keeper.deadline
         if let next {
@@ -128,14 +194,56 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func handle(_ event: WatchEvent) {
         report(.event(event))
         switch event {
+        case .identified(let watch):
+            conversationNumber += 1
+            open(watch)
         case .ready, .syncWanted:
-            sync()
+            // Behind what is being filed, so that the store is open by then.
+            filing.async { [self] in
+                queue.async { [self] in
+                    _ = sync()
+                    work()
+                }
+            }
+        case .battery(let battery):
+            filing.async { [self] in try? filed?.remember(battery: battery.percent) }
+        case .find(let result):
+            answerFind(result != .failed)
         case .sync(.received(let piece, let bytes)):
-            keeper.stored(shelf.keep(piece, bytes), now: Self.now)
+            filing.async { [self, number = conversationNumber] in
+                let isSafe = filed?.keep(piece, bytes) ?? false
+                if !isSafe { report(.note("Sync: could not store \(piece.name)")) }
+                queue.async { [self] in
+                    guard number == conversationNumber else { return }
+                    keeper.stored(isSafe, now: Self.now)
+                    work()
+                }
+            }
+        case .sync(.finished):
+            filing.async { [self] in
+                let time = Date.now
+                try? filed?.remember(synced: time)
+                report(.synced(time))
+            }
         default:
-            return
+            break
         }
-        queue.async { [self] in work() }  // sends what this led to
+    }
+
+    private func open(_ watch: WatchIdentity) {
+        let reader = kind.reader
+        filing.async { [self] in
+            do {
+                let store = try stores.store(serial: watch.serial, reader: reader)
+                try store.remember(watch)
+                filed = store
+                report(.store(store, store.knownWatch))
+            } catch {
+                filed = nil
+                report(.note("Cannot open the watch's data: \(error)"))
+            }
+            queue.async { [self, filed] in store = filed }
+        }
     }
 
     private func send() {
@@ -195,6 +303,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func lost(_ error: (any Error)?, systemReconnects: Bool) {
         if let error { report(.note("Link lost: \(Self.describe(error))")) }
         forgetChannels()
+        answerFind(false)
         keeper.dropped(systemReconnects: systemReconnects, now: Self.now)
         work()
     }

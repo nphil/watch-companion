@@ -38,6 +38,10 @@ public protocol WatchConversation: Sendable {
     mutating func takeEvents() -> [WatchEvent]
 
     mutating func askBattery()
+    /// Makes the watch ring or vibrate for at most `seconds`. Only after `ready`; `WatchEvent.find` says what
+    /// the watch answered.
+    mutating func findWatch(seconds: Int)
+    mutating func stopFinding()
     /// Fetches the wanted pieces, one after the other. Marking them as synced hides them from the maker's own app.
     /// Does nothing before `ready` or while a sync is running.
     mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double)

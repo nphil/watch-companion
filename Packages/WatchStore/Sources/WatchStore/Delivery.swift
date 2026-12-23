@@ -48,6 +48,14 @@ extension WatchStore {
         }
     }
 
+    /// Everything that changed after change `number` is pending again. Never moves the position forward.
+    public func rewind(_ destination: Destination, to number: Int) throws {
+        try database.write {
+            try $0.execute(sql: "UPDATE cursor SET seq = min(seq, ?) WHERE destination = ?",
+                           arguments: [number, destination.rawValue])
+        }
+    }
+
     private static func cursor(_ db: Database, _ destination: Destination) throws -> Int {
         try Int.fetchOne(db, sql: "SELECT seq FROM cursor WHERE destination = ?",
                          arguments: [destination.rawValue]) ?? 0

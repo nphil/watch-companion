@@ -67,11 +67,17 @@ public enum SyncEvent: Equatable, Sendable {
     case failed
 }
 
+/// The watch's answer to `findWatch` or `stopFinding`.
+public enum FindResult: Equatable, Sendable {
+    case ringing, stopped, failed
+}
+
 public enum WatchEvent: Equatable, Sendable {
     case identified(WatchIdentity)
     /// Both sides have introduced themselves; requests work from here on.
     case ready
     case battery(Battery)
+    case find(FindResult)
     /// The watch asks for its data to be fetched.
     case syncWanted
     case sync(SyncEvent)

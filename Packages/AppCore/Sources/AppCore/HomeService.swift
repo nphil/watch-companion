@@ -1,0 +1,245 @@
+import Foundation
+import HomeLink
+import WatchStore
+
+/// Small pieces of data that outlive the app: the Keychain for secrets, the settings for the rest.
+public protocol Vault: Sendable {
+    func data(for key: String) -> Data?
+    /// Nil removes it.
+    func set(_ data: Data?, for key: String) throws
+}
+
+/// What the app can do for a command of Home Assistant.
+public protocol CommandHands: Sendable {
+    /// Shows a notification, which iOS hands on to the watch. False when notifications are off.
+    func notify(id: String, title: String?, body: String) async -> Bool
+    /// False when no watch rang.
+    func ringWatch() async -> Bool
+    /// False when no watch is connected to be read.
+    func syncWatch() async -> Bool
+}
+
+/// The line to Home Assistant as screens show it.
+public enum HomeState: Codable, Equatable, Sendable {
+    case notSetUp
+    /// Paired, nothing heard yet.
+    case waiting
+    case connected(lastAnswer: Date)
+    case unreachable(since: Date)
+    case needsAttention(HomeProblem)
+}
+
+/// Why nothing arrives until someone does something.
+public enum HomeProblem: String, Codable, Sendable {
+    /// The key does not fit: pair with a new link.
+    case pairAgain
+    /// Home Assistant still shows the pairing code: press Submit there.
+    case confirmInHomeAssistant
+    /// The app or the integration is too old.
+    case update
+    /// Home Assistant is paired with another watch.
+    case wrongWatch
+    /// The phone's clock is off.
+    case phoneClock
+    /// A fault of this app.
+    case appFault
+}
+
+public enum SendReason: Sendable {
+    case paired, synced, front
+    /// The Bluetooth link woke the app: send only if the last time was a while ago.
+    case wake
+}
+
+/// Decides when to send to Home Assistant, what its answers mean and what to do with its commands.
+///
+/// One instance per app.
+public actor HomeService {
+    public struct Snapshot: Equatable, Sendable {
+        public var state: HomeState
+        public var kinds: Set<DataKind>
+    }
+
+    /// The watch whose data goes there.
+    public struct Source: Sendable {
+        let store: WatchStore
+        let isConnected: Bool
+
+        public init(store: WatchStore, isConnected: Bool) {
+            (self.store, self.isConnected) = (store, isConnected)
+        }
+    }
+
+    private struct Memory: Codable {
+        var state = HomeState.notSetUp
+        var lastAttempt: Date?
+        var off: Set<DataKind> = []
+    }
+
+    static let wakeInterval = 600.0
+    private static let pairingKey = "home.pairing"
+    private static let memoryKey = "home.memory"
+
+    private let secrets: any Vault
+    private let settings: any Vault
+    private let hands: any CommandHands
+    private let transport: any Transport
+    private let now: @Sendable () -> Date
+    private var pairing: Pairing?
+    /// True while the pairing is being replaced or removed.
+    private var isSwapping = false
+    private var memory: Memory
+    private var link: (store: WatchStore, line: HomeLink)?
+    /// The last exchange asked for; each one waits for the one before.
+    private var running: Task<Void, Never>?
+
+    public init(secrets: any Vault, settings: any Vault, hands: any CommandHands,
+                transport: any Transport = URLSessionTransport(),
+                now: @escaping @Sendable () -> Date = { Date() }) {
+        (self.secrets, self.settings, self.hands, self.transport, self.now) = (secrets, settings, hands, transport, now)
+        memory = settings.data(for: Self.memoryKey).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) }
+            ?? Memory()
+    }
+
+    public var snapshot: Snapshot {
+        var state = HomeState.notSetUp
+        // The Keychain outlives a reinstall of the app, the rest does not.
+        if load() != nil { state = memory.state == .notSetUp ? .waiting : memory.state }
+        return Snapshot(state: state, kinds: kinds)
+    }
+
+    private var kinds: Set<DataKind> { Set(DataKind.allCases).subtracting(memory.off) }
+
+    /// Read when first needed, and again while there is none: the Keychain stays shut until the first unlock.
+    private func load() -> Pairing? {
+        if pairing == nil, !isSwapping {
+            pairing = secrets.data(for: Self.pairingKey)
+                .flatMap { try? Pairing(link: String(decoding: $0, as: UTF8.self)) }
+        }
+        return pairing
+    }
+
+    /// Takes the text of a pairing link. Send with `.paired` afterwards.
+    public func pair(link text: String) async throws {
+        let new = try Pairing(link: text)
+        try await replacePairing {
+            try secrets.set(Data(text.utf8), for: Self.pairingKey)
+            pairing = new
+            (memory.state, memory.lastAttempt) = (.waiting, nil)
+        }
+    }
+
+    public func forget() async throws {
+        try await replacePairing {
+            try secrets.set(nil, for: Self.pairingKey)
+            (memory.state, memory.lastAttempt) = (.notSetUp, nil)
+        }
+    }
+
+    /// Takes effect with the next exchange.
+    public func set(_ kind: DataKind, isOn: Bool) {
+        if isOn { memory.off.remove(kind) } else { memory.off.insert(kind) }
+        save()
+    }
+
+    /// Sends what Home Assistant lacks and does what it asks for. Cancel the task when time runs out: what has not
+    /// arrived goes next time.
+    public func send(_ reason: SendReason, from source: Source) async {
+        guard load() != nil else { return }
+        if reason == .wake, let last = memory.lastAttempt,
+           (0..<Self.wakeInterval).contains(now().timeIntervalSince(last)) { return }
+        memory.lastAttempt = now()
+        save()
+        let before = running
+        let task = Task {
+            await before?.value
+            await exchange(source)
+        }
+        running = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    }
+
+    /// Changes the pairing after ending what is on its way, so that nothing of the old one touches the store later.
+    private func replacePairing(_ change: () throws -> Void) async throws {
+        isSwapping = true
+        defer { isSwapping = false }
+        pairing = nil
+        while let task = running {
+            running = nil
+            task.cancel()
+            await task.value
+        }
+        link = nil
+        try change()
+        save()
+    }
+
+    private func exchange(_ source: Source) async {
+        guard let pairing, !Task.isCancelled else { return }
+        do {
+            // Kept, because a new one reports the commands under way as interrupted.
+            if link?.store !== source.store {
+                link = (source.store, try HomeLink(store: source.store, pairing: pairing,
+                                                   now: { [now] in Int(now().timeIntervalSince1970) }))
+            }
+            guard let line = link?.line else { return }
+            try await line.choose(kinds)
+            var hasResults = true
+            // A second round reports what became of the commands.
+            while hasResults, !Task.isCancelled, self.pairing != nil, let known = source.store.knownWatch {
+                var device = known.device
+                device.link = Device.Link(t: Int(now().timeIntervalSince1970), isConnected: source.isConnected)
+                let verdict = try await line.sync(
+                    device: device, watchSynced: known.synced.map { Int($0.timeIntervalSince1970) }, over: transport)
+                note(verdict.outcome)
+                for command in verdict.commands {
+                    let (status, detail) = await carryOut(command)
+                    try await line.finished(command.id, status, detail: detail)
+                }
+                hasResults = !verdict.commands.isEmpty
+            }
+        } catch {
+            memory.state = .needsAttention(.appFault)
+            save()
+        }
+    }
+
+    private func note(_ outcome: Outcome) {
+        guard pairing != nil else { return }
+        let state: HomeState
+        switch outcome {
+        case .delivered: state = .connected(lastAnswer: now())
+        case .later(.setupPending): state = .needsAttention(.confirmInHomeAssistant)
+        case .later(.clockSkew): state = .needsAttention(.phoneClock)
+        case .later: state = .connected(lastAnswer: now())
+        case .refused(.badSignature): state = .needsAttention(.pairAgain)
+        case .refused(.unsupportedVersion): state = .needsAttention(.update)
+        case .refused(.wrongWatch): state = .needsAttention(.wrongWatch)
+        case .refused: state = .needsAttention(.appFault)
+        case .noAnswer:
+            // Running out of time says nothing about Home Assistant.
+            if Task.isCancelled { return }
+            if case .unreachable = memory.state { return }
+            state = .unreachable(since: now())
+        }
+        memory.state = state
+        save()
+    }
+
+    private func carryOut(_ command: Command) async -> (CommandResult.Status, String?) {
+        let (isDone, problem): (Bool, String) = switch command.type {
+        case "message":
+            (await hands.notify(id: command.id, title: command.title, body: command.body ?? ""),
+             "notifications are off")
+        case "find_watch": (await hands.ringWatch(), "watch not connected")
+        case "sync_now": (await hands.syncWatch(), "watch not connected")
+        default: (false, "unknown command")
+        }
+        return isDone ? (.done, nil) : (.failed, problem)
+    }
+
+    private func save() {
+        // Lost only if the disk is full; then the next launch shows an older state.
+        try? settings.set(try? JSONEncoder().encode(memory), for: Self.memoryKey)
+    }
+}

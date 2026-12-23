@@ -72,6 +72,17 @@ public struct LinkKeeper: Sendable {
         conversation?.askBattery()
     }
 
+    /// False when no watch is there to ring. See `WatchConversation.findWatch`.
+    public mutating func findWatch(seconds: Int) -> Bool {
+        guard phase == .ready else { return false }
+        conversation?.findWatch(seconds: seconds)
+        return true
+    }
+
+    public mutating func stopFinding() {
+        conversation?.stopFinding()
+    }
+
     /// See `WatchConversation.startSync`. A piece cut off by a lost link goes on where it stopped.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish,
                                    now: Double) {
