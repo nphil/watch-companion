@@ -139,6 +139,8 @@ final class AppsModel {
             watchApps = apps
             keep(apps)
             settle()
+            // An app that was new to the watch is known only now.
+            if let wish { openIfWished(wish.id) }
             if let shop {
                 let product = product
                 Task { await shop.updateByItself(apps.apps, on: product) }

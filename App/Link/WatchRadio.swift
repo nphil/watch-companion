@@ -305,7 +305,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             }
         case .web(let request):
             // Here and now, with no network: it has to work in a moment of background time.
-            guard let answer = shelf?.answer(request) else { break }
+            let answer = shelf?.answer(request) ?? .unreachable
             queue.async { [self, number = conversationNumber] in
                 guard number == conversationNumber else { return }
                 keeper.answerWeb(request, with: answer, now: Self.now)
