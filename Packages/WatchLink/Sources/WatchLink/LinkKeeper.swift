@@ -95,6 +95,14 @@ public struct LinkKeeper: Sendable {
         collect(now: now)
     }
 
+    /// False when no watch is there to ask. See `WatchConversation.interview`.
+    public mutating func interview(now: Double) -> Bool {
+        guard phase == .ready else { return false }
+        conversation?.interview(now: now)
+        collect(now: now)
+        return true
+    }
+
     // MARK: What the radio reports
 
     public mutating func radio(isOn: Bool) {
@@ -183,6 +191,7 @@ public struct LinkKeeper: Sendable {
         if let conversation {
             leftover = conversation.leftover
             if conversation.isSyncing { events.append(.sync(.failed)) }
+            if conversation.isInterviewing { events.append(.interview(.failed)) }
         }
         (conversation, openingEnds, readySince) = (nil, nil, nil)
     }
