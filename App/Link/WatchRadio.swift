@@ -20,6 +20,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "watch-radio", qos: .userInitiated)
     private let report: @Sendable (Report) -> Void
+    private let shelf: FileShelf
     private var keeper: LinkKeeper
     private var central: CBCentralManager?
     private var watchID: UUID?
@@ -36,8 +37,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return timer
     }()
 
-    init(phone: Phone, report: @escaping @Sendable (Report) -> Void) {
+    init(phone: Phone, shelf: FileShelf, report: @escaping @Sendable (Report) -> Void) {
         keeper = LinkKeeper(phone: phone)
+        self.shelf = shelf
         self.report = report
     }
 
@@ -78,6 +80,13 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Fetches every file that is not on the shelf yet and leaves the watch as it is.
+    private func sync() {
+        keeper.startSync(marksSynced: false, wish: { [shelf] file in
+            file.kind.type == 128 && !shelf.has(file) ? .fetch : .ignore
+        }, now: Self.now)
+    }
+
     /// Connects again and has iOS ask whether the watch may show this phone's notifications.
     func askToShareNotifications() {
         queue.async { [self] in
@@ -94,7 +103,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func work() {
         send()
         for command in keeper.takeCommands() { obey(command) }
-        for event in keeper.takeEvents() { report(.event(event)) }
+        for event in keeper.takeEvents() { handle(event) }
         if keeper.phase != lastPhase {
             lastPhase = keeper.phase
             report(.phase(keeper.phase))
@@ -107,6 +116,19 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         } else {
             alarm.schedule(deadline: .distantFuture)
         }
+    }
+
+    private func handle(_ event: WatchEvent) {
+        report(.event(event))
+        switch event {
+        case .ready, .syncWanted:
+            sync()
+        case .sync(.received(let file, let bytes)):
+            keeper.stored(shelf.keep(file, bytes), now: Self.now)
+        default:
+            return
+        }
+        queue.async { [self] in work() }  // sends what this led to
     }
 
     private func send() {

@@ -58,6 +58,7 @@ private struct StatusRow: View {
 
     private var status: String {
         if link.watchID == nil { return "Not chosen yet" }
+        if let fetching = link.fetching { return "Fetching file \(min(fetching.done + 1, fetching.of)) of \(fetching.of)" }
         return switch link.phase {
         case .ready: "Connected"
         case .opening, .introducing: "Connecting"
@@ -149,6 +150,7 @@ private extension Trial.Check {
         switch self {
         case .connect: "Connects to the watch"
         case .battery: "Reads the battery"
+        case .files: "Fetches what the watch recorded"
         case .notification: "iPhone notifications reach the watch"
         case .range: "Comes back after you walk away"
         case .airplane: "Comes back after airplane mode"
@@ -159,6 +161,7 @@ private extension Trial.Check {
     var instruction: LocalizedStringKey {
         switch self {
         case .connect, .battery: "This happens by itself. Keep the watch close."
+        case .files: "This happens by itself and can take a few minutes the first time."
         case .notification: "Tap **Send a test**, lock the iPhone and look at the watch."
         case .range: "Leave the iPhone here and walk away with the watch until it shows no phone. Then come back."
         case .airplane: "Switch airplane mode on and make sure Bluetooth is off too. Wait 10 seconds and switch it off again."
@@ -212,7 +215,7 @@ private struct Help: View {
 
     var body: some View {
         Section {
-            ShareLink(item: link.journal.file) {
+            ShareLink(items: [link.journal.file] + link.shelf.all) {
                 Label("Send the report", systemImage: "square.and.arrow.up")
             }
             Button("Connect again", systemImage: "arrow.clockwise") { link.reconnect() }
@@ -223,7 +226,7 @@ private struct Help: View {
             Text("If something does not work")
         } footer: {
             Text("""
-                The report holds your watch's serial number and what it said to the iPhone. \
+                The report holds what the watch recorded, your heart rate and sleep included, and its serial number. \
                 Do not choose Forget This Device in Settings: Garmin Connect would lose the watch too.
                 """)
         }

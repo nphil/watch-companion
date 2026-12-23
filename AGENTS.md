@@ -12,8 +12,8 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
   - `LinkKeeper`: when to connect, start over and slow down. `WatchConnection`: one conversation (introduction, time, battery, answers). `FileSync`: fetches the watch's files one by one, goes on in the middle after a lost link, marks a file as synced only after the app confirmed it is stored. `ReliableChannel`, `Framing`, `Message`, `LinkControl`, `StructuredExchange`, `Fields`: the layers below.
   - `PretendWatch`: the watch's side in software, for tests, screenshots and demo mode.
 - `Packages/WatchData`: turns the watch's files into health and activity data (its README lists what each message means and how certain that is).
-- `App/Link`: the thin iPhone part. `WatchRadio` (Core Bluetooth) obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
-- `App/FirstContact`: the screen of the first test build with six checks that tick themselves off. It goes away when the real screens come.
+- `App/Link`: the thin iPhone part. `WatchRadio` (Core Bluetooth) obeys `LinkKeeper`; `WatchPicker` is Apple's accessory picker; `FileShelf` keeps the watch's files as they came; `LinkModel` is what screens read; `Journal` is the log of what happened while nobody looked.
+- `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.
 - `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
 

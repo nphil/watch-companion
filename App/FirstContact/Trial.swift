@@ -8,7 +8,7 @@ import WatchLink
 @Observable
 final class Trial {
     enum Check: String, CaseIterable, Codable, Identifiable {
-        case connect, battery, notification, range, airplane, restart
+        case connect, battery, files, notification, range, airplane, restart
 
         var id: Self { self }
     }
@@ -66,4 +66,5 @@ final class Trial {
     }
 
     func batteryWasRead() { pass(.battery) }
+    func filesWereFetched() { pass(.files) }
 }

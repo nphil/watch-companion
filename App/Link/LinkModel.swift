@@ -15,6 +15,9 @@ final class LinkModel {
     private(set) var sharesNotifications: Bool?
     private(set) var problem: String?
     private(set) var isPicking = false
+    /// Files fetched and files wanted in the sync under way.
+    private(set) var fetching: (done: Int, of: Int)?
+    let shelf = FileShelf()
     let journal = Journal()
     let trial = Trial()
 
@@ -42,7 +45,7 @@ final class LinkModel {
         let (reports, inbox) = AsyncStream.makeStream(of: WatchRadio.Report.self)
         let phone = Phone(name: UIDevice.current.name, maker: "Apple", model: UIDevice.current.model,
                           locale: Locale.current.identifier(.icu).split(separator: "@").first.map(String.init) ?? "en_US")
-        radio = WatchRadio(phone: phone) { inbox.yield($0) }
+        radio = WatchRadio(phone: phone, shelf: shelf) { inbox.yield($0) }
         Task { for await report in reports { self.receive(report) } }
     }
 
@@ -129,15 +132,42 @@ final class LinkModel {
             self.battery = battery.percent
             trial.batteryWasRead()
         case .event(.heard(let message)):
-            journal.note("< \(message.kind) \(Self.hex(message.payload))")
+            // File data is on the shelf already; in the journal its size is enough.
+            let shown = message.kind == .fileData ? "\(message.payload.count) bytes" : Self.hex(message.payload)
+            journal.note("< \(message.kind) \(shown)")
         case .event(.said(let message)):
             journal.note("> \(message.kind) \(Self.hex(message.payload))")
         case .event(.failed(let failure)):
             journal.note("Conversation ended: \(failure)")
         case .event(.ready):
             isFirstPairing = false
+        case .event(.sync(let event)):
+            receive(event)
         case .event(.features), .event(.syncWanted):
             break
+        }
+    }
+
+    private func receive(_ event: SyncEvent) {
+        switch event {
+        case .started(let files):
+            fetching = files.isEmpty ? nil : (0, files.count)
+            journal.note("Sync: \(files.count) files, \(files.reduce(0) { $0 + $1.size }) bytes")
+        case .progress:
+            break
+        case .received(let file, let bytes):
+            fetching?.done += 1
+            journal.note("Sync: got type \(file.kind.subtype) number \(file.number), \(bytes.count) bytes")
+        case .skipped(let file):
+            fetching?.done += 1
+            journal.note("Sync: the watch kept type \(file.kind.subtype) number \(file.number)")
+        case .finished:
+            fetching = nil
+            journal.note("Sync: finished")
+            trial.filesWereFetched()
+        case .failed:
+            fetching = nil
+            journal.note("Sync: cut off")
         }
     }
 
