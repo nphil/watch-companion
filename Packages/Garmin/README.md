@@ -20,7 +20,8 @@ Linux.
     `LinkOptions.webHosts`; everything else is refused as unknown, as are the watch's own requests (field 5: weather,
     satellite data), which are not read yet. Headers and text travel as `WatchObject`, the watch apps' own value
     format. The answer goes out in pieces as large as the watch's own (its message limit minus 38 bytes): 375 bytes
-    each, as other messages use, would be about ten times slower. Not yet tried on the real watch.
+    each, as other messages use, would be about ten times slower. The real watch fetches a map this way (2026-12-23);
+    how fast is not measured yet.
   - **Apps** (`AppsExchange`, structured exchange service 3; `FileUpload`): list, open, remove, and put one on the
     watch, one thing at a time and never beside a sync: one asked for meanwhile starts once the app was seen on the
     watch, or failed. An app travels as a file of kind 255/17: ask for a place
@@ -28,7 +29,8 @@ Linux.
     so far. It counts as installed once the watch lists its ID with the exact size of the file, which also tells an
     update from the version before. The way of the message pieces is the one Gadgetbridge took with this watch
     (0.9 MB in 24 s, 2026-12-19), and it works from here on the real watch: the app updated Outland (24 KB,
-    2026-12-23). A new app, a large file and an interrupted one were only tried with `PretendGarmin`. The watch also
+    2026-12-23) and removed another app. A new app, a large file and an interrupted one were only tried with
+    `PretendGarmin`. The watch also
     knows a second, faster way (a data channel of its own), which is not built. Hand-installed apps have version 0 in
     the list.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
