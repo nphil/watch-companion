@@ -8,6 +8,11 @@ import WatchData
 ///     minute <time> <heart rate> <steps since local midnight>
 ///     sleep <start> <end> <score>
 ///     stage <start> <end> <`SleepLevel` raw value>
+///     workout <start> <seconds> <lowest heart rate>      a run; a point every 20 s: the lowest, 2 more, 4 more
+///     recovery <time> <minutes>
+///     acute <time> <training load>
+///     week <time> <training load> <optimal from> <optimal to>
+///     vo2 <time> <ml/kg/min> <`Sport` raw value>
 public struct PretendReader: WatchReader {
     public var version: Int
 
@@ -20,15 +25,17 @@ public struct PretendReader: WatchReader {
         let header = lines.first?.split(separator: " ") ?? []
         guard header.count == 3, header[0] == "pretend", let offset = Int(header[2]) else { return nil }
 
-        var monitoring = Monitoring(), sleep = Sleep()
+        var monitoring = Monitoring(), sleep = Sleep(), metrics = TrainingMetrics()
+        var activity: Activity?
         monitoring.utcOffset = offset
         for line in lines.dropFirst() {
             let words = line.split(separator: " ")
             let numbers = words.dropFirst().compactMap { Int($0) }
-            guard numbers.count == 3 else { return nil }
+            let counts = ["recovery": 2, "acute": 2, "week": 4]
+            guard let word = words.first.map(String.init), numbers.count == counts[word] ?? 3 else { return nil }
             let time = Date(timeIntervalSince1970: Double(numbers[0]))
-            let end = Date(timeIntervalSince1970: Double(numbers[1]))
-            switch words[0] {
+            var end: Date { Date(timeIntervalSince1970: Double(numbers[1])) }
+            switch word {
             case "minute":
                 monitoring.heartRate.append(Sample(time: time, value: numbers[1]))
                 // Steps stamped exactly midnight close the day before; none there open the new day.
@@ -39,13 +46,28 @@ public struct PretendReader: WatchReader {
             case "stage":
                 guard let level = SleepLevel(rawValue: numbers[2]) else { return nil }
                 sleep.stages.append(SleepStage(start: time, end: end, level: level))
+            case "workout":
+                var run = Activity()
+                run.sessions = [ActivitySession(sport: .running, start: time, timerTime: Double(numbers[1]))]
+                for second in stride(from: 0, to: numbers[1], by: 20) {
+                    run.track.append(TrackPoint(time: time + Double(second),
+                                                heartRate: numbers[2] + second % 60 / 10))
+                }
+                activity = run
+            case "recovery": metrics.recovery.append(RecoveryTime(start: time, minutes: numbers[1]))
+            case "acute": metrics.load.append(TrainingLoad(time: time, acute: numbers[1]))
+            case "week":
+                metrics.status.append(TrainingStatus(time: time, weeklyLoad: numbers[1], targetLoadMinimum: numbers[2],
+                                                     targetLoadMaximum: numbers[3]))
+            case "vo2": metrics.vo2Max.append(VO2Max(time: time, value: Double(numbers[1]), sport: numbers[2]))
             default:
                 return nil
             }
         }
         return WatchReport(key: String(header[1]), isIntact: isIntact, utcOffset: offset,
                            monitoring: monitoring.totals.isEmpty ? nil : monitoring,
-                           sleep: sleep.start == nil ? nil : sleep)
+                           sleep: sleep.start == nil ? nil : sleep,
+                           metrics: metrics == TrainingMetrics() ? nil : metrics, activity: activity)
     }
 
     public func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool { longer.starts(with: shorter) }

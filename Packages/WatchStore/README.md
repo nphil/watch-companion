@@ -17,6 +17,9 @@ store.updates()                                     // an AsyncStream: something
 try store.day(day); try store.nights(on: day); try store.latest(.heartRate)
 try store.buckets(.heartRate, from: a, to: b, count: 96); try store.usualRange(.steps, before: day)
 try store.activities(limit: 20); try store.recording(ofActivity: id)
+try store.recovery()                                // Recovery?: measured, minutes (then), end; UTC seconds
+try store.trainingLoad(weeks: 8, before: now)       // [WeekLoad]: week (its Monday), load, optimal band
+try store.vo2Max(from: a, to: b)                    // [Point]: ml/kg/min
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
 try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
 try store.fileURLs()                                // the raw files, for sharing
@@ -32,7 +35,9 @@ try store.fileURLs()                                // the raw files, for sharin
   marked.
 - `recompute()` derives everything again from the kept files and counts only real differences as changes. It runs
   by itself when a file was read by an older reader or store: **raise the reader's `version` when it learns or
-  fixes something, `WatchStore.version` when the store computes something else from the same reports.**
+  fixes something, `WatchStore.version` when the store computes something else from the same reports.** A sample
+  hour, day or night that comes out as before keeps its change number, so nothing is sent again; an activity its
+  file no longer holds is removed.
 
 ## What is held
 
@@ -44,8 +49,20 @@ try store.fileURLs()                                // the raw files, for sharin
   day it closes. The `utcOffset` metric records the zone beside the totals.
 - Day records, nights and naps (averages computed from the samples, so they fill in when the monitoring file
   comes after the sleep file), activities (the summary; the recording is read from the file when asked).
-- Not stored yet, but in the kept files: training values (VO2 max, readiness, load), heart rate recorded during
-  activities as minute samples.
+- **Heart rate during a workout**: the average of each minute of the recording, stamped at the minute's start,
+  joins the `heartRate` series unless the all-day data has a sample in that minute; all-day data that comes later
+  takes its place. These samples travel by the change numbers like any other and go when their activity goes (the
+  hour then says so in `removedAt`).
+- **Training values**, in tables of their own, without change numbers: they go to no destination, screens hear
+  of them through `updates()`.
+  - `recovery()`: the newest recovery time the watch gave, also one that has ended.
+  - `trainingLoad(weeks:before:)`: per local week (Monday to Sunday) the last weekly load the watch gave, with
+    its optimal band; in a week without one the last acute load, without a band. The `weeks` count back from the
+    week `before` lies in; weeks without data are left out.
+  - `vo2Max(from:to:)`: the last value of each local day. Cycling has a value of its own, given only when the
+    watch never gave another.
+- Not stored: the other training values of the kept files (readiness score, training status, race predictions,
+  endurance and hill scores, acclimatization, sleep need, thresholds).
 
 ## Who has what
 
