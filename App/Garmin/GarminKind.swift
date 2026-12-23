@@ -14,5 +14,7 @@ extension WatchKind {
         pairingHint: "On the watch, hold MENU, then Connectivity, Phone, Pair Phone.",
         conversation: { GarminConversation(phone: $0, options: $1, resuming: $2) },
         reader: GarminReader(),
-        appFile: { bytes in AppFile(bytes).map { ($0.id, $0.kind) } })
+        appFile: { bytes in AppFile(bytes).map { ($0.id, $0.kind) } },
+        appStore: AppStoreAddresses(about: { AppStore.about($0) },
+                                    picture: { try AppStore.picture($0, answer: $1) }))
 }

@@ -1,7 +1,16 @@
 import AppSources
+import Foundation
 import UIKit
 import WatchData
 import WatchLink
+
+/// Where a brand's store tells the picture of an app, by the app's ID and without a login.
+struct AppStoreAddresses: Sendable {
+    /// Nil for an ID the store cannot be asked about.
+    let about: @Sendable (String) -> URL?
+    /// The picture's address, out of the answer. Nil when it names none; throws when it is not the store's answer.
+    let picture: @Sendable (String, Data) throws -> URL?
+}
 
 /// One brand of watch as the app needs it: how to find it, how to talk to it and how to read its data.
 struct WatchKind: Sendable {
@@ -34,4 +43,6 @@ struct WatchKind: Sendable {
     let reader: any WatchReader
     /// Reads an app's file. Nil for a brand whose watches take no apps.
     let appFile: AppShop.Reader?
+    /// Nil for a brand without a store.
+    let appStore: AppStoreAddresses?
 }

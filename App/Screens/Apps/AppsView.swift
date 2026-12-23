@@ -67,7 +67,7 @@ struct AppsView: View {
         let columns: [GridItem] = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 18) {
             ForEach(apps) { app in
-                Button { path.append(.app(app.id, source: nil)) } label: { AppTile(app: app) }
+                Button { path.append(.app(app.id, source: nil)) } label: { AppTile(app: app, pictures: book.apps.pictures) }
                     .buttonStyle(PressStyle())
             }
         }
@@ -148,7 +148,7 @@ private struct UpdateCard: View {
         VStack(spacing: 16) {
             Button(action: open) {
                 HStack(spacing: 16) {
-                    AppPicture(app: app, size: 88)
+                    AppPicture(app: app, size: 88, pictures: book.apps.pictures)
                     Text(app.name).font(.head(19)).foregroundStyle(Color.ink).titleSize()
                     Spacer(minLength: 0)
                 }
@@ -163,10 +163,11 @@ private struct UpdateCard: View {
 
 private struct AppTile: View {
     var app: ListedApp
+    var pictures: StorePictures?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            AppPicture(app: app, size: 128)
+            AppPicture(app: app, size: 128, pictures: pictures)
                 .frame(maxWidth: .infinity, minHeight: 160).panel(radius: 20)
             Text(app.name).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(2)
                 .padding(.horizontal, 4)

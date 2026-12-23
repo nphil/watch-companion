@@ -3,8 +3,18 @@
 public struct ImageResource: Hashable, Sendable {
     public static let pickerWatch = ImageResource()
 }
+public final class CGImage: Sendable {
+    public var alphaInfo: CGImageAlphaInfo { .none }
+}
+public enum CGImageAlphaInfo: Sendable { case none, noneSkipFirst, noneSkipLast, last }
+
 open class UIImage: NSObject, @unchecked Sendable {
     public convenience init(resource: ImageResource) { self.init() }
+    public convenience init?(contentsOfFile path: String) { nil }
+    public convenience init(cgImage: CGImage) { self.init() }
+    open var cgImage: CGImage? { nil }
+    open func pngData() -> Data? { nil }
+    open func jpegData(compressionQuality: CGFloat) -> Data? { nil }
 }
 
 @MainActor open class UIDevice: NSObject {

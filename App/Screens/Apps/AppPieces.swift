@@ -145,15 +145,27 @@ struct AppGetButton: View {
     }
 }
 
-/// An app as it looks on the watch: its source's picture, else a calm tile with its initials.
+/// An app as it looks on the watch: its source's picture, else the maker's store's, else a calm tile with its initials.
 struct AppPicture: View {
     var app: ListedApp
     var size: CGFloat
+    var pictures: StorePictures?
 
     var body: some View {
-        RemotePicture(url: app.offer?.icon) { tile }
+        picture
             .frame(width: size, height: size).clipShape(.circle)
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let icon: URL = app.offer?.icon {
+            RemotePicture(url: icon) { tile }
+        } else if let pictures, app.onWatch?.isBuiltIn != true {
+            StorePicture(id: app.id, pictures: pictures) { tile }
+        } else {
+            tile
+        }
     }
 
     private var tile: some View {
@@ -166,6 +178,32 @@ struct AppPicture: View {
     private var initials: String {
         let words: [Substring] = app.name.split(separator: " ")
         return String(words.prefix(2).compactMap(\.first)).uppercased()
+    }
+}
+
+/// The store's picture of an app: there at once if the iPhone has it, else it fades in over the placeholder.
+private struct StorePicture<Placeholder: View>: View {
+    var id: String
+    var pictures: StorePictures
+    @ViewBuilder var placeholder: Placeholder
+
+    @State private var found: UIImage?
+
+    var body: some View {
+        let image: UIImage? = found ?? pictures.ready(id)
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+            } else {
+                placeholder.transition(.opacity)
+            }
+        }
+        .task(id: id) { await look() }
+    }
+
+    private func look() async {
+        guard pictures.ready(id) == nil, let image: UIImage = await pictures.picture(id) else { return }
+        withAnimation(.easeIn(duration: 0.25)) { found = image }
     }
 }
 

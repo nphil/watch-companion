@@ -77,7 +77,8 @@ final class LinkModel {
         let shop = try? AppShop(folder: folder, hands: radio) { bytes in readers.lazy.compactMap { $0(bytes) }.first }
         let journal = journal
         apps = AppsModel(shop: shop, shelf: shelf, web: URLSessionWeb(), link: radio,
-                         cache: folder.appending(path: "watch.json")) { journal.note($0) }
+                         cache: folder.appending(path: "watch.json"),
+                         pictures: kind.appStore.map(StorePictures.init)) { journal.note($0) }
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }

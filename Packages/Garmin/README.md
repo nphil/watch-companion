@@ -32,6 +32,7 @@ Linux.
     knows a second, faster way (a data channel of its own), which is not built. Hand-installed apps have version 0 in
     the list.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
+  - `AppStore` is the maker's store asked by an app's ID, without a login, for the address of its picture.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings. `PretendSettings`

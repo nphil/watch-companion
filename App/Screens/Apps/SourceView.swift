@@ -55,7 +55,7 @@ struct SourceView: View {
         HStack(spacing: 12) {
             Button { open(app.id) } label: {
                 HStack(spacing: 14) {
-                    AppPicture(app: app, size: 66)
+                    AppPicture(app: app, size: 66, pictures: book.apps.pictures)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).foregroundStyle(Color.ink)
                         Text(app.kind.title).font(.subheadline).foregroundStyle(Color.ink2)

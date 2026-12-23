@@ -13,6 +13,7 @@ build=${BUILD:-$out/packages}
 cd "$out"
 module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
 module UIKit "$root/tools/linux-check/UIKit.swift"
+module ImageIO -I . "$root/tools/linux-check/ImageIO.swift"
 for framework in BackgroundTasks CoreBluetooth CoreLocation EventKit HealthKit Security UserNotifications; do
     module $framework "$root/tools/linux-check/$framework.swift"
 done
@@ -31,7 +32,8 @@ source ScreenData ScreenData
 source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
 echo 'import Foundation
-extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") } }' > linux.swift
+extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") }
+    static var cachesDirectory: URL { URL(filePath: "/tmp") } }' > linux.swift
 # shellcheck disable=SC2086
 "$swiftc" -emit-sil -wmo -o /dev/null -module-name App -swift-version 6 -strict-concurrency=complete $modules linux.swift \
     $(grep -rL '^import SwiftUI' "$root/App" --include='*.swift')

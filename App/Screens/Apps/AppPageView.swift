@@ -58,7 +58,7 @@ struct AppPageView: View {
 
     private func head(_ app: ListedApp) -> some View {
         VStack(spacing: 0) {
-            AppPicture(app: app, size: 176).padding(.bottom, 20)
+            AppPicture(app: app, size: 176, pictures: book.apps.pictures).padding(.bottom, 20)
             Text(app.name).font(.head(29, like: .title)).foregroundStyle(Color.ink).titleSize()
                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             if let maker: String = app.offer?.maker { Text(maker).foregroundStyle(Color.ink2) }

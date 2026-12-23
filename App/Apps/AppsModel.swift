@@ -39,6 +39,8 @@ final class AppsModel {
     private(set) var installs = 0
     /// A short answer for the pages to show.
     var answer: String?
+    /// Nil for a brand without a store, and for made-up data, which asks no network.
+    @ObservationIgnored let pictures: StorePictures?
 
     @ObservationIgnored private let shop: AppShop?
     @ObservationIgnored private let shelf: MapShelf?
@@ -66,8 +68,9 @@ final class AppsModel {
     private static let cardStays = Duration.milliseconds(1300)
     private static let wishLasts: TimeInterval = 120
 
-    init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?,
+    init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?, pictures: StorePictures? = nil,
          note: @escaping (String) -> Void) {
+        self.pictures = pictures
         (self.shop, self.shelf, self.web, self.link, self.cache, self.note) = (shop, shelf, web, link, cache, note)
         let (messages, inbox) = AsyncStream.makeStream(of: Message.self)
         self.inbox = inbox

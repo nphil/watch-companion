@@ -115,7 +115,7 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
 1. Title.
 2. **The update**, only while there is one: picture, name and one bright **Update** button. What is new stands on the app's page. The tab bar shows the number of updates waiting (the system's badge), which goes with them.
-3. **The apps**, two columns, each as it looks on the watch, with its name; an app without a picture is a plain disc with its initials. The last tile is **Store**, once installing from it is proven; without it the grid ends with the last app and Sources follows.
+3. **The apps**, two columns, each as it looks on the watch, with its name; an app without a picture from its source gets the one the maker's store has for it, kept on the iPhone, and one neither knows is a plain disc with its initials (the disc also shows until a picture has arrived, which then fades in). The last tile is **Store**, once installing from it is proven; without it the grid ends with the last app and Sources follows.
 4. **Sources**: one row per source with how many apps it has, then **Add source**. A row opens the source: its apps with a button each, a switch for automatic updates, Remove source (asks once). The store has a search field on top that filters by name and kind while typing, and says "No results" when nothing fits.
 5. **Storage**: what is free on the watch, 20.6 MB free.
 
