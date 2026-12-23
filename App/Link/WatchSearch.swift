@@ -18,13 +18,23 @@ struct WatchSearch {
     /// A watch the iPhone is connected to.
     func held(by central: CBCentralManager) -> Find? {
         for kind in kinds {
-            let own = central.retrieveConnectedPeripherals(withServices: kind.channels.map { CBUUID(string: $0.service) })
+            let own = devices(with: kind.channels.map(\.service), heldBy: central)
             // iOS lists a watch only under services it has seen itself; the common ones need the name as well.
-            let named = (own + central.retrieveConnectedPeripherals(withServices: kind.commonServices.map { CBUUID(string: $0) }))
+            let named = (own + devices(with: kind.commonServices, heldBy: central))
                 .first { watch in kind.entries.contains { watch.name?.hasPrefix($0.name) ?? false } }
             if let watch = named ?? own.first { return Find(watch: watch, kind: kind, isPairing: false) }
         }
         return nil
+    }
+
+    /// For the journal: what iOS holds that could have been a watch.
+    func candidates(heldBy central: CBCentralManager) -> String {
+        let names = kinds.flatMap { devices(with: $0.commonServices, heldBy: central) }.map { $0.name ?? "no name" }
+        return names.isEmpty ? "nothing" : names.joined(separator: ", ")
+    }
+
+    private func devices(with services: [String], heldBy central: CBCentralManager) -> [CBPeripheral] {
+        central.retrieveConnectedPeripherals(withServices: services.map { CBUUID(string: $0) })
     }
 
     func recognise(_ watch: CBPeripheral, _ broadcast: [String: Any]) -> Find? {

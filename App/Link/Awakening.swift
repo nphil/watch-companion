@@ -18,6 +18,6 @@ enum Awakening {
     private static func ask() {
         let request = BGAppRefreshTaskRequest(identifier: task)
         request.earliestBeginDate = .now + 15 * 60
-        try? BGTaskScheduler.shared.submit(request)
+        BGTaskScheduler.shared.submitTaskRequest(request) { _ in }  // refused: iOS keeps it off in Settings
     }
 }
