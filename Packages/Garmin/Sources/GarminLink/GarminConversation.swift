@@ -327,9 +327,10 @@ public struct GarminConversation: WatchConversation {
         }
     }
 
-    /// The abilities a phone may claim, as one bit each: everything except live tracking and satellite data.
+    /// The abilities a phone may claim, as one bit each: everything except live tracking, satellite data and
+    /// notifications (bit 6), which the watch gets from iOS itself.
     private static let ourFeatures: [UInt8] = [
-        0xFF, 0xFF, 0x3F, 0xEF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x03, 0xFF, 0x01,
+        0xBF, 0xFF, 0x3F, 0xEF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x03, 0xFF, 0x01,
     ]
 
     private mutating func tell(_ event: SystemEvent) {
