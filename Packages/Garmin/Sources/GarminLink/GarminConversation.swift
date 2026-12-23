@@ -361,7 +361,8 @@ public struct GarminConversation: WatchConversation {
     }
 
     /// The abilities a phone may claim, as one bit each: everything except live tracking, satellite data and
-    /// notifications (bit 6), which the watch gets from iOS itself.
+    /// notifications (bit 6), which the watch gets from iOS itself. The apps on the watch depend on some of them: their
+    /// web requests on bit 10, installing and managing them on bits 12 to 16, opening one from here on bit 73.
     private static let ourFeatures: [UInt8] = [
         0xBF, 0xFF, 0x3F, 0xEF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x03, 0xFF, 0x01,
     ]
