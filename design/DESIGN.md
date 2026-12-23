@@ -284,7 +284,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Scan code, Add |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
-| Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
+| Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |

@@ -22,82 +22,142 @@ struct WatchView: View {
     }
 
     var body: some View {
-        let watch = book.watch
-        NavigationStack(path: $path) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    PageTitle(watch.name).padding(.bottom, 18)
-                    BatteryHead(watch: watch, battery: battery) { path.append(.battery) }
-                    FindButton(isAway: !watch.isConnected, ringingUntil: watch.ringingUntil) {
-                        if watch.ringingUntil != nil { return book.stopRinging() }
-                        Task { if !(await book.ring()) { answer = "Watch not connected" } }
-                    }
-                    .padding(.top, 22)
-                    SectionTitle("Sync")
-                    Card {
-                        Button { path.append(.home) } label: { HomeRow(state: watch.home, words: book.words) }
-                        if health.isAvailable && (book.isSample || !health.kinds.isEmpty) {
-                            Button { path.append(.health) } label: { Row("heart.text.square", "Apple Health", healthTime, isLink: true) }
-                        }
-                    }
-                    SectionTitle("Settings")
-                    SettingsRows(book: book, page: book.settings.firstPage?.number ?? 0, rows: book.settings.firstRows,
-                                 open: open, choose: choose, answer: $answer) {
-                        SwitchRow(title: "Calendar", note: book.isCalendarRefused ? "Not allowed" : nil,
-                                  isOn: Binding { book.hasCalendar } set: { book.setCalendar($0) })
-                    }
-                    if let software = watch.software {
-                        Card { Row("info.circle", "Software", software) }.padding(.top, 30)
-                    }
-                    Card {
-                        Button { path.append(.test) } label: { Row("checklist", "Test", "", isLink: true) }
-                        if !book.isSample {
-                            Button(role: .destructive) { asksToRemove = true } label: {
-                                Text("Remove watch").foregroundStyle(Color.bad)
-                                    .frame(maxWidth: .infinity, minHeight: 60).contentShape(.rect)
-                            }
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                .buttonStyle(PressStyle())
-                .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
-            }
+        let waits: [Bool] = [book.watch.isConnected, book.settings.isLoaded]
+        NavigationStack(path: $path) { overview }
+            .modifier(WatchSays(model: book.settings))
+            .task(id: waits) { openSettings() }
+            .task { book.refreshCalendar() }
+            .task(id: book.edition) { await load() }
+            .task { await showAsked() }
+    }
+
+    // Cut small, with the types written out: in one piece Apple's compiler gives up on this page.
+
+    private var overview: some View {
+        ScrollView { sections }
             .fadesUnderBar()
-        .background(Color.ground)
+            .background(Color.ground)
             .toolbar(.hidden, for: .navigationBar)
-            .refreshable { answer = await book.sync() ? "Up to date" : "Watch not connected" }
+            .refreshable { await pull() }
             .modifier(Answer(text: $answer))
             .confirmationDialog("Its data stays on this iPhone.", isPresented: $asksToRemove, titleVisibility: .visible) {
                 Button("Remove watch", role: .destructive) { link.removeWatch() }
             }
-            .navigationDestination(for: Page.self) { page in
-                switch page {
-                case .battery: if let battery { BatteryView(page: battery, percent: watch.battery, words: book.words, today: book.today) }
-                case .home: HomeView(book: book, home: home)
-                case .health: HealthView(book: book, health: health)
-                case .test: TestView(link: link, trial: link.trial)
-                case .settings(let address, let title):
-                    SettingsView(book: book, address: address, title: title, open: open,
-                                 choose: { path.append(.choices(page: $0, row: $1)) })
-                case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
-                }
+            .navigationDestination(for: Page.self) { page in destination(page) }
+    }
+
+    private var sections: some View {
+        VStack(spacing: 0) {
+            head
+            SectionTitle("Sync")
+            syncCard
+            SectionTitle("Settings")
+            settingsRows
+            softwareCard
+            lastCard
+        }
+        .buttonStyle(PressStyle())
+        .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
+    }
+
+    @ViewBuilder
+    private var head: some View {
+        let watch: Book.Watch = book.watch
+        PageTitle(watch.name).padding(.bottom, 18)
+        BatteryHead(watch: watch, battery: battery) { path.append(.battery) }
+        FindButton(isAway: !watch.isConnected, ringingUntil: watch.ringingUntil) { find() }
+            .padding(.top, 22)
+    }
+
+    private var syncCard: some View {
+        Card {
+            Button { path.append(.home) } label: { HomeRow(state: book.watch.home, words: book.words) }
+            healthRow
+        }
+    }
+
+    @ViewBuilder
+    private var healthRow: some View {
+        if health.isAvailable && (book.isSample || !health.kinds.isEmpty) {
+            Button { path.append(.health) } label: { Row("heart.text.square", "Apple Health", healthTime, isLink: true) }
+        }
+    }
+
+    private var settingsRows: some View {
+        var number: Int = 0
+        if let first: SettingsPage = book.settings.firstPage { number = first.number }
+        let rows: [SettingsRow] = book.settings.firstRows
+        return SettingsRows(book: book, page: number, rows: rows, open: open, choose: choose, answer: $answer) {
+            CalendarRow(book: book)
+        }
+    }
+
+    @ViewBuilder
+    private var softwareCard: some View {
+        if let software: String = book.watch.software {
+            Card { Row("info.circle", "Software", software) }.padding(.top, 30)
+        }
+    }
+
+    private var lastCard: some View {
+        Card {
+            Button { path.append(.test) } label: { Row("checklist", "Test", "", isLink: true) }
+            removeButton
+        }
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder
+    private var removeButton: some View {
+        if !book.isSample {
+            Button(role: .destructive) { asksToRemove = true } label: {
+                Text("Remove watch").foregroundStyle(Color.bad)
+                    .frame(maxWidth: .infinity, minHeight: 60).contentShape(.rect)
             }
         }
-        .alert(book.settings.message?.title ?? "", isPresented: Binding { book.settings.message != nil } set: {
-            if !$0 { book.settings.message = nil }
-        }, presenting: book.settings.message) { message in
-            Button(message.button) {}
-        } message: { message in
-            Text(message.text)
+    }
+
+    @ViewBuilder
+    private func destination(_ page: Page) -> some View {
+        switch page {
+        case .battery: batteryPage
+        case .home: HomeView(book: book, home: home)
+        case .health: HealthView(book: book, health: health)
+        case .test: TestView(link: link, trial: link.trial)
+        case .settings(let address, let title): settingsPage(address, title: title)
+        case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
         }
-        .task(id: [watch.isConnected, book.settings.isLoaded]) { if watch.isConnected { book.settings.openFirst() } }
-        .task { book.refreshCalendar() }
-        .task(id: book.edition) {
-            battery = await book.read { try $0.battery() } ?? nil
-            await health.refresh()
+    }
+
+    @ViewBuilder
+    private var batteryPage: some View {
+        if let battery {
+            BatteryView(page: battery, percent: book.watch.battery, words: book.words, today: book.today)
         }
-        .task { await showAsked() }
+    }
+
+    private func settingsPage(_ address: SettingsAddress, title: String) -> SettingsView {
+        SettingsView(book: book, address: address, title: title, open: open,
+                     choose: { path.append(.choices(page: $0, row: $1)) })
+    }
+
+    private func find() {
+        if book.watch.ringingUntil != nil { return book.stopRinging() }
+        Task { if !(await book.ring()) { answer = "Watch not connected" } }
+    }
+
+    private func pull() async {
+        let synced: Bool = await book.sync()
+        answer = synced ? "Up to date" : "Watch not connected"
+    }
+
+    private func openSettings() {
+        if book.watch.isConnected { book.settings.openFirst() }
+    }
+
+    private func load() async {
+        battery = await book.read { try $0.battery() } ?? nil
+        await health.refresh()
     }
 
     /// When Apple Health last got something.
@@ -127,6 +187,48 @@ struct WatchView: View {
             path = [.battery]
         default: break
         }
+    }
+}
+
+/// The switch that lets the watch read the iPhone's calendar.
+private struct CalendarRow: View {
+    var book: Book
+
+    var body: some View {
+        let isOn = Binding<Bool>(get: { book.hasCalendar }, set: { book.setCalendar($0) })
+        SwitchRow(title: "Calendar", note: note, isOn: isOn)
+    }
+
+    private var note: String? {
+        if book.isCalendarRefused { return "Not allowed" }
+        return nil
+    }
+}
+
+/// What the watch says about a change of its settings, in its words.
+private struct WatchSays: ViewModifier {
+    var model: SettingsModel
+
+    func body(content: Content) -> some View {
+        let isShown = Binding<Bool>(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
+        var title: String = ""
+        if let text: String = model.message?.title { title = text }
+        return content.alert(title, isPresented: isShown, presenting: model.message) { message in
+            button(message)
+        } message: { message in
+            words(message)
+        }
+    }
+
+    private func button(_ message: SettingsMessage) -> Button<Text> {
+        var name: String = "OK"
+        if let text: String = message.button { name = text }
+        return Button(name) {}
+    }
+
+    @ViewBuilder
+    private func words(_ message: SettingsMessage) -> some View {
+        if let text: String = message.text { Text(text) }
     }
 }
 
