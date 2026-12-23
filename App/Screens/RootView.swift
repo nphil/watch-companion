@@ -37,7 +37,7 @@ struct RootView: View {
     private var places: some View {
         TabView(selection: $place) {
             Tab(value: .today) { TodayView(book: book) } label: {
-                Label("Today", systemImage: "clock").environment(\.symbolVariants, .none)
+                Label("Today", image: "Clock")
             }
             Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
             Tab("Watch", image: "Watch", value: .watch) {

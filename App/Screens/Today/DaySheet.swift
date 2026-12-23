@@ -166,10 +166,10 @@ private struct VitalRow: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 Text(vital.title).foregroundStyle(Color.ink).lineLimit(1).frame(width: 148, alignment: .leading)
-                line.frame(width: 76)
-                Spacer(minLength: 0)
+                line.frame(width: 76).padding(.leading, 12)
+                Spacer(minLength: 10)
                 value.lineLimit(1).fixedSize()
             }
             VStack(alignment: .leading, spacing: 8) {

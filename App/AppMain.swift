@@ -15,6 +15,8 @@ struct AppMain: App {
             if phase == .active {
                 LinkModel.shared.trial.opened()
                 HomeModel.shared.send(.front)
+                // A watch that is only now connecting syncs by itself.
+                if LinkModel.shared.phase == .ready { Task { await LinkModel.shared.syncNow() } }
             }
             LinkModel.shared.journal.note("App is \(phase)")
         }

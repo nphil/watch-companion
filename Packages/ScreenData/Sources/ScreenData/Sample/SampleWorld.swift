@@ -105,7 +105,7 @@ struct SampleWorld: Sendable {
             if deep > 6 { add(.deep, deep) }
             add(.light, 24 + random.next() * 14 + cycle * 3)
             add(.rem, 9 + cycle * 6 + random.next() * 6)
-            let wakes = night.score == 86 ? [0, 1, 4].contains(cycle) : random.next() < (isPoor ? 0.95 : 0.4)
+            let wakes = night.score == 86 ? [0, 1, 3].contains(cycle) : random.next() < (isPoor ? 0.95 : 0.4)
             if wakes { add(.awake, (isPoor ? 9 : 4) + random.next() * 4) }
             add(.light, 8 + random.next() * 9)
             cycle += 1
