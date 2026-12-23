@@ -18,16 +18,30 @@ public final class SampleWatch: Sendable {
     /// The moment it is, on the watch's clock.
     public let now: Double
     private let world: SampleWorld
+    private let mark: URL
 
-    /// Files go into `folder`, which is emptied first. `day` in days since 1970 becomes the last day.
-    public init(_ state: State, day: Int, folder: URL) throws {
-        try? FileManager.default.removeItem(at: folder)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    /// Files go into `folder`, which is emptied first. `day` in days since 1970 becomes the last day. Making weeks of
+    /// data takes seconds in a build for testing: with `maker`, whatever tells one build from another, a folder that
+    /// the same build filled with the same data is used again.
+    public init(_ state: State, day: Int, folder: URL, maker: String? = nil) throws {
+        mark = folder.appending(path: "made")
+        let made = maker.map { "\($0) \(state.rawValue) \(day)" }
+        let isThere = made != nil && (try? String(contentsOf: mark, encoding: .utf8)) == made
+        if !isThere {
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
         self.state = state
         world = SampleWorld(day: day)
         store = try WatchStore(folder: folder, reader: SampleReader(world: world, state: state))
         pages = Pages(store: store, phoneOffset: SampleWorld.offset)
         now = Double(day) * 1440 + (state == .away ? 18 * 60 + 20 : 16 * 60 + 12)
+        guard !isThere else { return }
+        try fill()
+        try made?.write(to: mark, atomically: true, encoding: .utf8)
+    }
+
+    private func fill() throws {
         for week in stride(from: SampleWorld.days / 7, through: 0, by: -1) { try add("days \(week)") }
         guard state != .fresh else { return }
         for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
@@ -36,7 +50,11 @@ public final class SampleWatch: Sendable {
     }
 
     /// Brings what was still on its way.
-    public func finishSync() throws { if state == .syncing { try add("rest 0") } }
+    public func finishSync() throws {
+        guard state == .syncing else { return }
+        try? FileManager.default.removeItem(at: mark)  // no longer what the next start wants
+        try add("rest 0")
+    }
 
     private func add(_ piece: String) throws {
         _ = try store.importFile(Array(piece.utf8), source: piece, defaultUTCOffset: SampleWorld.offset)

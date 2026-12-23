@@ -37,6 +37,27 @@ struct SampleTests {
         #expect(vitals.map { $0.value.rounded() } == [48, 64, 14, 95])
     }
 
+    @Test func isMadeOnlyOnce() throws {
+        let folder = testFolder.appending(path: UUID().uuidString), mark = folder.appending(path: "made")
+        func steps(_ state: SampleWatch.State, _ maker: String?) throws -> Int? {
+            let sample = try SampleWatch(state, day: Self.day, folder: folder, maker: maker)
+            defer { try? sample.finishSync() }
+            return try sample.pages.ring(around: nil, keeping: Ring(), isNew: false).daySoFar(at: Self.midnight + 900)?.steps
+        }
+        func made() -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: mark.path))?[.modificationDate] as? Date
+        }
+        let first = try steps(.normal, "a"), time = try #require(made())
+        #expect(try steps(.normal, "a") == first && first != nil && made() == time, "used again")
+        _ = try steps(.normal, "b")
+        #expect(try made() != time && String(contentsOf: mark, encoding: .utf8) == "b normal \(Self.day)", "another build")
+        _ = try steps(.nosleep, "b")
+        #expect(try String(contentsOf: mark, encoding: .utf8) == "b nosleep \(Self.day)", "another state")
+        _ = try steps(.syncing, "b")
+        #expect(made() == nil, "a finished sync is not what the next start wants")
+        #expect(try steps(.normal, nil) == first && made() == nil, "nothing is kept unless asked")
+    }
+
     @Test func training() throws {
         let sample = try Self.sample(.normal)
         let page = try #require(try sample.pages.training(now: sample.now))

@@ -133,7 +133,10 @@ final class Book {
 
     @concurrent
     private static func make(_ state: SampleWatch.State, day: Int) async -> SampleWatch? {
-        try? SampleWatch(state, day: day, folder: .temporaryDirectory.appending(path: "sample"))
+        let program = Bundle.main.executableURL
+        let built = try? program?.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        return try? SampleWatch(state, day: day, folder: .temporaryDirectory.appending(path: "sample-\(state.rawValue)"),
+                                maker: built.map { "\($0.timeIntervalSince1970)" })
     }
 
     func stopLookingAround() { (sample, sampleApps) = (nil, nil) }
