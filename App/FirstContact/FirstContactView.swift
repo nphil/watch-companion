@@ -15,6 +15,7 @@ struct FirstContactView: View {
                     FindWatch(link: link)
                 } else {
                     Checks(link: link, trial: trial)
+                    if let today = link.today, today.newest != nil { Today(today: today) }
                     Help(link: link, trial: trial)
                 }
             }
@@ -167,6 +168,36 @@ private extension Trial.Check {
         case .airplane: "Switch airplane mode on and make sure Bluetooth is off too. Wait 10 seconds and switch it off again."
         case .restart: "Restart the iPhone and unlock it. Wait one minute **before** you open this app."
         }
+    }
+}
+
+/// Numbers to hold against the watch.
+private struct Today: View {
+    let today: TodayReading
+
+    var body: some View {
+        Section {
+            row("Steps today", today.steps)
+            row("Heart rate", today.heartRate)
+            row("Resting heart rate", today.restingHeartRate)
+            row("Stress", today.stress)
+            row("Body Battery", today.bodyBattery)
+            if let sleep = today.sleep {
+                LabeledContent("Last sleep") {
+                    Text(Duration.seconds(sleep), format: .units(allowed: [.hours, .minutes], width: .narrow))
+                }
+            }
+        } header: {
+            Text("Read from the watch")
+        } footer: {
+            if let newest = today.newest { Text("Up to \(newest, format: .dateTime.weekday().hour().minute())") }
+        }
+        .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private func row(_ title: LocalizedStringKey, _ value: Int?) -> some View {
+        if let value { LabeledContent(title) { Text(value, format: .number) } }
     }
 }
 

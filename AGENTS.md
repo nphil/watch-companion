@@ -20,6 +20,7 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 ## Work on it
 
 - Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchLink --scratch-path $CODY_SCRATCH/wl` (needs `libncurses6`; under a minute). Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
+- `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (15 s). Run it before spending Mac minutes.
 - `python3 tools/check_brand.py` before every commit. The forge runs both on every push (`.gitea/workflows/checks.yml`).
 - The app itself compiles on a Mac only: `codemagic.yaml` or `.github/workflows/compile.yml` in the GitHub copy, both started by hand because Mac minutes are scarce. Collect changes, then build once.
 - **Every TestFlight upload needs the owner's OK.**

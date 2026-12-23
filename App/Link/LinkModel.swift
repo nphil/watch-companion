@@ -17,6 +17,7 @@ final class LinkModel {
     private(set) var isPicking = false
     /// Files fetched and files wanted in the sync under way.
     private(set) var fetching: (done: Int, of: Int)?
+    private(set) var today: TodayReading?
     let shelf = FileShelf()
     let journal = Journal()
     let trial = Trial()
@@ -55,6 +56,7 @@ final class LinkModel {
         journal.note("--- Launched\(isBackground ? " in the background" : "")\(byBluetooth ? " for Bluetooth" : "")")
         trial.launched()
         if watchID != nil { startRadio() }
+        readToday()
         let picker = WatchPicker { [weak self] in self?.receive($0) }
         picker.activate()
         self.picker = picker
@@ -165,9 +167,17 @@ final class LinkModel {
             fetching = nil
             journal.note("Sync: finished")
             trial.filesWereFetched()
+            readToday()
         case .failed:
             fetching = nil
             journal.note("Sync: cut off")
+        }
+    }
+
+    private func readToday() {
+        Task {
+            let shelf = shelf
+            today = await Task.detached { TodayReading(shelf.recent(days: 3)) }.value
         }
     }
 

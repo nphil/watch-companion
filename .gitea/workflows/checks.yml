@@ -21,6 +21,7 @@ jobs:
           GIT_CONFIG_VALUE_0: "Authorization: token ${{ github.token }}"
       - run: swift test --package-path Packages/WatchLink
       - run: swift test --package-path Packages/WatchData
+      - run: SWIFTC=swiftc tools/linux_check.sh
 
   brand:
     runs-on: ubuntu-latest

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Type-checks the app's code that has no screens in it, on Linux, against stand-ins for Apple's frameworks
+# (tools/linux-check: only what the app uses, extend them with it). It finds most mistakes before they cost Mac minutes.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+swiftc=${SWIFTC:-$HOME/toolchains/swift/usr/bin/swiftc}
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+cd "$out"
+module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
+module UIKit "$root/tools/linux-check/UIKit.swift"
+module CoreBluetooth "$root/tools/linux-check/CoreBluetooth.swift"
+module AccessorySetupKit "$root/tools/linux-check/AccessorySetupKit.swift"
+module WatchLink -swift-version 6 -package-name link $(find "$root/Packages/WatchLink/Sources/WatchLink" -name '*.swift')
+module WatchData -swift-version 6 $(find "$root/Packages/WatchData/Sources/WatchData" -name '*.swift')
+echo 'import Foundation
+extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") } }' > linux.swift
+"$swiftc" -typecheck -module-name App -swift-version 6 -strict-concurrency=complete -I . linux.swift \
+    $(grep -rL '^import SwiftUI' "$root/App" --include='*.swift')
+echo "linux_check: ok"

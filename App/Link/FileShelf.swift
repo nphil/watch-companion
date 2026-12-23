@@ -14,6 +14,15 @@ struct FileShelf: Sendable {
         return (files ?? []).sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    /// Files the watch made in the last days.
+    func recent(days: Int, now: Date = .now) -> [URL] {
+        let from = now.addingTimeInterval(-Double(days) * 86_400)
+        return all.filter { file in
+            let parts = file.lastPathComponent.split(separator: "-")
+            return parts.count == 4 && UInt32(parts[2]).map { PhoneTime.date($0) >= from } == true
+        }
+    }
+
     /// The file of the current day keeps growing, so the size has to match too.
     func has(_ file: WatchFile) -> Bool {
         let values = try? place(of: file).resourceValues(forKeys: [.fileSizeKey])

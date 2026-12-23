@@ -21,6 +21,8 @@ settings:
 packages:
   WatchLink:
     path: Packages/WatchLink
+  WatchData:
+    path: Packages/WatchData
 
 targets:
   App:
@@ -33,6 +35,7 @@ targets:
       - path: Resources/Assets.xcassets
     dependencies:
       - package: WatchLink
+      - package: WatchData
     info:
       path: App/Info.plist
       properties:
