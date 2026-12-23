@@ -115,7 +115,7 @@ struct RingCentre: View {
         let clock = words.clock(model.time.told), size = (isSmall ? 32 : 39) * min(grows, 1.12)
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: size * 0.05) {
-                Text(clock.time).font(.figure(size)).monospacedDigit().tracking(-0.8)
+                Text(clock.time).font(.figure(size)).tracking(-0.8)
                 if let half = clock.half {
                     Text(half).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(Color.ink2)
                 }
@@ -163,7 +163,7 @@ struct RingWindow: View {
                 if let value {
                     VStack(spacing: 0) {
                         Text(value).font(.figure(isLong ? (isSmall ? 22 : 26) : (isSmall ? 28 : 34), .semibold))
-                            .monospacedDigit().foregroundStyle(model.measure.color)
+                            .foregroundStyle(model.measure.color)
                             .minimumScaleFactor(0.7).lineLimit(1)
                         Text(model.measure.unit).font(.system(size: 12)).foregroundStyle(Color.ink2)
                     }

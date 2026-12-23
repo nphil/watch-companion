@@ -35,7 +35,7 @@ version, name, phone = wanted[0]
 print("iPhone:", name, "iOS", ".".join(map(str, version)), flush=True)
 simctl("boot", phone, check=False)
 simctl("bootstatus", phone, "-b")
-simctl("status_bar", phone, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
+simctl("status_bar", phone, "override", "--time", "4:12", "--batteryState", "charged", "--batteryLevel", "100",
        "--cellularBars", "4", "--wifiBars", "3")
 simctl("install", phone, str(app))
 

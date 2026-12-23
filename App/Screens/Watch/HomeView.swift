@@ -54,6 +54,7 @@ struct HomeView: View {
             .buttonStyle(PressStyle())
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
         }
+        .fadesUnderBar()
         .background(Color.ground)
         .navigationTitle("Home Assistant").navigationBarTitleDisplayMode(.inline)
     }

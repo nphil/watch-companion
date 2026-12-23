@@ -53,48 +53,102 @@ struct ActivityBars: View {
     }
 }
 
-/// The route on a quiet map, in a circle. It leans in while a finger walks it.
+/// The route on a quiet map, in a circle. The map is one finished picture, only moved and enlarged around the dot
+/// while a finger walks the route.
 struct RouteMap: View {
-    var route: [CLLocationCoordinate2D]
-    var dot: CLLocationCoordinate2D?
-    var isHeld = false
-    @State private var camera: MapCameraPosition
+    var id: String
+    var dot: Place?
+    var size: Double
+    var isNear: Bool
+    private let square: MKMapRect
+    private let line: Path
+    @State private var picture: UIImage?
+    @Environment(\.colorScheme) private var colorScheme
 
-    init(route: [Place], dot: Place? = nil, isHeld: Bool = false) {
-        self.route = route.map(\.coordinate)
-        self.dot = dot?.coordinate
-        self.isHeld = isHeld
-        _camera = State(initialValue: .rect(Self.frame(self.route)))
+    init(id: String, route: [Place], dot: Place?, size: Double, isNear: Bool = false) {
+        (self.id, self.dot, self.size, self.isNear) = (id, dot, size, isNear)
+        let points = route.map(\.point)
+        square = Self.square(around: points)
+        var line = Path()
+        line.addLines(points.map { [square] in Self.place($0, in: square, size) })
+        self.line = line
     }
 
     var body: some View {
-        Map(position: $camera, interactionModes: []) {
-            MapPolyline(coordinates: route)
-                .stroke(Color.routeEdge, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-            MapPolyline(coordinates: route)
-                .stroke(Color.route, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            if let dot {
-                Annotation("", coordinate: dot) {
-                    Circle().fill(Color.ink).frame(width: 11, height: 11).padding(4).background(Color.ground, in: .circle)
-                        .overlay(Circle().stroke(Color.ink, lineWidth: 2))
-                }
+        let at = dot.map { Self.place($0.point, in: square, size) }
+        let scale = isNear && at != nil ? 2.4 : 1
+        // The dot in the middle, but never past the edge of the picture.
+        let shift = { (value: Double) in min(max(size / 2 - value * scale, size - size * scale), 0) }
+        let move = CGSize(width: shift(at?.x ?? 0), height: shift(at?.y ?? 0))
+        ZStack(alignment: .topLeading) {
+            Color.raised
+            map.frame(width: size, height: size).scaleEffect(scale, anchor: .topLeading).offset(move)
+            if let at {
+                Circle().fill(Color.ink).frame(width: 11, height: 11).padding(4).background(Color.ground, in: .circle)
+                    .overlay(Circle().stroke(Color.ink, lineWidth: 2))
+                    .offset(x: at.x * scale + move.width - 9.5, y: at.y * scale + move.height - 9.5)
             }
         }
-        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControlVisibility(.hidden)
-        .allowsHitTesting(false)
-        .clipShape(.circle)
+        .frame(width: size, height: size).clipShape(.circle)
         .accessibilityHidden(true)
+        .task(id: colorScheme) {
+            let key = "\(id) \(colorScheme)" as NSString
+            if let known = Self.pictures.object(forKey: key) { return picture = known }
+            guard let made = await Self.picture(of: square, isDark: colorScheme == .dark), !Task.isCancelled else { return }
+            Self.pictures.setObject(made, forKey: key)
+            withAnimation(.easeOut(duration: 0.25)) { picture = made }
+        }
+    }
+
+    private var map: some View {
+        ZStack {
+            if let picture {
+                Image(uiImage: picture).resizable()
+                    .saturation(0).contrast(colorScheme == .dark ? 1.25 : 1)
+                    .overlay(Color.stages[1].opacity(colorScheme == .dark ? 0.8 : 0.35).blendMode(.color))
+                    .transition(.opacity)
+            }
+            line.stroke(Color.routeEdge, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            line.stroke(Color.route, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .compositingGroup()
+    }
+
+    private static let pictures: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 12
+        return cache
+    }()
+
+    nonisolated private static func picture(of square: MKMapRect, isDark: Bool) async -> UIImage? {
+        let options = MKMapSnapshotter.Options()
+        options.mapRect = square
+        options.size = CGSize(width: 480, height: 480)
+        options.traitCollection = UITraitCollection {
+            $0.userInterfaceStyle = isDark ? .dark : .light
+            $0.displayScale = 3
+        }
+        let map = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
+        map.pointOfInterestFilter = .excludingAll
+        options.preferredConfiguration = map
+        let maker = MKMapSnapshotter(options: options)
+        return await withCheckedContinuation { done in
+            maker.start(with: .global(qos: .userInitiated)) { snapshot, _ in done.resume(returning: snapshot?.image) }
+        }
     }
 
     /// The square around the route with air at its corners, where the circle cuts.
-    private static func frame(_ route: [CLLocationCoordinate2D]) -> MKMapRect {
-        let all = MKPolyline(coordinates: route, count: route.count).boundingMapRect
+    private static func square(around points: [MKMapPoint]) -> MKMapRect {
+        let all = points.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize())) }
         let side = max(hypot(all.width, all.height) * 1.12, 800)
         return MKMapRect(x: all.midX - side / 2, y: all.midY - side / 2, width: side, height: side)
+    }
+
+    private static func place(_ point: MKMapPoint, in square: MKMapRect, _ size: Double) -> CGPoint {
+        CGPoint(x: (point.x - square.minX) / square.width * size, y: (point.y - square.minY) / square.height * size)
     }
 }
 
 private extension Place {
-    var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
+    var point: MKMapPoint { MKMapPoint(CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) }
 }

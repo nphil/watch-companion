@@ -105,7 +105,8 @@ struct SampleWorld: Sendable {
             if deep > 6 { add(.deep, deep) }
             add(.light, 24 + random.next() * 14 + cycle * 3)
             add(.rem, 9 + cycle * 6 + random.next() * 6)
-            if random.next() < (isPoor ? 0.95 : 0.4) { add(.awake, (isPoor ? 9 : 3) + random.next() * 4) }
+            let wakes = night.score == 86 ? [0, 1, 4].contains(cycle) : random.next() < (isPoor ? 0.95 : 0.4)
+            if wakes { add(.awake, (isPoor ? 9 : 4) + random.next() * 4) }
             add(.light, 8 + random.next() * 9)
             cycle += 1
         }
@@ -144,8 +145,10 @@ struct SampleWorld: Sendable {
             } else if let outing {
                 want = heart(of: outing, at: t) + noise * 0.6
                 tense = 26
-                let isStill = outing.miles == 11.1 && Self.stops.contains { t >= $0.0 && t < $0.0 + $0.1 }
-                walked += isStill ? 14 : outing.steps / (outing.length / 5) * (0.88 + random.next() * 0.3)
+                let stops = outing.miles == 11.1 ? Self.stops : []
+                let walking = outing.length - stops.reduce(0) { $0 + $1.1 }
+                let isStill = stops.contains { t >= $0.0 && t < $0.0 + $0.1 }
+                walked += isStill ? 14 : outing.steps / (walking / 5) * (0.88 + random.next() * 0.3)
                 climbed += Double(outing.climb ?? 0) / 10.8 / (outing.length / 5)
                 burned += Double(outing.calories) / (outing.length / 5)
                 drain = 0.18 + max(0, want - 80) * 0.0142

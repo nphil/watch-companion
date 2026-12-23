@@ -81,7 +81,7 @@ struct SampleReader: WatchReader {
                 continue
             }
             let saved = light.prefix(Int(days)).reduce(0, +) * 1.1
-            report.battery.append(BatteryReading(time: world.date(Double(t)), level: (100 - days * 3.4 + saved).rounded()))
+            report.battery.append(BatteryReading(time: world.date(Double(t)), level: (100 - days * 3.35 + saved).rounded()))
             let hour = (t % 1440 + 1440) % 1440 / 60
             if (9...16).contains(hour) {
                 let share = light[min(Int(days + 0.375), 20)] / 2.1

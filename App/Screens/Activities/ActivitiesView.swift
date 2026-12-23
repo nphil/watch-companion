@@ -37,6 +37,7 @@ struct ActivitiesView: View {
                     }
                     .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
                 }
+                .fadesUnderBar()
                 .refreshable { answer = await book.sync() ? "Up to date" : "Watch not connected" }
             }
             .background(Color.ground)
@@ -81,13 +82,13 @@ struct ActivitiesView: View {
                 ZStack {
                     ActivityBars(bars: page.bars(layout.count), layout: layout)
                     if page.hasRoute {
-                        RouteMap(route: page.route, dot: page.route.first).frame(width: layout.map, height: layout.map)
+                        RouteMap(id: row.id, route: page.route, dot: page.route.first, size: layout.map)
                     } else {
                         HeartInRing(row: row)
                     }
                 }
                 .matchedTransitionSource(id: row.id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: size / 2)) }
-                Text(row.title).font(.head(27, like: .title)).foregroundStyle(Color.ink).titleSize()
+                Text(row.title).font(.head(27, like: .title)).tracking(-0.5).foregroundStyle(Color.ink).titleSize()
                     .multilineTextAlignment(.center).padding(.top, 12)
                 Text([words.day(row.day, today: book.today), row.distance.map(words.distance), words.length(row.length)]
                     .compactMap(\.self).joined(separator: ", ")).foregroundStyle(Color.ink2)
@@ -127,7 +128,7 @@ struct HeartInRing: View {
         VStack(spacing: 2) {
             Image(systemName: row.doing.symbol).font(.system(size: 24)).foregroundStyle(Color.accent).padding(.bottom, 6)
             if let value = heart ?? row.averageHeart {
-                Text("\(value)").font(.figure(39)).monospacedDigit().foregroundStyle(Color.ink)
+                Text("\(value)").font(.figure(39)).tracking(-1.1).foregroundStyle(Color.ink)
                 Text(heart == nil ? "avg bpm" : "bpm").font(.system(size: 15)).foregroundStyle(Color.ink2)
             }
         }

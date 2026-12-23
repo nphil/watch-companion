@@ -48,7 +48,8 @@ struct WatchView: View {
                 .buttonStyle(PressStyle())
                 .padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 24)
             }
-            .background(Color.ground)
+            .fadesUnderBar()
+        .background(Color.ground)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { answer = await book.sync() ? "Up to date" : "Watch not connected" }
             .modifier(Answer(text: $answer))
@@ -57,7 +58,7 @@ struct WatchView: View {
             }
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .battery: if let battery { BatteryView(page: battery, words: book.words, today: book.today) }
+                case .battery: if let battery { BatteryView(page: battery, percent: watch.battery, words: book.words, today: book.today) }
                 case .home: HomeView(book: book, home: home)
                 case .test: TestView(link: link, trial: link.trial)
                 }
@@ -117,7 +118,7 @@ private struct BatteryHead: View {
                 Circle().stroke(Color.raised, lineWidth: 12)
                 Circle().trim(from: 0, to: Double(percent) / 100)
                     .stroke(Color.energy, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(percent)%").font(.figure(24, .semibold)).monospacedDigit().foregroundStyle(Color.ink)
+                Text("\(percent)%").font(.figure(24, .semibold)).foregroundStyle(Color.ink)
             }
             .frame(width: 84, height: 84).padding(10)
             .accessibilityElement(children: .ignore).accessibilityLabel("Battery").accessibilityValue("\(percent)%")

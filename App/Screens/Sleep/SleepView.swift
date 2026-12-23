@@ -29,6 +29,7 @@ struct SleepView: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
         }
+        .fadesUnderBar()
         .background(Color.ground)
         .navigationTitle("Sleep").navigationBarTitleDisplayMode(.inline)
         .task(id: book.edition) { await load() }

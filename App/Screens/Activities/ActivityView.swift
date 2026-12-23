@@ -11,6 +11,7 @@ struct ActivityView: View {
     @State private var hand = 0.5
     @State private var isHeld = false
     @State private var touches = 0
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     init(book: Book, row: ActivityRow, known: ActivityPage?) {
         (self.book, self.row) = (book, row)
@@ -32,7 +33,7 @@ struct ActivityView: View {
                     VStack(spacing: 0) {
                         ring(page, layout)
                         VStack(spacing: 4) {
-                            Text(row.title).font(.head(27, like: .title)).foregroundStyle(Color.ink).titleSize()
+                            Text(row.title).font(.head(27, like: .title)).tracking(-0.5).foregroundStyle(Color.ink).titleSize()
                                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                             Text(moment.map { book.words.time($0.minute) } ?? times).foregroundStyle(Color.ink2).monospacedDigit()
                         }
@@ -44,6 +45,7 @@ struct ActivityView: View {
                     .padding(.horizontal, 16).padding(.bottom, 24)
                 }
             }
+            .fadesUnderBar()
         }
         .background(Color.ground)
         .navigationBarTitleDisplayMode(.inline)
@@ -70,9 +72,9 @@ struct ActivityView: View {
         return ZStack {
             ActivityBars(bars: bars, layout: layout)
             if page.hasRoute {
-                RouteMap(route: page.route, dot: isHeld ? moment?.place : page.route.first)
-                    .frame(width: layout.map, height: layout.map)
-                    .scaleEffect(isHeld ? 1.02 : 1).animation(.page, value: isHeld)
+                RouteMap(id: row.id, route: page.route, dot: isHeld ? moment?.place : page.route.first, size: layout.map,
+                         isNear: isHeld && !reducesMotion)
+                    .animation(.page, value: isHeld)
             } else {
                 HeartInRing(row: row)
             }
@@ -83,7 +85,7 @@ struct ActivityView: View {
                     Circle().fill(Color.ground).padding(-9)
                     Circle().fill(Color.raised)
                     VStack(spacing: 0) {
-                        Text("\(heart)").font(.figure(29, .semibold)).monospacedDigit().foregroundStyle(Color.heart)
+                        Text("\(heart)").font(.figure(29, .semibold)).tracking(-0.6).foregroundStyle(Color.heart)
                         Text("bpm").font(.system(size: 12)).foregroundStyle(Color.ink2)
                     }
                 }
@@ -137,7 +139,7 @@ struct ActivityView: View {
         return HStack(alignment: .top, spacing: 8) {
             ForEach(list, id: \.name) { figure in
                 VStack(spacing: 2) {
-                    Text(figure.value).font(.head(24, like: .title2)).foregroundStyle(Color.ink).monospacedDigit()
+                    Text(figure.value).font(.head(24, like: .title2)).foregroundStyle(Color.ink).tracking(-0.3)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(figure.name).font(.subheadline).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.7)
                 }

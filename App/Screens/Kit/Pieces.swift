@@ -120,6 +120,24 @@ struct PageTitle: View {
     }
 }
 
+/// The page dissolves before it reaches the tab bar.
+struct BarFade: ViewModifier {
+    static func stops(_ color: Color) -> [Gradient.Stop] {
+        [.init(color: color.opacity(0), location: 0), .init(color: color, location: 0.5), .init(color: color, location: 1)]
+    }
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            LinearGradient(stops: Self.stops(.ground), startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom).frame(height: 30).allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    func fadesUnderBar() -> some View { modifier(BarFade()) }
+}
+
 /// A short answer over the page that leaves by itself.
 struct Answer: ViewModifier {
     @Binding var text: String?

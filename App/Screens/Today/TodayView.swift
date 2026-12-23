@@ -46,6 +46,8 @@ struct TodayView: View {
             DaySheet(book: book, model: model, lift: lift, openSleep: $openSleep, bottom: bottom)
                 .frame(height: max(size.height - top - 56, 0))
                 .modifier(Lifted(lift: lift, open: top + 56, closed: buttons + 46 + 16))
+            LinearGradient(stops: BarFade.stops(.panel), startPoint: .top, endPoint: .bottom)
+                .frame(height: bottom + 30).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipped()

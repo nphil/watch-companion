@@ -12,8 +12,14 @@ struct FixedReader: WatchReader {
     func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool { false }
 }
 
+/// Everything the tests store; gone when they end.
+let testFolder: URL = {
+    atexit { try? FileManager.default.removeItem(at: testFolder) }
+    return FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+}()
+
 func pages(_ reports: [WatchReport]) throws -> Pages {
-    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let folder = testFolder.appending(path: UUID().uuidString)
     let store = try WatchStore(folder: folder, reader: FixedReader(reports: reports))
     for i in reports.indices { _ = try store.importFile([UInt8(i)], defaultUTCOffset: 0) }
     return Pages(store: store, phoneOffset: 0)

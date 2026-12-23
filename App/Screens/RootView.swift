@@ -36,7 +36,9 @@ struct RootView: View {
 
     private var places: some View {
         TabView(selection: $place) {
-            Tab("Today", systemImage: "clock", value: .today) { TodayView(book: book) }
+            Tab(value: .today) { TodayView(book: book) } label: {
+                Label("Today", systemImage: "clock").environment(\.symbolVariants, .none)
+            }
             Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
             Tab("Watch", image: "Watch", value: .watch) {
                 if isIn || Show.asked.sample != nil {

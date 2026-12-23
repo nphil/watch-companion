@@ -25,7 +25,7 @@ struct DaySheet: View {
                     let isToday = Clock.day(of: model.time.told) == book.today
                     Group(subviews: rows(day, isToday)) { rows in
                         ForEach(rows) { row in
-                            row.padding(.top, 14).padding(.bottom, 22)
+                            row.padding(.top, row.id == rows.first?.id ? 0 : 14).padding(.bottom, 22)
                             if row.id != rows.last?.id { Hairline() }
                         }
                     }
@@ -118,7 +118,7 @@ private struct StepsRow: View {
             if day.steps > 0 { hours.frame(height: 52).accessibilityHidden(true) }
             if day.floors > 0 || day.calories != nil {
                 HStack(spacing: 24) {
-                    if day.floors > 0 { figure("arrow.up.right", Double(day.floors), "floors") }
+                    if day.floors > 0 { figure("arrow.up.right", Double(day.floors), day.floors == 1 ? "floor" : "floors") }
                     if let calories = day.calories { figure("flame", Double(calories), "cal") }
                 }
             }

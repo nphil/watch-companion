@@ -8,7 +8,7 @@ struct SampleTests {
     static let midnight = Double(day) * 1440
 
     static func sample(_ state: SampleWatch.State) throws -> SampleWatch {
-        try SampleWatch(state, day: day, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        try SampleWatch(state, day: day, folder: testFolder.appending(path: UUID().uuidString))
     }
 
     @Test func aNormalDay() throws {
