@@ -1,0 +1,55 @@
+name: Screens
+
+# Pictures of the pages in the iPhone simulator, filled with sample data. Only in the public GitHub copy, whose Macs are
+# free. Logs and pictures can be read by anyone.
+on:
+  push:
+    branches: [screens]
+    paths:
+      - App/**
+      - Config/**
+      - Packages/**
+      - Resources/**
+      - project.yml
+      - tools/pictures.*
+      - .github/workflows/screens.yml
+  workflow_dispatch:
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+
+jobs:
+  pictures:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Generate the project
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          xcodegen generate
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild build -project App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DD \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGN_ENTITLEMENTS="" | tee build.log | xcbeautify --quiet
+      - name: Errors
+        if: failure()
+        run: |
+          grep -E ':[0-9]+:[0-9]+: (error|warning): |error: ' build.log | sort -u | head -120
+      - name: Take the pictures
+        run: python3 -B tools/pictures.py build/DD/Build/Products/Debug-iphonesimulator/*.app build/pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: build/pictures
+          retention-days: 2

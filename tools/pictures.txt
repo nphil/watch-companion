@@ -1,0 +1,3 @@
+# One picture per line: file name, then the launch arguments. `look=light` switches the simulator, `wait=3` waits longer.
+today-dark      -sample normal -page today
+today-light     -sample normal -page today look=light
