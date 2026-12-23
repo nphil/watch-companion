@@ -1,7 +1,7 @@
 # Notch: how it looks and moves
 
 The name is a working name. In the mock it is written once, in `mock/brand.js`; the icons carry no letters.
-Open `mock/index.html` through any local web server. `?d=1|2|3&t=dark|light` picks direction and theme, `&p=` opens a screen (`sleep`, `hike`, `app`, `alarms`, `pair.1`).
+Open `mock/index.html` through any local web server. On a phone it fills the screen; in a wider window it is a whole iPhone scaled to fit. `?d=1|2|3&t=dark|light` picks direction and theme, `&p=` opens a screen (`sleep`, `hike`, `app`, `alarms`, `pair.1`).
 
 ## Three directions
 | | Idea | Places at the bottom | Why these places |

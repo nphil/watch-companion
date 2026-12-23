@@ -1,6 +1,6 @@
 {
   "title": "Your watch app: pick the look",
-  "intro": "<p><a href=\"http://127.0.0.1:8181/mock/\" target=\"_blank\">Open the clickable version</a> and drag time on Today. The 1, 2, 3 switch changes the look.</p><p>Three choices below. My picks are already ticked.</p>",
+  "intro": "<p><a href=\"http://127.0.0.1:8181/mock/?back=http://127.0.0.1:8178/\">Open the clickable version</a> and drag time on Today. The 1, 2, 3 switch changes the look.</p><p>Three choices below. My picks are already ticked.</p>",
   "root": "/data/home/garmin/iphone/design/shots",
   "submit": "Send my picks",
   "blocks": [
