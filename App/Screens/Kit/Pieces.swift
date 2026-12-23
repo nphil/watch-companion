@@ -89,6 +89,27 @@ extension Row where Value == Text {
     }
 }
 
+/// A line of a card that is switched on or off.
+struct SwitchRow: View {
+    var symbol: String
+    var title: String
+    var note: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Color.ink)
+                    if let note { Text(note).font(.subheadline).foregroundStyle(Color.ink2) }
+                }
+            }
+        }
+        .tint(.accent).padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 60)
+    }
+}
+
 struct Chevron: View {
     var body: some View {
         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink3)

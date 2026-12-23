@@ -7,13 +7,14 @@ struct WatchView: View {
     var book: Book
     var link: LinkModel
     var home: HomeModel
+    var health: HealthModel
 
     @State private var battery: BatteryPage?
     @State private var answer: String?
     @State private var asksToRemove = false
     @State private var path: [Page] = []
 
-    enum Page: Hashable { case battery, home, test }
+    enum Page: Hashable { case battery, home, health, test }
 
     var body: some View {
         let watch = book.watch
@@ -30,6 +31,9 @@ struct WatchView: View {
                     SectionTitle("Sync")
                     Card {
                         Button { path.append(.home) } label: { HomeRow(state: watch.home, words: book.words) }
+                        if health.isAvailable && (book.isSample || !health.kinds.isEmpty) {
+                            Button { path.append(.health) } label: { Row("heart.text.square", "Apple Health", healthTime, isLink: true) }
+                        }
                     }
                     if let software = watch.software {
                         Card { Row("info.circle", "Software", software) }.padding(.top, 30)
@@ -60,17 +64,27 @@ struct WatchView: View {
                 switch page {
                 case .battery: if let battery { BatteryView(page: battery, percent: watch.battery, words: book.words, today: book.today) }
                 case .home: HomeView(book: book, home: home)
+                case .health: HealthView(book: book, health: health)
                 case .test: TestView(link: link, trial: link.trial)
                 }
             }
         }
-        .task(id: book.edition) { battery = await book.read { try $0.battery() } ?? nil }
+        .task(id: book.edition) {
+            battery = await book.read { try $0.battery() } ?? nil
+            await health.refresh()
+        }
         .task { await open() }
+    }
+
+    /// When Apple Health last got something.
+    private var healthTime: String {
+        book.isSample ? book.words.time(book.now - 3) : health.lastWritten.map { book.words.time($0) } ?? ""
     }
 
     private func open() async {
         switch Show.asked.page {
         case "home": path = [.home]
+        case "health": path = [.health]
         case "battery":
             while battery == nil { try? await Task.sleep(for: .milliseconds(50)) }
             path = [.battery]

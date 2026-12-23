@@ -42,7 +42,7 @@ struct RootView: View {
             Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
             Tab("Watch", image: "Watch", value: .watch) {
                 if isIn || Show.asked.sample != nil {
-                    WatchView(book: book, link: link, home: home)
+                    WatchView(book: book, link: link, home: home, health: .shared)
                 } else {
                     ConnectView(book: book, link: link, done: enter)
                 }
@@ -62,7 +62,7 @@ struct RootView: View {
         await book.lookAround(state, day: SampleWatch.pictureDay)
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
-        case "watch", "battery", "home": place = .watch
+        case "watch", "battery", "home", "health": place = .watch
         default: break
         }
     }

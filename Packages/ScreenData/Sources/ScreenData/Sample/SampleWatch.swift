@@ -32,6 +32,7 @@ public final class SampleWatch: Sendable {
         guard state != .fresh else { return }
         for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
         for outing in world.outings.indices.reversed() { try add("outing \(outing)") }
+        try add("training 0")
     }
 
     /// Brings what was still on its way.
@@ -60,6 +61,7 @@ struct SampleReader: WatchReader {
         case "days": days(number, &report)
         case "rest": report.monitoring = monitoring(from: Self.beforeSync, to: Self.newest)
         case "night": night(world.nights[number], &report)
+        case "training": report.metrics = training()
         case "outing": report.activity = world.recording(of: number)
         default: return nil
         }
@@ -127,6 +129,21 @@ struct SampleReader: WatchReader {
                 let t = min(max(day * 1440 + 420, from), to)
                 result.restingHeartRate.append(RestingHeartRate(time: world.date(Double(t)), today: value))
             }
+        }
+        return result
+    }
+
+    /// The recovery begins with the end of the hike; loads and VO2 max are the design's.
+    private func training() -> TrainingMetrics {
+        var result = TrainingMetrics()
+        let hike = world.outings[0].end, last = Double(Self.beforeSync)
+        result.recovery = [RecoveryTime(start: world.date(hike), minutes: 16 * 60 + 12 + 34 * 60 - Int(hike))]
+        for (i, load) in [286, 341, 305, 392, 418, 377, 446, 512].enumerated() {
+            result.status.append(TrainingStatus(
+                time: world.date(last - Double(7 - i) * 7 * 1440), weeklyLoad: load, targetLoadMinimum: 320, targetLoadMaximum: 560))
+        }
+        for (i, value) in [45.0, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49].enumerated() {
+            result.vo2Max.append(VO2Max(time: world.date(last - Double(11 - i) * 30.4 * 1440), value: value))
         }
         return result
     }

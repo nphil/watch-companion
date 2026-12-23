@@ -2,7 +2,6 @@ import SwiftUI
 import UserNotifications
 import WatchStore
 
-/// The screen of the first test build: find the watch, then tick off what has to work before anything else is built.
 /// What has to work on a real watch, the numbers to hold against it, and what to send when something does not.
 struct TestView: View {
     @Bindable var link: LinkModel
@@ -16,7 +15,8 @@ struct TestView: View {
             if let readings, readings.newest != nil { Numbers(readings: readings) }
             Section {
                 NavigationLink("Journal") { JournalView(journal: link.journal) }
-                ShareLink("Share report", items: [link.journal.file] + files)
+                ShareLink("Share report", items: [link.journal.file] + [link.interviewFile].compactMap(\.self) + files)
+                if link.phase == .ready { InterviewRow(link: link) }
                 Button("Reconnect") { link.reconnect() }
                 Toggle("Notifications through this app", isOn: $link.offersNotifications)
                 Button("Start over", role: .destructive) { trial.startOver() }
@@ -29,6 +29,21 @@ struct TestView: View {
         }
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct InterviewRow: View {
+    let link: LinkModel
+
+    var body: some View {
+        Button { Task { await link.interview() } } label: {
+            LabeledContent {
+                if let (done, all) = link.interviewed { Text("\(done) of \(all)").monospacedDigit() }
+            } label: {
+                Text("Ask the watch").foregroundStyle(Color.accentColor)
+            }
+        }
+        .disabled(link.interviewed != nil)
     }
 }
 

@@ -17,6 +17,10 @@ battery-dark -sample normal -page battery wait=6
 battery-light -sample normal -page battery look=light wait=6
 home-dark -sample normal -page home wait=6
 home-light -sample normal -page home look=light wait=6
+training-dark -sample normal -page training wait=6
+training-light -sample normal -page training look=light wait=6
+health-dark -sample normal -page health wait=6
+health-light -sample normal -page health look=light wait=6
 new-dark -sample new -page new
 new-light -sample new -page new look=light
 today-430 -sample normal -page today.430 wait=6
@@ -36,5 +40,6 @@ syncing-today -sample syncing -page today wait=6
 nohome-home -sample nohome -page home wait=6
 nohome-watch -sample nohome -page watch wait=6
 today-large -sample normal -page today text=accessibility-large wait=6
+training-large -sample normal -page training text=accessibility-large wait=6
 watch-large -sample normal -page watch text=accessibility-large wait=6
 sleep-large -sample normal -page sleep text=accessibility-large wait=6

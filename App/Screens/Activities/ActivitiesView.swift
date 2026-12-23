@@ -9,9 +9,12 @@ struct ActivitiesView: View {
     @State private var limit = 40
     @State private var chosen: String?
     @State private var hero: ActivityPage?
-    @State private var path: [ActivityRow] = []
+    @State private var path = NavigationPath()
+    @State private var training: TrainingPage?
     @State private var answer: String?
     @Namespace private var zoom
+
+    private enum Place { case training }
 
     private struct Wanted: Equatable {
         var edition: Book.Edition
@@ -31,6 +34,16 @@ struct ActivitiesView: View {
                             } else {
                                 WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
                                 if let hero { ring(hero, size).padding(.top, 26) }
+                                if let training {
+                                    let (title, value) = training.headline(book.words)
+                                    Card {
+                                        Button { path.append(Place.training) } label: {
+                                            Row("gauge.with.needle", title, value, isLink: true)
+                                        }
+                                        .buttonStyle(PressStyle())
+                                    }
+                                    .padding(.top, 20)
+                                }
                                 earlier(rows)
                             }
                         }
@@ -43,6 +56,7 @@ struct ActivitiesView: View {
             .background(Color.ground)
             .modifier(Answer(text: $answer))
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Place.self) { _ in TrainingView(book: book) }
             .navigationDestination(for: ActivityRow.self) { row in
                 ActivityView(book: book, row: row, known: hero?.row.id == row.id ? hero : nil)
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
@@ -54,7 +68,8 @@ struct ActivitiesView: View {
     }
 
     private func load() async {
-        let limit = limit
+        let limit = limit, now = book.now
+        training = await book.read { try $0.training(now: now) } ?? nil
         rows = await book.read { try $0.activities(limit: limit) } ?? []
         guard let rows, !rows.isEmpty else { return chosen = nil }
         if chosen == nil || !rows.contains(where: { $0.id == chosen }) {
@@ -62,8 +77,8 @@ struct ActivitiesView: View {
             chosen = rows.filter { $0.day == rows[0].day }.max { $0.effort < $1.effort }?.id
         }
         switch Show.asked.page {
-        case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path = [row] }
-        case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path = [row] }
+        case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
+        case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
         default: break
         }
     }
@@ -77,7 +92,7 @@ struct ActivitiesView: View {
 
     private func ring(_ page: ActivityPage, _ size: Double) -> some View {
         let layout = ActivityLayout.hero(size, hasRoute: page.hasRoute), words = book.words, row = page.row
-        return Button { path = [row] } label: {
+        return Button { path.append(row) } label: {
             VStack(spacing: 6) {
                 ZStack {
                     ActivityBars(bars: page.bars(layout.count), layout: layout)
@@ -105,7 +120,7 @@ struct ActivitiesView: View {
         if !rest.isEmpty {
             SectionTitle("Earlier")
             ForEach(rest) { row in
-                Button { path = [row] } label: { EarlierRow(row: row, words: book.words, today: book.today) }
+                Button { path.append(row) } label: { EarlierRow(row: row, words: book.words, today: book.today) }
                     .buttonStyle(PressStyle())
                     .matchedTransitionSource(id: row.id, in: zoom)
                     .onAppear { if row.id == rest.last?.id, rows.count >= limit { limit += 40 } }
