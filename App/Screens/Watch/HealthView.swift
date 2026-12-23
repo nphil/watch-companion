@@ -7,11 +7,15 @@ struct HealthView: View {
     var health: HealthModel
     @State private var sampleOn = Set(HealthKind.allCases)
 
+    private var refused: Set<HealthKind> {
+        book.isSample ? Show.asked.value == nil ? [] : [.sleep] : health.refused
+    }
+
     var body: some View {
         ScrollView {
             Card {
                 ForEach(book.isSample ? HealthKind.allCases : health.kinds, id: \.self) { kind in
-                    SwitchRow(symbol: kind.symbol, title: health.name(of: kind), note: !book.isSample && health.refused.contains(kind) ? "Not allowed" : nil,
+                    SwitchRow(symbol: kind.symbol, title: health.name(of: kind), note: refused.contains(kind) ? "Not allowed" : nil,
                               isOn: Binding { (book.isSample ? sampleOn : health.on).contains(kind) } set: { isOn in
                                   if !book.isSample { health.set(kind, isOn: isOn) }
                                   else if isOn { sampleOn.insert(kind) } else { sampleOn.remove(kind) }

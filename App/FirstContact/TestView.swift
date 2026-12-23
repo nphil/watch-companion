@@ -8,6 +8,8 @@ struct TestView: View {
     let trial: Trial
     @State private var readings: Readings?
     @State private var files: [URL] = []
+    /// For a picture of a running interview.
+    private let asked = Show.asked.page == "test" ? Show.asked.value.map { (done: Int($0), of: 80) } : nil
 
     var body: some View {
         List {
@@ -16,7 +18,7 @@ struct TestView: View {
             Section {
                 NavigationLink("Journal") { JournalView(journal: link.journal) }
                 ShareLink("Share report", items: [link.journal.file] + [link.interviewFile].compactMap(\.self) + files)
-                if link.phase == .ready { InterviewRow(link: link) }
+                if link.phase == .ready || asked != nil { InterviewRow(link: link, progress: asked ?? link.interviewed) }
                 Button("Reconnect") { link.reconnect() }
                 Toggle("Notifications through this app", isOn: $link.offersNotifications)
                 Button("Start over", role: .destructive) { trial.startOver() }
@@ -34,16 +36,17 @@ struct TestView: View {
 
 private struct InterviewRow: View {
     let link: LinkModel
+    let progress: (done: Int, of: Int)?
 
     var body: some View {
         Button { Task { await link.interview() } } label: {
             LabeledContent {
-                if let (done, all) = link.interviewed { Text("\(done) of \(all)").monospacedDigit() }
+                if let (done, all) = progress { Text("\(done) of \(all)").monospacedDigit() }
             } label: {
                 Text("Ask the watch").foregroundStyle(Color.accentColor)
             }
         }
-        .disabled(link.interviewed != nil)
+        .disabled(progress != nil)
     }
 }
 

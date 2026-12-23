@@ -85,6 +85,7 @@ struct WatchView: View {
         switch Show.asked.page {
         case "home": path = [.home]
         case "health": path = [.health]
+        case "test": path = [.test]
         case "battery":
             while battery == nil { try? await Task.sleep(for: .milliseconds(50)) }
             path = [.battery]
