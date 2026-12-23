@@ -1,0 +1,38 @@
+# Outland
+
+The phone's half of Outland, the map app on the watch. The app is its only partner: it keeps the maps, puts them on
+the watch and hands over missing pieces on the way. Swift and Foundation; builds on Linux; names no brand of watch.
+
+What the watch asks and what comes back is described in `watch/outland/PHONE.md` of the notes repository. **Change it
+there first**, then here and in the watch app.
+
+```swift
+let shelf = try MapShelf(folder: folder)      // one per app
+try shelf.add(downloadedFile)                 // moves an .outmap in; the watch gets it when it next asks
+shelf.maps                                    // [ShelfMap]: info, state (onPhone, waiting, sending(share), onWatch), isWhole
+shelf.setForWatch(id, false); shelf.remove(id)
+shelf.isWaitingForWatch                       // something to load or delete: a good moment to open Outland there
+for await event in shelf.events() { … }       // .changed: read `maps` again; .note(text): for the journal
+```
+
+**Wiring it up:** put `MapShelf.host` into `LinkOptions.webHosts`, and answer each `WatchEvent.web(request)` at once,
+on the link's own queue: `keeper.answerWeb(request, with: shelf.answer(request), now: now)`. It takes milliseconds and
+no network, so it works while iOS has the app awake for a moment only.
+
+- `MapFile` reads a map in place, without unpacking it. `Blocks` cuts it into what one answer holds, always the same
+  way, so the watch goes on where it stopped, also days later.
+- The watch gives an app 10 MB. The shelf plans at most 9: map by map in the order they were added, whole zoom levels
+  from far to near. What does not fit comes piece by piece when the watch needs it, with the phone in a pocket and no
+  signal.
+- A map leaves the watch only when it was removed here. Maps this phone does not know (the app was installed anew)
+  stay.
+- Every map carries the credits the app has to show (`MapInfo.credits`).
+- `PretendPhone` is not part of the app: it lets the watch simulator talk to this code
+  (`watch/tools/phone_server.py` of the notes repository).
+
+```sh
+~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Outland --scratch-path "$CODY_SCRATCH/o"
+```
+
+`Files/tiny.outmap` is written by the map maker (`maps/tools/build_map_pack.py` of the notes repository) from made-up
+places, so that the two sides cannot drift apart.

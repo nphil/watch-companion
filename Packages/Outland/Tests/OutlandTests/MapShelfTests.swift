@@ -1,0 +1,253 @@
+import Foundation
+import Testing
+import WatchLink
+@testable import Outland
+
+/// A shelf in a folder of its own, which goes with it.
+final class Desk {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "shelf-\(UUID().uuidString)")
+    private(set) var shelf: MapShelf
+
+    init(room: Int = 9_000_000) throws { shelf = try MapShelf(folder: folder, room: room) }
+
+    func reopen() throws { shelf = try MapShelf(folder: folder) }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+}
+
+struct MapShelfTests {
+    @Test func bringsAMapToTheWatch() throws {
+        let desk = try Desk(), map = MadeUpMap()
+        #expect(!desk.shelf.isWaitingForWatch)
+        let info = try desk.shelf.add(try map.write())
+        #expect(info.id == "a1b2c3d4" && info.name == "Test" && info.credits == ["Nobody"])
+        #expect(desk.shelf.maps.map(\.state) == [.waiting] && desk.shelf.isWaitingForWatch)
+
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        #expect(watch.planned.map(\.name) == ["Test"])
+        #expect(watch.planned.first?.bytes == map.tiles.values.reduce(0) { $0 + $1.count })
+        watch.load(1)
+        #expect(watch.tiles.keys.allSatisfy { $0.z == 14 }, "the far zoom level comes first")
+        watch.load(2)
+        guard case .sending(let share)? = desk.shelf.maps.first?.state else { Issue.record("not sending"); return }
+        #expect(share > 0 && share < 1)
+        watch.load()
+        #expect(watch.tiles == map.tiles)
+        #expect(watch.largestBlock <= 6000)
+        watch.askPlan()
+        #expect(desk.shelf.maps.map(\.state) == [.onWatch] && !desk.shelf.isWaitingForWatch)
+        let hasMore = watch.load(1)
+        #expect(!hasMore)
+    }
+
+    /// Finished blocks stay, whatever happened in between.
+    @Test(arguments: [1000, 2500, 6000, 30_000])
+    func goesOnAfterAPause(size: Int) throws {
+        let desk = try Desk(), map = MadeUpMap()
+        try desk.shelf.add(try map.write())
+        var watch = PretendWatch(desk.shelf)
+        watch.size = size
+        var pauses = 0
+        repeat {
+            try desk.reopen()
+            var next = PretendWatch(desk.shelf)
+            (next.size, next.tiles, next.blocks) = (size, watch.tiles, watch.blocks)
+            next.askPlan()
+            watch = next
+            pauses += 1
+        } while watch.load(1)
+        #expect(watch.tiles == map.tiles && watch.largestBlock <= size)
+        #expect(pauses > 1)
+    }
+
+    @Test func removesOnlyWhatWasRemovedHere() throws {
+        let desk = try Desk(), one = MadeUpMap(id: 0x1111_1111)
+        try desk.shelf.add(try one.write())
+        var watch = PretendWatch(desk.shelf)
+        watch.blocks = ["99aabbcc": 12]  // from another phone, or from before the app was installed anew
+        watch.askPlan()
+        #expect(watch.removed.isEmpty)
+        watch.load()
+        desk.shelf.remove("11111111")
+        #expect(desk.shelf.maps.isEmpty)
+        try desk.reopen()
+        watch = { var next = PretendWatch(desk.shelf); next.blocks = watch.blocks; return next }()
+        watch.askPlan()
+        #expect(watch.removed == ["11111111"] && watch.planned.isEmpty)
+        #expect(watch.blocks == ["99aabbcc": 12])
+        watch.askPlan()
+        #expect(watch.removed.isEmpty, "said once it is gone")
+    }
+
+    @Test func leavesAMapOnThePhoneWhenAsked() throws {
+        let desk = try Desk(), map = MadeUpMap()
+        try desk.shelf.add(try map.write())
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        watch.load()
+        desk.shelf.setForWatch("a1b2c3d4", false)
+        #expect(desk.shelf.maps.map(\.state) == [.onPhone])
+        watch.askPlan()
+        #expect(watch.removed == ["a1b2c3d4"] && watch.planned.isEmpty)
+        let tile = Tile(z: 16, x: 4387 * 4, y: 6470 * 4)
+        #expect(PretendWatch.tiles(watch.bytes("tiles?size=6000&t=16.\(tile.x).\(tile.y)")!).first?.1 == map.content(tile),
+                "single pieces still come")
+        desk.shelf.setForWatch("a1b2c3d4", true)
+        watch.askPlan()
+        #expect(watch.removed.isEmpty && watch.planned.count == 1)
+    }
+
+    /// Whole zoom levels from far to near, map by map.
+    @Test func plansWhatFits() throws {
+        let map = MadeUpMap(size: { _ in 1000 })  // 4, 16 and 64 tiles
+        let desk = try Desk(room: 25_000)
+        try desk.shelf.add(try map.write())
+        try desk.shelf.add(try MadeUpMap(id: 2, columns: 5000...5001, size: { _ in 1000 }).write())
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14, 15], [14]])
+        #expect(desk.shelf.maps.map(\.isWhole) == [false, false])
+        watch.load()
+        #expect(watch.tiles.count == 24)
+        watch.askPlan()
+        #expect(desk.shelf.maps.map(\.state) == [.onWatch, .onWatch])
+
+        desk.shelf.remove("a1b2c3d4")
+        watch.askPlan()
+        #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14, 15]], "room for more of the other")
+        let hasMore = watch.load(1)
+        #expect(hasMore)
+    }
+
+    @Test func keepsOnThePhoneWhatDoesNotFitAtAll() throws {
+        let desk = try Desk(room: 3000)
+        try desk.shelf.add(try MadeUpMap(size: { _ in 1000 }).write())
+        #expect(desk.shelf.maps.map(\.state) == [.onPhone] && desk.shelf.maps.map(\.isForWatch) == [true])
+        #expect(!desk.shelf.isWaitingForWatch)
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        #expect(watch.planned.isEmpty)
+    }
+
+    /// Maps this phone does not know stay on the watch and take their room.
+    @Test func countsStrangersOnTheWatch() throws {
+        let desk = try Desk(room: 25_000)
+        try desk.shelf.add(try MadeUpMap(size: { _ in 1000 }).write())
+        var watch = PretendWatch(desk.shelf)
+        watch.blocks = ["99aabbcc": 3]
+        watch.tiles = [Tile(z: 12, x: 1, y: 1): Data(count: 20_000)]
+        watch.askPlan()
+        #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14]])
+    }
+
+    /// Where two maps meet, each has only a part of the tile. The one that goes on beyond it wins, in both orders.
+    @Test func picksTheBetterOfTwoMaps() throws {
+        let cut = MadeUpMap(made: "2026-12-24", id: 1, mark: 1), whole = MadeUpMap(id: 2, columns: 4388...4390, mark: 2)
+        let shared = Tile(z: 14, x: 4388, y: 6470)
+        for order in [[1, 2], [2, 1]] {
+            let desk = try Desk()
+            for id in order {
+                try desk.shelf.add(try id == 1 ? cut.write(overlap: 0.2) : whole.write())
+                var watch = PretendWatch(desk.shelf)
+                watch.askPlan()
+                watch.load()
+                if id == order.last { #expect(watch.tiles[shared]?.first == 2) }
+            }
+        }
+    }
+
+    @Test func handsOverSinglePieces() throws {
+        let desk = try Desk(), map = MadeUpMap(size: { $0.x % 2 == 0 ? 900 : 0 })
+        try desk.shelf.add(try map.write())
+        let watch = PretendWatch(desk.shelf)
+        let (x, y) = (4387 * 4, 6470 * 4)
+        let some = PretendWatch.tiles(watch.bytes("tiles?size=2000&t=16.\(x).\(y),16.\(x + 1).\(y),16.1.1,16.\(x + 2).\(y),16.\(x + 4).\(y)")!)
+        #expect(some.map(\.0.x) == [x, x + 1, 1, x + 2], "the last did not fit")
+        #expect(some.map(\.1.count) == [900, 0, 0, 900], "nothing there, and no map there")
+        #expect(PretendWatch.tiles(watch.bytes("tiles?size=1000&t=16.\(x).\(y)")!).count == 1)
+        let large = try Desk()
+        try large.shelf.add(try MadeUpMap(size: { _ in 5000 }).write())
+        #expect(PretendWatch.tiles(PretendWatch(large.shelf).bytes("tiles?size=1000&t=16.\(x).\(y)")!).first?.1.count == 5000,
+                "one always comes")
+    }
+
+    @Test func handsOverTheRoute() throws {
+        let desk = try Desk()
+        try desk.shelf.add(try MadeUpMap().write())
+        var reader = Reader(PretendWatch(desk.shelf).bytes("route?map=a1b2c3d4")!)
+        reader.expect("R")
+        let (count, x, y, steps) = (reader.number(2), reader.number(4), reader.number(4), [UInt8](reader.take(8)))
+        #expect(count == 3 && x == 100_000 && y == 200_000 && reader.isAtEnd)
+        #expect(steps == [0, 10, 0xFF, 0xF6, 0x01, 0x86, 0xFC, 0x22])
+    }
+
+    @Test func passesOnWhatTheWatchMeasured() async throws {
+        let desk = try Desk()
+        var events = desk.shelf.events().makeAsyncIterator()
+        #expect(PretendWatch(desk.shelf).bytes("note?text=map+4B+31s") == [0x4E, 1])
+        #expect(await events.next() == .note("map+4B+31s"))
+        for bad in ["a%0Ab", "%3Cb%3E", String(repeating: "x", count: 201)] {
+            #expect(PretendWatch(desk.shelf).ask("note?text=\(bad)") == .status(400))
+        }
+    }
+
+    @Test func refusesNonsense() throws {
+        let desk = try Desk()
+        try desk.shelf.add(try MadeUpMap().write())
+        let watch = PretendWatch(desk.shelf)
+        for bad in ["plan", "plan?size=x&have=", "plan?size=6000&have=abc", "block?map=a1b2c3d4&size=6000",
+                    "tiles?size=6000", "tiles?size=6000&t=", "tiles?size=6000&t=16.1", "tiles?size=6000&t=999.1.1"] {
+            #expect(watch.ask(bad) == .status(400), "\(bad)")
+        }
+        for missing in ["", "other", "block?map=a1b2c3d4&n=999&size=6000", "block?map=a1b2c3d4&n=-1&size=6000",
+                        "block?map=ffffffff&n=0&size=6000", "route?map=ffffffff"] {
+            #expect(watch.ask(missing) == .status(404), "\(missing)")
+        }
+        #expect(desk.shelf.answer(WebRequest(id: 1, address: "https://outland.invalid/2/plan?size=6000&have=")) == .status(404))
+        #expect(desk.shelf.answer(WebRequest(id: 1, address: "https://example.com/1/plan?size=6000&have=")) == .status(400))
+    }
+}
+
+struct MapFileTests {
+    /// Written by `maps/tools/build_map_pack.py`, so that the two sides cannot drift apart.
+    @Test func readsWhatTheMapMakerWrites() throws {
+        let url = try #require(Bundle.module.url(forResource: "tiny", withExtension: "outmap"))
+        let map = try MapFile(url)
+        #expect(map.isSound && map.info.name == "Tiny" && map.info.region == "Nowhere" && map.info.credits.count == 1)
+        #expect(map.rectangles.map(\.z) == [12, 13, 14, 15, 16])
+        #expect(map.look.zoom == 14 && map.route.count > 1)
+        let found = map.rectangles.enumerated().flatMap { row, rectangle in
+            (0..<rectangle.count).map { rectangle.tile(at: $0) }.filter { map.content(of: $0)?.isEmpty == false }
+        }
+        #expect(!found.isEmpty)
+        for tile in found { #expect(map.content(of: tile)?.prefix(3).elementsEqual([0x57, 2, UInt8(tile.z)]) == true) }
+        #expect(map.content(of: Tile(z: 16, x: 0, y: 0)) == nil)
+    }
+
+    @Test func refusesDamagedFiles() throws {
+        let desk = try Desk(), good = MadeUpMap().bytes()
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        for length in [0, 3, 15, 16, 40, 300, good.count / 2, good.count - 1] {
+            try good.prefix(length).write(to: url)
+            #expect(throws: MapError.damaged) { try desk.shelf.add(url) }
+        }
+        var newer = good
+        newer[4] = 2
+        try newer.write(to: url)
+        #expect(throws: MapError.tooNew) { try desk.shelf.add(url) }
+        var numbers = SystemRandomNumberGenerator()
+        for _ in 0..<500 {  // refused or taken, but never a crash
+            var bad = good
+            for _ in 0..<3 { bad[Int.random(in: 0..<900, using: &numbers)] = .random(in: 0...255, using: &numbers) }
+            try bad.write(to: url)
+            if let info = try? desk.shelf.add(url) {
+                var watch = PretendWatch(desk.shelf)
+                watch.askPlan()
+                desk.shelf.remove(info.id)
+            }
+        }
+        #expect(desk.shelf.maps.isEmpty)
+    }
+}
