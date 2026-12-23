@@ -7,8 +7,10 @@ What the watch asks and what comes back is described in `watch/outland/PHONE.md`
 there first**, then here and in the watch app.
 
 ```swift
+let catalog = try await MapCatalog(from: app.maps, over: web)            // OfferedApp.maps of AppSources
+catalog.search("northwood")                   // [OfferedMap]
 let shelf = try MapShelf(folder: folder)      // one per app
-try shelf.add(downloadedFile)                 // moves an .outmap in; the watch gets it when it next asks
+try await shelf.get(map) { share in … }       // downloads, checks, takes in; the watch gets it when it next asks
 shelf.maps                                    // [ShelfMap]: info, state (onPhone, waiting, sending(share), onWatch), isWhole
 shelf.setForWatch(id, false); shelf.remove(id)
 shelf.isWaitingForWatch                       // something to load or delete: a good moment to open Outland there
@@ -27,6 +29,8 @@ no network, so it works while iOS has the app awake for a moment only.
 - A map leaves the watch only when it was removed here. Maps this phone does not know (the app was installed anew)
   stay.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
+- The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
+  north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.
 - `PretendPhone` is not part of the app: it lets the watch simulator talk to this code
   (`watch/tools/phone_server.py` of the notes repository).
 

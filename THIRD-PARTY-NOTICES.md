@@ -5,7 +5,7 @@
 | Part | Where | Terms |
 |---|---|---|
 | GRDB.swift, the database library | used by `Packages/WatchStore`, not copied here | MIT, © Gwendal Roué (github.com/groue/GRDB.swift) |
-| swift-crypto | used by `Packages/HomeLink` when built on Linux, not part of the app | Apache License 2.0, Apple Inc. |
+| swift-crypto | used by `Packages/HomeLink` and `Packages/AppSources` when built on Linux, not part of the app | Apache License 2.0, Apple Inc. |
 | Inter, the font | `design/mock/assets/inter-latin.woff2` | SIL Open Font License 1.1, `design/mock/assets/INTER-LICENSE.txt` |
 | Manrope, the font | `design/mock/assets/manrope-latin.woff2`, `Resources/Fonts` | SIL Open Font License 1.1, `design/mock/assets/MANROPE-LICENSE.txt` |
 | Lucide, the icons | `design/mock/js/icons.js` | ISC, `design/mock/assets/LUCIDE-LICENSE.txt` |

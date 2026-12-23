@@ -1,3 +1,4 @@
+import AppSources
 import Foundation
 import Testing
 import WatchLink
@@ -249,5 +250,60 @@ struct MapFileTests {
             }
         }
         #expect(desk.shelf.maps.isEmpty)
+    }
+}
+
+struct MapCatalogTests {
+    /// One page of the web.
+    private struct OnePage: Web {
+        let data: Data?
+
+        func content(of url: URL) async throws -> Data {
+            guard let data else { throw URLError(.timedOut) }
+            return data
+        }
+
+        func file(from url: URL, progress: @escaping @Sendable (Int) -> Void) async throws -> URL {
+            let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            try await content(of: url).write(to: place)
+            return place
+        }
+    }
+
+    private static let address = URL(string: "https://apps.example/maps/list.json")!
+
+    private func catalog(_ maps: String) throws -> MapCatalog {
+        try MapCatalog(Data(#"{"format":1,"maps":[\#(maps)]}"#.utf8), from: Self.address)
+    }
+
+    private func entry(_ name: String, _ region: String, sha: String = "00", bytes: Int = 1) -> String {
+        #"{"id":"a1b2c3d4","name":"\#(name)","region":"\#(region)","bounds":[1,2,3,4],"url":"a.outmap","bytes":\#(bytes),"sha256":"\#(sha)"}"#
+    }
+
+    @Test func findsMapsByTheirWords() throws {
+        let maps = try catalog([entry("Walnut Bald", "Northwood National Forest"), entry("Höhe", "Black Forest"),
+                                entry("Copperton Dome", "Great Misty Mountains")].joined(separator: ","))
+        #expect(maps.maps.first?.file.url.absoluteString == "https://apps.example/maps/a.outmap")
+        #expect(maps.search("").count == 3 && maps.search("forest").count == 2)
+        #expect(maps.search("nort WAL").map(\.name) == ["Walnut Bald"] && maps.search("hohe").count == 1)
+        #expect(maps.search("ald").isEmpty && maps.search("walnut misty").isEmpty)
+    }
+
+    @Test func saysWhatIsWrong() async {
+        await #expect(throws: SourceError.unreachable) { try await MapCatalog(from: Self.address, over: OnePage(data: nil)) }
+        #expect(throws: SourceError.notASource) { try MapCatalog(Data("<html>".utf8), from: Self.address) }
+        #expect(throws: SourceError.tooNew) { try MapCatalog(Data(#"{"format":2}"#.utf8), from: Self.address) }
+    }
+
+    @Test func bringsAMapHome() async throws {
+        let desk = try Desk(), url = try #require(Bundle.module.url(forResource: "tiny", withExtension: "outmap"))
+        let file = try Data(contentsOf: url)
+        let sha = "c76de12ebc4662c312d03e60efafb8707e97e1b8c90f58b4b1f9b4d432e41eac"
+        let good = try catalog(entry("Tiny", "Nowhere", sha: sha, bytes: file.count)).maps[0]
+        let info = try await desk.shelf.get(good, over: OnePage(data: file))
+        #expect(info.name == "Tiny" && desk.shelf.maps.map(\.state) == [.waiting])
+        await #expect(throws: SourceError.damaged) { try await desk.shelf.get(good, over: OnePage(data: file.dropLast())) }
+        await #expect(throws: SourceError.unreachable) { try await desk.shelf.get(good, over: OnePage(data: nil)) }
+        #expect(desk.shelf.maps.count == 1)
     }
 }

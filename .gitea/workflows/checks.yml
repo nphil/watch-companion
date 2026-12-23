@@ -27,6 +27,7 @@ jobs:
       - run: swift test --package-path Packages/HomeLink
       - run: swift test --package-path Packages/AppCore
       - run: swift test --package-path Packages/ScreenData
+      - run: swift test --package-path Packages/AppSources
       - run: swift test --package-path Packages/Outland
       - run: SWIFTC=swiftc tools/linux_check.sh
 

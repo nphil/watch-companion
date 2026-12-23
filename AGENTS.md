@@ -22,6 +22,7 @@ Neutral, the same for every watch (no Apple framework, none may name a brand):
 - `Packages/HomeLink`: the client of the LibreWatch integration for Home Assistant: pairing, signed messages, batches, commands, actions, which kinds of data are sent (README).
 - `Packages/ScreenData`: turns a `WatchStore` into what pages show (`Pages`), training included, with the arithmetic of the ring (`RingLayout`, `Glide`), the words for numbers and times (`Words`) and the made-up watch (`SampleWatch`). All times are minutes on the watch's own clock, never the phone's time zone.
 - `Packages/AppCore`: what the app decides, away from Apple's frameworks (README).
+- `Packages/AppSources`: watch apps by link: sources, downloads, and the way of an app to the watch (README).
 - `Packages/Outland`: the phone's half of Outland, the owner's map app for the watch (README): keeps maps, answers the watch.
 
 One package per brand:
