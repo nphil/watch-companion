@@ -12,6 +12,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     enum Report: Sendable {
         case phase(LinkKeeper.Phase)
         case event(WatchEvent)
+        /// How looking for a new watch goes, until it is found.
+        case search(LinkModel.Search)
+        case found(UUID, kind: String, isPairing: Bool)
         /// Whether iOS shares this phone's notifications with the watch.
         case sharesNotifications(Bool)
         case note(String)
@@ -39,6 +42,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private var kind: WatchKind
     private var keeper: LinkKeeper
     private var central: CBCentralManager?
+    private var search: WatchSearch?
+    /// Counts the looks around: only the last one is followed by another.
+    private var lookNumber = 0
     private var watchID: UUID?
     private var peripheral: CBPeripheral?
     /// What notifies and what is written to, by channel number.
@@ -67,8 +73,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Connect to the watch and stay connected. Call it while the app launches: iOS then hands back a link it kept.
     func start(watch id: UUID, as kind: WatchKind, _ options: LinkOptions) {
         queue.async { [self] in
+            endSearch()
+            if peripheral?.identifier != id { peripheral = nil }
             if watchID != id {
-                (peripheral, store) = (nil, nil)
+                store = nil
                 filing.async { [self] in filed = nil }
             }
             watchID = id
@@ -80,12 +88,63 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                 keeper.radio(isOn: central?.state == .poweredOn)
             }
             keeper.start(options)
-            if central == nil {
-                central = CBCentralManager(delegate: self, queue: queue,
-                                           options: [CBCentralManagerOptionRestoreIdentifierKey: "watch"])
-            }
+            if central == nil { makeCentral(warnsWhenOff: false) }
             work()
         }
+    }
+
+    private func makeCentral(warnsWhenOff: Bool) {
+        central = CBCentralManager(delegate: self, queue: queue, options: [
+            CBCentralManagerOptionRestoreIdentifierKey: "watch",
+            CBCentralManagerOptionShowPowerAlertKey: warnsWhenOff,
+        ])
+    }
+
+    /// Looks for a new watch until one is found or `stopSearch` is called. The first time iOS asks for Bluetooth.
+    func search(for kinds: [WatchKind]) {
+        queue.async { [self] in
+            search = WatchSearch(kinds: kinds)
+            if central == nil { makeCentral(warnsWhenOff: true) } else { look() }
+        }
+    }
+
+    func stopSearch() {
+        queue.async { [self] in endSearch() }
+    }
+
+    private func look() {
+        guard let central, let search else { return }
+        lookNumber += 1
+        switch central.state {
+        case .poweredOn: break
+        case .poweredOff, .unsupported: return report(.search(.bluetoothOff))
+        case .unauthorized: return report(.search(.notAllowed))
+        default: return  // the next state follows
+        }
+        report(.search(.running))
+        if let find = search.held(by: central) { return found(find, how: "held by iOS") }
+        if !central.isScanning {
+            report(.note("Looking for what watches broadcast"))
+            central.scanForPeripherals(withServices: nil)
+        }
+        // iOS can take a watch back at any moment, and from then on it is silent.
+        queue.asyncAfter(deadline: .now() + 2) { [self, number = lookNumber] in
+            if number == lookNumber { look() }
+        }
+    }
+
+    private func found(_ find: WatchSearch.Find, how: String) {
+        endSearch()
+        peripheral = find.watch
+        report(.note("Found \(find.watch.name ?? "a watch") \(how)\(find.isPairing ? ", pairing" : "")"))
+        report(.found(find.watch.identifier, kind: find.kind.id, isPairing: find.isPairing))
+    }
+
+    private func endSearch() {
+        guard search != nil else { return }
+        search = nil
+        lookNumber += 1
+        if let central, central.isScanning { central.stopScan() }
     }
 
     func stop() {
@@ -333,6 +392,12 @@ extension WatchRadio: CBCentralManagerDelegate {
         if central.state != .poweredOn { forgetChannels() }
         keeper.radio(isOn: central.state == .poweredOn)
         work()
+        look()
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi: NSNumber) {
+        if let find = search?.recognise(peripheral, advertisementData) { found(find, how: "broadcasting, \(rssi) dBm") }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {

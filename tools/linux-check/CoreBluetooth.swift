@@ -17,6 +17,7 @@ open class CBService: CBAttribute { open var characteristics: [CBCharacteristic]
 
 open class CBPeripheral: CBPeer {
     weak open var delegate: (any CBPeripheralDelegate)?
+    open var name: String? { nil }
     open var state: CBPeripheralState { .connected }
     open var services: [CBService]? { nil }
     open var canSendWriteWithoutResponse: Bool { true }
@@ -30,7 +31,11 @@ open class CBPeripheral: CBPeer {
 
 open class CBCentralManager: CBManager {
     public init(delegate: (any CBCentralManagerDelegate)?, queue: DispatchQueue?, options: [String: Any]? = nil) {}
+    open var isScanning: Bool { false }
     open func retrievePeripherals(withIdentifiers identifiers: [UUID]) -> [CBPeripheral] { [] }
+    open func retrieveConnectedPeripherals(withServices serviceUUIDs: [CBUUID]) -> [CBPeripheral] { [] }
+    open func scanForPeripherals(withServices serviceUUIDs: [CBUUID]?, options: [String: Any]? = nil) {}
+    open func stopScan() {}
     open func connect(_ peripheral: CBPeripheral, options: [String: Any]? = nil) {}
     open func cancelPeripheralConnection(_ peripheral: CBPeripheral) {}
 }
@@ -38,6 +43,8 @@ open class CBCentralManager: CBManager {
 public protocol CBCentralManagerDelegate: NSObjectProtocol {
     func centralManagerDidUpdateState(_ central: CBCentralManager)
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any])
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi: NSNumber)
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral)
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?)
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
@@ -56,6 +63,9 @@ public protocol CBPeripheralDelegate: NSObjectProtocol {
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService])
 }
 
+public let CBAdvertisementDataManufacturerDataKey = ""
+public let CBAdvertisementDataLocalNameKey = ""
+public let CBCentralManagerOptionShowPowerAlertKey = ""
 public let CBCentralManagerOptionRestoreIdentifierKey = ""
 public let CBCentralManagerRestoredStatePeripheralsKey = ""
 public let CBConnectPeripheralOptionEnableAutoReconnect = ""

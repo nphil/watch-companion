@@ -27,7 +27,7 @@ One package per brand:
 
 The app:
 
-- `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `WatchPicker` is Apple's accessory picker; `Journal` is the log of what happened while nobody looked.
+- `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) finds the watch (`WatchSearch`), opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `Awakening` has iOS start the app now and then; `Journal` is the log of what happened while nobody looked.
   - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch and starts a sync.
 - `App/Home`: `HomeModel` is what screens read about Home Assistant: its state, the kinds sent, pair and forget. `PhoneServices.swift`: Keychain, notifications, iOS background time.
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
@@ -55,8 +55,8 @@ The app:
 ## Add another brand of watch
 
 1. `Packages/<Brand>`: its `WatchConversation` (how it talks) and its `WatchReader` (how its data is read).
-2. `App/<Brand>/`: its `WatchKind`, with picker entries, Bluetooth channels, conversation and reader; add it to `App/WatchKinds.swift`.
-3. `project.yml`: the package, and each picker entry's company ID under `NSAccessorySetupBluetoothCompanyIdentifiers`.
+2. `App/<Brand>/`: its `WatchKind`, with the watches it covers, Bluetooth channels, conversation and reader; add it to `App/WatchKinds.swift`.
+3. `project.yml`: the package.
 4. Tests in the package that replay recordings of the real watch, and a pretend watch.
 5. `tools/linux_check.sh` and `.gitea/workflows/checks.yml`: its modules and tests.
 
@@ -65,8 +65,8 @@ The neutral interfaces hold only what Garmin needs today; they grow when the sec
 ## Rules
 
 - **Clean room.** Gadgetbridge is AGPL: never copy or translate its code. Our notes and recordings are the specification.
-- The watch is chosen through AccessorySetupKit: only then does iOS 26 and later restart the app after airplane mode. `Info.plist` must list every company ID a picker filter uses, as four hex digits, or iOS stops the app. Create `CBCentralManager` only once a watch was chosen.
-- Removing the watch from this app through iOS also deletes the iPhone's pairing, which the maker's app shares. Say so wherever that is offered.
+- **No AccessorySetupKit** (tried on the owner's iPhone, 2026-12-23): iOS itself stays connected to a paired watch, the watch then broadcasts nothing, and Apple's picker shows only what broadcasts. Declaring it in `Info.plist` also takes ordinary Bluetooth away until something was picked, so both cannot be in one app. The app asks for Bluetooth instead and takes the watch iOS holds (`retrieveConnectedPeripherals`). The price: from iOS 26 on, iOS no longer restarts such an app after airplane mode if it was not in memory; `Awakening` makes up for that within the hours iOS allows.
+- iOS may list a held watch only under services it has seen itself, so a kind names some standard ones too (`commonServices`), read from a recording of the real watch.
 - iOS may suspend the app at any moment: never rely on a timer to reconnect. `LinkKeeper` hands the delay to iOS with the connection request.
 - Mark a file as synced on the watch only after it is stored and its checksum matches.
 - Recordings and journals hold serial numbers and personal data: never commit them.
