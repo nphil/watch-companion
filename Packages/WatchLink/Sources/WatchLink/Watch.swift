@@ -67,6 +67,16 @@ public enum SyncEvent: Equatable, Sendable {
     case failed
 }
 
+public enum InterviewEvent: Equatable, Sendable {
+    /// A question went out: how many are answered, and how many are known. The second grows on the way.
+    case progress(done: Int, of: Int)
+    /// The raw answer to a question, empty when none came.
+    case answer(String, [UInt8])
+    case finished
+    /// Cut off; the answers that came stand.
+    case failed
+}
+
 /// The watch's answer to `findWatch` or `stopFinding`.
 public enum FindResult: Equatable, Sendable {
     case ringing, stopped, failed
@@ -81,6 +91,7 @@ public enum WatchEvent: Equatable, Sendable {
     /// The watch asks for its data to be fetched.
     case syncWanted
     case sync(SyncEvent)
+    case interview(InterviewEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
     /// One line for each message, both ways, while `isTracing` is on.

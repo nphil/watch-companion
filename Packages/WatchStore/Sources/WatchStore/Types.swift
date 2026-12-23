@@ -166,6 +166,25 @@ public enum ImportResult: Equatable, Sendable {
     case added, updated, unchanged
 }
 
+/// The newest recovery time the watch gave. It may have ended.
+public struct Recovery: Equatable, Sendable {
+    /// UTC seconds.
+    public var measured: Int
+    /// How long it was when measured.
+    public var minutes: Int
+    /// UTC seconds.
+    public var end: Int { measured + minutes * 60 }
+}
+
+/// The training load of one local week, Monday to Sunday: the last value the watch gave in it.
+public struct WeekLoad: Equatable, Sendable {
+    /// Its Monday.
+    public var week: LocalDay
+    public var load: Int
+    /// The band the watch calls optimal, if it said one.
+    public var optimal: ClosedRange<Int>?
+}
+
 /// A day value that has a usual range.
 public enum DayValue: String, Sendable {
     case steps, distance, activeCalories, totalCalories, floors, intensityMinutes, restingHeartRate, hrvLastNight

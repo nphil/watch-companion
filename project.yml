@@ -89,12 +89,18 @@ targets:
         # Plain http for the address at home: IP addresses and .local names.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSHealthUpdateUsageDescription: Saves your watch's data in Apple Health.
+        NSHealthShareUsageDescription: Reads nothing from Apple Health.
         # App Store Connect requires all four (iPad multitasking rule, error 90474) even for an iPhone-only target.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.developer.healthkit: true
     settings:
       base:
         PRODUCT_NAME: $(BRAND_NAME)

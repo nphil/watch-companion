@@ -54,13 +54,13 @@ package struct StructuredExchange: Sendable {
     package init() {}
 
     /// The first piece to send. Without `answering` it is a request with a new number.
-    package mutating func begin(_ bytes: [UInt8],
-                                answering id: UInt16? = nil) -> (kind: Message.Kind, payload: [UInt8]) {
+    package mutating func begin(_ bytes: [UInt8], answering id: UInt16? = nil)
+        -> (kind: Message.Kind, id: UInt16, payload: [UInt8]) {
         let kind: Message.Kind = id == nil ? .structuredRequest : .structuredReply
         if id == nil { lastID = lastID == .max ? 1 : lastID + 1 }
         let id = id ?? lastID
         if bytes.count > Self.pieceSize { outgoing[Key(kind: kind, id: id)] = bytes }
-        return (kind, Self.payload(id, bytes, from: 0))
+        return (kind, id, Self.payload(id, bytes, from: 0))
     }
 
     /// The next piece once the watch kept the one before it.

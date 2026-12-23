@@ -125,6 +125,53 @@ extension WatchStore {
         return reader.read(bytes, defaultUTCOffset: row[1])?.activity
     }
 
+    /// Nil when the watch never said a recovery time.
+    public func recovery() throws -> Recovery? {
+        try database.read { db in
+            try Row.fetchOne(db, sql: "SELECT t, minutes FROM recovery ORDER BY t DESC LIMIT 1")
+                .map { Recovery(measured: $0[0], minutes: $0[1]) }
+        }
+    }
+
+    /// The local weeks of the `weeks` that end with the one `before` (UTC seconds, excluded) lies in, oldest first.
+    /// A week without data is left out. The watch's own weekly load goes before an acute load of the same week.
+    public func trainingLoad(weeks: Int, before: Int) throws -> [WeekLoad] {
+        guard weeks > 0 else { return [] }
+        return try database.read { db in
+            let offset = try Int.fetchOne(db, sql: """
+                SELECT coalesce((SELECT utc_offset FROM day ORDER BY day DESC LIMIT 1),
+                    (SELECT utc_offset FROM file ORDER BY imported DESC LIMIT 1), 0)
+                """) ?? 0
+            // 1 January 1970 was a Thursday: day + 3 counts from a Monday.
+            let last = (LocalDay(Date(timeIntervalSince1970: TimeInterval(before - 1)), utcOffset: offset)
+                .daysSince1970 + 3) / 7
+            var result: [WeekLoad] = []
+            let rows = try Row.fetchCursor(db, sql: """
+                SELECT (day + 3) / 7 AS week, load, low, high FROM training_load
+                WHERE day >= ? AND day < ? AND t < ? ORDER BY week, weekly, t
+                """, arguments: [(last - weeks + 1) * 7 - 3, (last + 1) * 7 - 3, before])
+            while let row = try rows.next() {
+                let low: Int? = row[2], high: Int? = row[3]
+                let entry = WeekLoad(week: LocalDay(daysSince1970: (row[0] as Int) * 7 - 3), load: row[1],
+                                     optimal: low.flatMap { low in high.map { low...$0 } })
+                if result.last?.week == entry.week { result.removeLast() }
+                result.append(entry)
+            }
+            return result
+        }
+    }
+
+    /// VO2 max in ml/kg/min with `from <= time < to` (UTC seconds), oldest first, one value a local day at most. The
+    /// value for cycling is another one: it is given only when the watch never said any other.
+    public func vo2Max(from: Int, to: Int) throws -> [Point] {
+        try database.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT t, value FROM vo2_max WHERE cycling = (SELECT min(cycling) FROM vo2_max)
+                AND t >= ? AND t < ? ORDER BY t
+                """, arguments: [from, to]).map { Point(time: $0[0], value: $0[1]) }
+        }
+    }
+
     /// The 10th to 90th percentile of the 28 days before `day`; nil with fewer than 14 of them.
     public func usualRange(_ value: DayValue, before day: LocalDay) throws -> ClosedRange<Double>? {
         let source = switch value {

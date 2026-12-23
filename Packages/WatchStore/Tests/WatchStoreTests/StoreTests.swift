@@ -9,13 +9,13 @@ final class Scratch: Sendable {
     let folder = FileManager.default.temporaryDirectory.appending(path: "store-\(UUID().uuidString)")
     let store: WatchStore
 
-    init(now: Int = 1_900_000_000) throws {
-        store = try WatchStore(folder: folder, reader: PretendReader(), now: { now })
+    init(now: Int = 1_900_000_000, reader: any WatchReader = PretendReader()) throws {
+        store = try WatchStore(folder: folder, reader: reader, now: { now })
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    func open(_ reader: PretendReader = .init()) throws -> WatchStore {
+    func open(_ reader: any WatchReader = PretendReader()) throws -> WatchStore {
         try WatchStore(folder: folder, reader: reader)
     }
 }

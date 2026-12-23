@@ -7,6 +7,13 @@ Linux.
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
   It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
   watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
+- **Interview** (`Interview`, `WatchConversation.interview`): asks the watch for its installed apps and settings
+  pages with their values and reports the raw answers (`WatchEvent.interview`), so that screens can be built from
+  what a real watch said. **Read only**: it sends the app list request (service 3, field 1) and the page and value
+  requests (service 42, fields 1 and 3), never one that changes something (42 field 5). Where the first page is, is
+  not known: it tries no number, then a short list; every number in a page is asked as a further page, breadth
+  first. One question at a time, 6 s each, at most 150 questions and 3 minutes of waiting; a file sync goes first.
+  The app writes the answers to `interview-<date>.json` next to the journal (question, time, answer in base64).
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings.

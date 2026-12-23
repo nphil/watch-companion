@@ -29,8 +29,9 @@ One package per brand:
 The app:
 
 - `App/Link`: the thin iPhone part. A `WatchKind` is everything the app needs to know about a brand. `WatchRadio` (Core Bluetooth) finds the watch (`WatchSearch`), opens its channels, obeys `LinkKeeper` and stores what arrives on its own queue; `Awakening` has iOS start the app now and then; `Journal` is the log of what happened while nobody looked.
-  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch and starts a sync.
+  - `LinkModel` is what screens read: the watch's name, link state, battery, sync progress and last sync, `dataVersion` (goes up when stored data changed) and `read { store in … }`, which reads off the main thread. It also rings the watch, starts a sync and interviews the watch about its apps and settings (read only; raw answers in `InterviewFile`, Garmin README).
 - `App/Home`: `HomeModel` is what screens read about Home Assistant: its state, the kinds sent, pair and forget. `PhoneServices.swift`: Keychain, notifications, iOS background time.
+- `App/Health`: `HealthModel` is what the Apple Health page reads and calls: a switch per kind (all off at first), the last write, what iOS refuses; `send()` after a sync. `HealthKitWriter` turns the neutral items of `HealthService` into HealthKit objects (the capability and both usage texts are in `project.yml`).
 - `App/Garmin`: the only `WatchKind` so far. `App/WatchKinds.swift` lists them all.
 - `App/Screens`: the pages of the design, one folder per place. `RootView` shows the connecting page or the three places. `Book` is what every page reads from: the chosen watch, or a made-up one while someone looks around without a watch (or a picture is taken). `Kit` holds colours, type and shared pieces.
   - Today: `RingTime` is the one moving value; `RingDisc` is sixteen pieces that are drawn once and only rotated. Nothing that follows a finger may read data.
@@ -44,6 +45,7 @@ The app:
 
 - **Watch to phone:** each piece is imported into that watch's `WatchStore` (`Application Support/watches/watch-<serial>`, readable after the first unlock, part of the iPhone's backup); the watch hears "stored" only after the import returned. The watch is not told to mark files as synced, so the maker's app still sees them.
 - **Phone to Home Assistant** (`HomeService`): after every finished watch sync, when the app comes to the front, after pairing, and when Bluetooth wakes the app but at most every ten minutes. Always inside iOS background time. A kind switched off stays on the phone and follows when switched on again.
+- **Phone to Apple Health** (`HealthService`): `HealthModel.send()`, inside iOS background time. It reads what changed in the store, writes it, and only then confirms it. Every object has a sync identifier and version, so writing again replaces and never doubles; what vanished or shrank is deleted. A kind switched on later gets everything stored; switched off it stops, and Health keeps what it has. Energy score and stress do not go to Health. Writing works with the phone locked, except workouts, which wait until it is unlocked.
 - **Pairing:** a `librewatch://pair?…` link, pasted or opened. It is kept in the Keychain (this device only).
 - **Commands** from Home Assistant, each done once and reported: `message` becomes a notification (iOS hands it to the watch), `find_watch` rings the watch, `sync_now` starts a sync.
 - Plain `http` is allowed for IP addresses and `.local` names only (`NSAllowsLocalNetworking`).
@@ -54,7 +56,7 @@ The app:
 - `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (90 s: it builds the neutral packages first; with `BUILD=<folder>` it keeps that build and takes seconds the next time). Run it before spending Mac minutes. Screens (files that import SwiftUI) are only checked by the Mac.
 - `python3 tools/check_brand.py` and `python3 tools/check_layers.py` before every commit. The forge runs the tests and these three on every push (`.gitea/workflows/checks.yml`).
 - The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy runs on every push that touches the app. Push to both remotes (`origin` is the forge, `github` the copy).
-- **Every TestFlight upload needs the owner's OK.** Start `testflight.yml` with `upload` set to true. Then start `app_store.yml`: the owner can install the build once its line says `VALID IN_BETA_TESTING`. A job that finds no free Mac fails after about 15 minutes with "not acquired by Runner"; start it again.
+- **TestFlight uploads need no OK** (the owner, 2026-12-23): upload what passed the checks, then tell him what changed. A release in the App Store still needs his OK. Start `testflight.yml` with `upload` set to true. Then start `app_store.yml`: the owner can install the build once its line says `VALID IN_BETA_TESTING`. A job that finds no free Mac fails after about 15 minutes with "not acquired by Runner"; start it again.
 
 ## Add another brand of watch
 
