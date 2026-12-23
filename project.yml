@@ -33,6 +33,7 @@ targets:
         excludes:
           - Info.plist
       - path: Resources/Assets.xcassets
+      - path: Resources/AppIcon.icon
     dependencies:
       - package: WatchLink
       - package: WatchData

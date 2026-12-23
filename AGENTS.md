@@ -16,13 +16,14 @@ A native iPhone app that replaces Garmin's phone app for the owner's Instinct 3 
 - `App/FirstContact`: the screen of the first test build with checks that tick themselves off. It goes away when the real screens come.
 - `design/`: owned by the design lead: icon, clickable mock-ups, `DESIGN.md`.
 - `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
+- `Resources/AppIcon.icon`: the app icon in Apple's layered Icon Composer format: flat drawings in `Assets/`, colours and glass in `icon.json` (groups run front to back). iOS makes the dark, tinted and clear versions itself. The compile run saves pictures of all six as the artifact `icon`.
 
 ## Work on it
 
 - Test on Linux, each package on its own: `~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchLink --scratch-path $CODY_SCRATCH/wl` (needs `libncurses6`; under a minute). Tests that use the real watch's recordings and files read them from `../captures/` and are skipped without it. Delete the scratch build afterwards.
 - `tools/linux_check.sh` type-checks everything in `App/` without screens, against stand-ins for Apple's frameworks (15 s). Run it before spending Mac minutes.
 - `python3 tools/check_brand.py` before every commit. The forge runs both on every push (`.gitea/workflows/checks.yml`).
-- The app itself compiles on a Mac only: `codemagic.yaml` or `.github/workflows/compile.yml` in the GitHub copy, both started by hand because Mac minutes are scarce. Collect changes, then build once.
+- The app itself compiles on a Mac only: `.github/workflows/compile.yml` in the GitHub copy, started by hand because Mac minutes cost money (about $0.50 a run beyond the free ones; the owner set a limit of $10 a month). Collect changes, then build once.
 - **Every TestFlight upload needs the owner's OK.**
 
 ## Rules
