@@ -52,3 +52,24 @@ today-large -sample normal -page today text=accessibility-large wait=6
 training-large -sample normal -page training text=accessibility-large wait=6
 watch-large -sample normal -page watch text=accessibility-large wait=6
 sleep-large -sample normal -page sleep text=accessibility-large wait=6
+apps-dark -sample normal -page apps wait=6
+apps-light -sample normal -page apps look=light wait=6
+apps-large -sample normal -page apps text=accessibility-large wait=6
+app-dark -sample normal -page app wait=6
+app-light -sample normal -page app look=light wait=6
+app-large -sample normal -page app text=accessibility-large wait=6
+source-dark -sample normal -page source wait=6
+source-light -sample normal -page source look=light wait=6
+source-large -sample normal -page source text=accessibility-large wait=6
+add-source-dark -sample normal -page addsource wait=6
+add-source-light -sample normal -page addsource look=light wait=6
+add-source-large -sample normal -page addsource text=accessibility-large wait=6
+maps-dark -sample normal -page maps wait=6
+maps-light -sample normal -page maps look=light wait=6
+maps-large -sample normal -page maps text=accessibility-large wait=6
+add-map-dark -sample normal -page addmap wait=6
+add-map-light -sample normal -page addmap look=light wait=6
+add-map-large -sample normal -page addmap text=accessibility-large wait=6
+app-updating -sample normal -page app.60 wait=6
+apps-away -sample away -page apps wait=6
+apps-fresh -sample fresh -page apps wait=6

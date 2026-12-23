@@ -1,0 +1,395 @@
+import AppCore
+import AppSources
+import Foundation
+import Observation
+import Outland
+import UIKit
+import WatchLink
+
+/// The radio's side of the page Apps: the link, or a made-up watch.
+protocol AppsLink: AppHands {
+    func askApps() async
+    /// False when no watch is there.
+    func removeApp(_ app: WatchApp) async -> Bool
+    func openApp(id: String) async
+}
+
+/// Apps and maps as the screens show them: what the watch lists, what the sources offer and what is on its way. The
+/// work itself is `AppShop`'s and `MapShelf`'s, for the real watch and the made-up one alike.
+@MainActor
+@Observable
+final class AppsModel {
+    /// A map on its way to this iPhone.
+    enum MapJob: Equatable {
+        case moving(Double)
+        case failed(String)
+    }
+
+    private(set) var list = AppList()
+    private(set) var sources: [AppSource] = []
+    /// Nil until the watch was met.
+    private(set) var watchApps: WatchApps?
+    private(set) var maps: [ShelfMap] = []
+    private(set) var mapJobs: [String: MapJob] = [:]
+    private(set) var catalogs: [URL: MapCatalog] = [:]
+    private(set) var failedCatalogs: Set<URL> = []
+    /// The apps of the update cards. One stays a moment after it is installed.
+    private(set) var cards: [String] = []
+    /// Goes up with every app that arrived on the watch.
+    private(set) var installs = 0
+    /// A short answer for the pages to show.
+    var answer: String?
+
+    @ObservationIgnored private let shop: AppShop?
+    @ObservationIgnored private let shelf: MapShelf?
+    @ObservationIgnored private let web: any Web
+    @ObservationIgnored private let link: any AppsLink
+    /// Where the watch's list is kept, so that it is there while the watch is away. Nil keeps none.
+    @ObservationIgnored private let cache: URL?
+    @ObservationIgnored private let note: (String) -> Void
+    @ObservationIgnored private let inbox: AsyncStream<Message>.Continuation
+    @ObservationIgnored private var progress: [String: AppProgress] = [:]
+    @ObservationIgnored private var product: Int?
+    @ObservationIgnored private var serial: String?
+    @ObservationIgnored private var leaving: Set<String> = []
+    @ObservationIgnored private var mapTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var refreshed = Date.distantPast
+    /// The person asked for this app just now: open it when it has arrived.
+    @ObservationIgnored private var wish: (id: String, until: Date)?
+
+    /// What the shop hears, one after the other in the order it happened.
+    private enum Message: Sendable {
+        case event(AppsEvent)
+        case ready
+    }
+
+    private static let cardStays = Duration.milliseconds(1300)
+    private static let wishLasts: TimeInterval = 120
+
+    init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?,
+         note: @escaping (String) -> Void) {
+        (self.shop, self.shelf, self.web, self.link, self.cache, self.note) = (shop, shelf, web, link, cache, note)
+        let (messages, inbox) = AsyncStream.makeStream(of: Message.self)
+        self.inbox = inbox
+        maps = shelf?.maps ?? []
+        if let shop {
+            Task { [weak self] in
+                for await message in messages {
+                    switch message {
+                    case .event(let event): await shop.heard(event)
+                    case .ready: await shop.watchIsReady()
+                    }
+                    await self?.read()
+                }
+            }
+            Task { [weak self] in
+                let changes = await shop.changes()
+                await self?.read()
+                for await _ in changes { await self?.read() }
+            }
+        }
+        if let shelf {
+            let events = shelf.events()
+            Task { [weak self] in
+                for await event in events {
+                    switch event {
+                    case .changed: self?.maps = shelf.maps
+                    case .note(let text): self?.note("Outland: \(text)")
+                    }
+                }
+            }
+        }
+    }
+
+    var hasMapsRoom: Bool { shelf != nil }
+
+    // MARK: The watch
+
+    /// Which watch the list is about.
+    func meet(serial: String, product: Int?) {
+        if let product { self.product = product }
+        guard serial != self.serial else { return settle() }
+        self.serial = serial
+        watchApps = cache.flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? JSONDecoder().decode(KeptList.self, from: $0) }
+            .flatMap { $0.serial == serial ? $0.apps : nil }
+        settle()
+    }
+
+    func forgetWatch() {
+        (serial, product, watchApps, wish) = (nil, nil, nil, nil)
+        if let cache { try? FileManager.default.removeItem(at: cache) }
+        settle()
+    }
+
+    /// A conversation has started: ask for the list, and send what waits.
+    func watchIsReady() {
+        inbox.yield(.ready)
+        Task {
+            await link.askApps()
+            await refresh(olderThan: 6 * 3600)
+        }
+    }
+
+    func heard(_ event: AppsEvent) {
+        inbox.yield(.event(event))
+        switch event {
+        case .list(let apps):
+            note("Apps: \(apps.apps.count) on the watch, \(apps.freeBytes) bytes free")
+            watchApps = apps
+            keep(apps)
+            settle()
+            if let shop {
+                let product = product
+                Task { await shop.updateByItself(apps.apps, on: product) }
+            }
+        case .sending:
+            break
+        case .installed(let id):
+            note("Apps: installed")
+            installs += 1
+            openIfWished(id)
+            Task { await link.askApps() }
+        case .failed(_, let failure):
+            note("Apps: not installed, \(failure.rawValue)")
+            wish = nil
+        case .removed(let id):
+            note("Apps: deleted")
+            if let name = list.app(id)?.name { answer = "\(name) deleted" }
+            watchApps?.apps.removeAll { $0.id == id }
+            settle()
+            Task {
+                await shop?.cancel(id)
+                await link.askApps()
+            }
+        case .notRemoved:
+            note("Apps: not deleted")
+            answer = "Not deleted"
+        case .opened:
+            note("Apps: opened")
+        case .notOpened:
+            note("Apps: not opened")
+        }
+    }
+
+    // MARK: What the screens do
+
+    /// Reads the sources again, unless that happened within `age` seconds.
+    func refresh(olderThan age: TimeInterval = 0) async {
+        guard let shop, Date.now.timeIntervalSince(refreshed) > age else { return }
+        refreshed = .now
+        await shop.refresh()
+        await read()
+    }
+
+    /// The page Apps came up, or the watch came or went while it is up.
+    func appear() async {
+        await link.askApps()
+        await refresh(olderThan: 300)
+    }
+
+    /// Pulling a page down.
+    func pull() async {
+        await link.askApps()
+        await refresh()
+    }
+
+    /// Get, Update and Try again.
+    func get(_ app: ListedApp, isWatchThere: Bool) {
+        guard let shop, let offer = app.offer else { return }
+        if offer.feature == Self.outland, isWatchThere { wish = (app.id, .now + Self.wishLasts) }
+        let product = product
+        Task {
+            await shop.get(offer, for: product)
+            await read()
+        }
+    }
+
+    func stop(_ id: String) {
+        if wish?.id == id { wish = nil }
+        Task {
+            await shop?.cancel(id)
+            await read()
+        }
+    }
+
+    func delete(_ app: ListedApp) {
+        guard let onWatch = app.onWatch else { return }
+        Task {
+            if await !link.removeApp(onWatch) { answer = "Watch not connected" }
+        }
+    }
+
+    /// The new source, or why there is none.
+    func add(_ text: String) async throws(SourceError) {
+        guard let shop else { return }
+        do {
+            try await shop.add(text)
+        } catch {
+            throw error as? SourceError ?? .unreachable
+        }
+        note("Apps: source added")
+        await read()
+        answer = "Source added"
+    }
+
+    func remove(source: URL) {
+        Task {
+            await shop?.remove(source)
+            await read()
+            note("Apps: source removed")
+            answer = "Source removed"
+        }
+    }
+
+    func set(source: URL, isAutomatic: Bool) {
+        Task {
+            await shop?.set(source, isAutomatic: isAutomatic)
+            await read()
+            if isAutomatic, let apps = watchApps?.apps { await shop?.updateByItself(apps, on: product) }
+        }
+    }
+
+    // MARK: Maps
+
+    static let outland = "outland"
+
+    func loadCatalog(_ address: URL) async {
+        failedCatalogs.remove(address)
+        do {
+            catalogs[address] = try await MapCatalog(from: address, over: web)
+        } catch {
+            if catalogs[address] == nil { failedCatalogs.insert(address) }
+        }
+    }
+
+    /// Downloads a map. Outland, here `app`, is opened on the watch to take it.
+    func get(_ map: OfferedMap, for app: String, isWatchThere: Bool) {
+        guard let shelf, mapTasks[map.id] == nil else { return }
+        mapJobs[map.id] = .moving(0)
+        let until = Date.now + Self.wishLasts
+        mapTasks[map.id] = Task { [web] in
+            do {
+                try await shelf.get(map, over: web) { share in
+                    Task { @MainActor in self.downloaded(map.id, share) }
+                }
+                mapTasks[map.id] = nil
+                mapJobs[map.id] = nil
+                maps = shelf.maps
+                note("Outland: map added")
+                if isWatchThere, Date.now < until {
+                    wish = (app, until)
+                    openIfWished(app)
+                }
+            } catch {
+                // Stopped by the person: the job is gone already.
+                guard !Task.isCancelled else { return }
+                mapTasks[map.id] = nil
+                mapJobs[map.id] = .failed(Self.words(for: error))
+            }
+        }
+    }
+
+    func stopMap(_ id: String) {
+        mapTasks.removeValue(forKey: id)?.cancel()
+        mapJobs[id] = nil
+    }
+
+    func removeMap(_ id: String) {
+        shelf?.remove(id)
+        maps = shelf?.maps ?? []
+    }
+
+    func setForWatch(_ id: String, _ isForWatch: Bool) {
+        shelf?.setForWatch(id, isForWatch)
+        maps = shelf?.maps ?? []
+    }
+
+    // MARK: Inside
+
+    /// Takes over what the shop knows now.
+    func read() async {
+        guard let shop else { return }
+        let sources = await shop.sources, progress = await shop.progress
+        if sources != self.sources { self.sources = sources }
+        self.progress = progress
+        settle()
+    }
+
+    /// Puts the list and the update cards together again.
+    private func settle() {
+        let before = list
+        let next = AppList(watch: watchApps, sources: sources, progress: progress, product: product)
+        var cards = cards
+        for app in next.updates where !cards.contains(app.id) { cards.append(app.id) }
+        for id in cards {
+            let app = next.app(id)
+            switch app?.button {
+            case .update, .moving, .waiting, .failed: continue
+            case .installed where app?.hasUpdate == false:
+                if leaving.insert(id).inserted { leave(id) }
+            default:
+                if !leaving.contains(id) { cards.removeAll { $0 == id } }
+            }
+        }
+        if next != before { list = next }
+        if cards != self.cards { self.cards = cards }
+    }
+
+    private func leave(_ id: String) {
+        Task {
+            try? await Task.sleep(for: Self.cardStays)
+            leaving.remove(id)
+            if list.app(id)?.hasUpdate != true { cards.removeAll { $0 == id } }
+        }
+    }
+
+    private func downloaded(_ id: String, _ share: Double) {
+        if case .moving(let before) = mapJobs[id], share > before { mapJobs[id] = .moving(share) }
+    }
+
+    /// Opening an app changes what the watch shows, so only right after the person asked for it, with the app in front.
+    private func openIfWished(_ id: String) {
+        guard let wish, wish.id == id else { return }
+        guard Date.now < wish.until, UIApplication.shared.applicationState != .background,
+              list.app(id)?.offer?.feature == Self.outland, list.app(id)?.onWatch != nil,
+              shelf?.isWaitingForWatch == true else { return }
+        self.wish = nil
+        Task { await link.openApp(id: id) }
+    }
+
+    private static func words(for error: any Error) -> String {
+        switch error {
+        case SourceError.unreachable: "No connection"
+        case SourceError.tooNew, MapError.tooNew: "Update this app"
+        case MapError.notKept: "iPhone full"
+        default: "Damaged file"
+        }
+    }
+
+    // MARK: The list, kept
+
+    private struct KeptList: Codable {
+        struct App: Codable {
+            var id: String, kind: WatchApp.Kind, name: String, version: Int?, bytes: Int, isBuiltIn: Bool
+        }
+        var serial: String, list: [App], freeBytes: Int, freePlaces: Int
+
+        var apps: WatchApps {
+            WatchApps(apps: list.map {
+                WatchApp(id: $0.id, kind: $0.kind, name: $0.name, version: $0.version, bytes: $0.bytes,
+                         isBuiltIn: $0.isBuiltIn)
+            }, freeBytes: freeBytes, freePlaces: freePlaces)
+        }
+    }
+
+    private func keep(_ apps: WatchApps) {
+        guard let cache, let serial else { return }
+        let kept = apps.apps.map {
+            KeptList.App(id: $0.id, kind: $0.kind, name: $0.name, version: $0.version, bytes: $0.bytes,
+                         isBuiltIn: $0.isBuiltIn)
+        }
+        let whole = KeptList(serial: serial, list: kept, freeBytes: apps.freeBytes, freePlaces: apps.freePlaces)
+        try? JSONEncoder().encode(whole).write(to: cache, options: .atomic)
+    }
+}

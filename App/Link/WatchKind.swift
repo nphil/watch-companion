@@ -1,3 +1,4 @@
+import AppSources
 import UIKit
 import WatchData
 import WatchLink
@@ -31,4 +32,6 @@ struct WatchKind: Sendable {
     let pairingHint: String
     let conversation: ConversationFactory
     let reader: any WatchReader
+    /// Reads an app's file. Nil for a brand whose watches take no apps.
+    let appFile: AppShop.Reader?
 }

@@ -33,6 +33,10 @@ packages:
     path: Packages/AppCore
   ScreenData:
     path: Packages/ScreenData
+  AppSources:
+    path: Packages/AppSources
+  Outland:
+    path: Packages/Outland
 
 targets:
   App:
@@ -55,6 +59,8 @@ targets:
       - package: HomeLink
       - package: AppCore
       - package: ScreenData
+      - package: AppSources
+      - package: Outland
       - package: Garmin
         products: [GarminLink, GarminFiles]
     info:
@@ -85,6 +91,7 @@ targets:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
+        NSCameraUsageDescription: Scans the code of a source.
         NSLocalNetworkUsageDescription: Reaches your Home Assistant at home.
         # Plain http for the address at home: IP addresses and .local names.
         NSAppTransportSecurity:

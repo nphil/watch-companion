@@ -1,6 +1,8 @@
 import AppCore
+import AppSources
 import Foundation
 import Observation
+import Outland
 import UIKit
 import WatchLink
 import WatchStore
@@ -40,6 +42,7 @@ final class LinkModel {
     let journal = Journal()
     let trial = Trial()
     let settings = SettingsModel()
+    let apps: AppsModel
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
@@ -66,9 +69,27 @@ final class LinkModel {
                           locale: Locale.current.identifier(.icu).split(separator: "@").first.map(String.init) ?? "en_US")
         let stores = Stores(in: .applicationSupportDirectory.appending(path: "watches", directoryHint: .isDirectory))
         self.stores = stores
-        radio = WatchRadio(phone: phone, kind: kind, stores: stores) { inbox.yield($0) }
+        let shelf = Self.openShelf()
+        let radio = WatchRadio(phone: phone, kind: kind, stores: stores, shelf: shelf) { inbox.yield($0) }
+        self.radio = radio
+        let folder = URL.applicationSupportDirectory.appending(path: "apps", directoryHint: .isDirectory)
+        let readers = WatchKind.all.compactMap(\.appFile)
+        let shop = try? AppShop(folder: folder, hands: radio) { bytes in readers.lazy.compactMap { $0(bytes) }.first }
+        let journal = journal
+        apps = AppsModel(shop: shop, shelf: shelf, web: URLSessionWeb(), link: radio,
+                         cache: folder.appending(path: "watch.json")) { journal.note($0) }
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
+    }
+
+    /// The maps. They can be downloaded again, so they stay out of the iPhone's backup.
+    private static func openShelf() -> MapShelf? {
+        var folder = URL.applicationSupportDirectory.appending(path: "maps", directoryHint: .isDirectory)
+        guard let shelf = try? MapShelf(folder: folder) else { return nil }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        return shelf
     }
 
     /// Runs at every launch, also when iOS starts the app in the background to hand it the watch.
@@ -115,6 +136,7 @@ final class LinkModel {
         (store, lastSync, ringingUntil, fetching) = (nil, nil, nil, nil)
         changes?.cancel()
         settings.reset()
+        apps.forgetWatch()
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
         UserDefaults.standard.removeObject(forKey: Key.serial)
@@ -176,6 +198,9 @@ final class LinkModel {
         battery = battery ?? known?.device.battery?.percent
         software = software ?? known?.device.firmware
         lastSync = known?.synced ?? lastSync
+        if let serial = UserDefaults.standard.string(forKey: Key.serial) {
+            apps.meet(serial: serial, product: known?.device.productID)
+        }
         guard store !== self.store else { return }
         self.store = store
         settings.load(store.settingsMemory, software: software ?? "")
@@ -192,6 +217,7 @@ final class LinkModel {
         var options = LinkOptions()
         options.isFirstPairing = isFirstPairing
         options.isTracing = true
+        options.webHosts = [MapShelf.host]
         radio.start(watch: watchID, as: kind, options)
     }
 
@@ -241,6 +267,7 @@ final class LinkModel {
             (name, software) = (watch.name, watch.firmware)
             settings.runs(software: watch.firmware)
             UserDefaults.standard.set(watch.serial, forKey: Key.serial)
+            apps.meet(serial: watch.serial, product: watch.productNumber)
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
@@ -252,6 +279,7 @@ final class LinkModel {
             ringingUntil = result == .ringing ? .now.addingTimeInterval(Double(Self.ringSeconds)) : nil
         case .event(.ready):
             isFirstPairing = false
+            apps.watchIsReady()
         case .event(.sync(let event)):
             receive(event)
         case .event(.syncWanted):
@@ -260,8 +288,10 @@ final class LinkModel {
             receive(event)
         case .event(.calendar):
             journal.note("Calendar: the watch asked")
-        case .event(.web), .event(.apps):
-            break  // comes with the page Apps
+        case .event(.apps(let event)):
+            apps.heard(event)
+        case .event(.web):
+            break  // answered by the radio; its address can hold a position
         }
     }
 

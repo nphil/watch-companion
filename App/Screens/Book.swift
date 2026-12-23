@@ -37,12 +37,15 @@ final class Book {
     private var sampleVersion = 0
     private var sampleSettings = SampleSettings()
     private var sampleHasCalendar = false
+    private var sampleApps: AppsModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
     let words = Words()
 
     var isSample: Bool { sample != nil }
+    var apps: AppsModel { sampleApps ?? link.apps }
+    var takesApps: Bool { isSample || link.kind.appFile != nil }
     var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : link.dataVersion) }
 
     /// Now, on the watch's clock.
@@ -96,7 +99,10 @@ final class Book {
     /// Shows a made-up day. Without `day` it is today's.
     func lookAround(_ state: SampleWatch.State = .normal, day: Int? = nil) async {
         prepareSample(state, day: day)
-        sample = await preparing?.watch.value
+        let made = await preparing?.watch.value
+        let held = Show.asked.page == "app" ? Show.asked.value.map { $0 / 100 } : nil
+        if made != nil { sampleApps = await SampleApps.model(state, held: held) }
+        sample = made
         preparing = nil
         sampleSettings = SampleSettings()
     }
@@ -114,7 +120,7 @@ final class Book {
         try? SampleWatch(state, day: day, folder: .temporaryDirectory.appending(path: "sample"))
     }
 
-    func stopLookingAround() { sample = nil }
+    func stopLookingAround() { (sample, sampleApps) = (nil, nil) }
 
     // MARK: The watch's settings
 

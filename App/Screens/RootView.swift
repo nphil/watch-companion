@@ -1,7 +1,7 @@
 import ScreenData
 import SwiftUI
 
-/// The three places, or the connecting page while there is no watch.
+/// The places, or the connecting page while there is no watch.
 struct RootView: View {
     var book: Book
     var link: LinkModel
@@ -10,7 +10,7 @@ struct RootView: View {
     @State private var isIn: Bool
     @State private var place = Place.today
 
-    private enum Place { case today, activities, watch }
+    private enum Place { case today, activities, apps, watch }
 
     init(book: Book, link: LinkModel, home: HomeModel) {
         (self.book, self.link, self.home) = (book, link, home)
@@ -40,6 +40,10 @@ struct RootView: View {
                 Label("Today", image: "Clock")
             }
             Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
+            if book.takesApps {
+                Tab("Apps", image: "Apps", value: .apps) { AppsView(book: book) }
+                    .badge(book.apps.list.updates.count)
+            }
             Tab("Watch", image: "Watch", value: .watch) {
                 if isIn || Show.asked.sample != nil {
                     WatchView(book: book, link: link, home: home, health: .shared)
@@ -49,6 +53,7 @@ struct RootView: View {
             }
         }
         .id(book.isSample)
+        .sensoryFeedback(.success, trigger: book.apps.installs)
     }
 
     private func enter() {
@@ -62,6 +67,7 @@ struct RootView: View {
         await book.lookAround(state, day: SampleWatch.pictureDay)
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
+        case "apps", "app", "source", "addsource", "maps", "addmap": place = .apps
         case "watch", "battery", "home", "health", "test", "settings", "choices", "wheel": place = .watch
         default: break
         }

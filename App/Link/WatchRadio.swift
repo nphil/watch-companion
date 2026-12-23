@@ -1,6 +1,8 @@
 import AppCore
 @preconcurrency import CoreBluetooth
+import AppSources
 import Foundation
+import Outland
 import WatchLink
 import WatchStore
 
@@ -30,6 +32,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private let filing = DispatchQueue(label: "watch-filing", qos: .userInitiated)
     private let report: @Sendable (Report) -> Void
     private let stores: Stores
+    /// Answers Outland on the watch.
+    private let shelf: MapShelf?
     /// Where `filing` writes to.
     private var filed: WatchStore?
     private var store: WatchStore?
@@ -62,11 +66,12 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return timer
     }()
 
-    init(phone: Phone, kind: WatchKind, stores: Stores, report: @escaping @Sendable (Report) -> Void) {
+    init(phone: Phone, kind: WatchKind, stores: Stores, shelf: MapShelf?, report: @escaping @Sendable (Report) -> Void) {
         self.phone = phone
         self.kind = kind
         keeper = LinkKeeper(phone: phone, conversation: kind.conversation)
         self.stores = stores
+        self.shelf = shelf
         self.report = report
     }
 
@@ -232,6 +237,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
+    private func install(_ app: AppPackage, _ done: CheckedContinuation<Bool, Never>) {
+        done.resume(returning: keeper.install(app, now: Self.now))
+        work()
+    }
+
     private func answerFind(_ isRinging: Bool) {
         finding?.resume(returning: isRinging)
         finding = nil
@@ -292,6 +302,14 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                     _ = sync()
                     work()
                 }
+            }
+        case .web(let request):
+            // Here and now, with no network: it has to work in a moment of background time.
+            guard let answer = shelf?.answer(request) else { break }
+            queue.async { [self, number = conversationNumber] in
+                guard number == conversationNumber else { return }
+                keeper.answerWeb(request, with: answer, now: Self.now)
+                work()
             }
         case .battery(let battery):
             filing.async { [self] in try? filed?.remember(battery: battery.percent) }
@@ -426,6 +444,44 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private static func describe(_ error: any Error) -> String {
         let error = error as NSError
         return "\(error.localizedDescription) [\(error.domain) \(error.code)]"
+    }
+}
+
+extension WatchRadio: AppsLink {
+    func install(_ app: AppPackage) async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in install(app, done) }
+        }
+    }
+
+    func cancelInstall(id: String) async {
+        queue.async { [self] in
+            keeper.cancelInstall(id: id, now: Self.now)
+            work()
+        }
+    }
+
+    func askApps() async {
+        queue.async { [self] in
+            _ = keeper.askApps(now: Self.now)
+            work()
+        }
+    }
+
+    func removeApp(_ app: WatchApp) async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                done.resume(returning: keeper.removeApp(app, now: Self.now))
+                work()
+            }
+        }
+    }
+
+    func openApp(id: String) async {
+        queue.async { [self] in
+            _ = keeper.openApp(id: id, now: Self.now)
+            work()
+        }
     }
 }
 

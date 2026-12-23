@@ -114,14 +114,15 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 ## Apps
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
 1. Title.
-2. **The update**, only while there is one: picture, name and one bright **Update** button. What is new stands on the app's page. The dot in the tab bar goes with it.
+2. **The update**, only while there is one: picture, name and one bright **Update** button. What is new stands on the app's page. The tab bar shows the number of updates waiting (the system's badge), which goes with them.
 3. **The apps**, two columns, each as it looks on the watch, with its name. The last tile is **Store**, once installing from it is proven; without it the grid ends with the last app and Sources follows.
 4. **Sources**: one row per source with how many apps it has, then **Add source**. A row opens the source: its apps with a button each, a switch for automatic updates, Remove source (asks once). The store has a search field on top that filters by name and kind while typing, and says "No results" when nothing fits.
 5. **Storage**: what is free on the watch, 20.6 MB free.
 
-**The button is its own progress.** Get or Update turns into a bar that fills, with the percentage and a cross to stop, then "Installed" with a check; it never jumps or runs backwards. On Apps the dot goes at "Installed"; the Update card stays 1.3 s, fades, and what is below glides up. Out of reach it says "Waiting for watch" and starts by itself later. One success haptic when the app is on the watch.
-**App page:** picture, name, maker, button, the app's own description (two lines at most), pictures, what is new, its maps where it has them, automatic updates, size, Delete app (asks once). **Maps** are listed with their size; touching one offers to delete it, **Add map** opens a list with a search field and the same button.
-**Add source** is a sheet: a field for the link, a button in it that opens the camera for a code, and Add. The new source stands in the list at once. While the field is empty, Add is grey and touching it opens the keyboard.
+**The button is its own progress.** Get or Update turns into a bar that fills, with the percentage and a cross to stop, then "Installed" with a check; it never jumps or runs backwards. On Apps the badge goes at "Installed"; the Update card stays 1.3 s, fades, and what is below glides up. Out of reach it says "Waiting for watch" and starts by itself later. One success haptic when the app is on the watch.
+**App page:** picture, name, maker, button, the app's own description (two lines at most), pictures, what is new, its maps where it has them, size, Delete app (asks once). Automatic updates are set per source only. **Maps** are listed with their size and where they are (On watch, Waiting for watch, a percentage, On iPhone); a map too big for the watch says "Close zoom from iPhone". Touching one offers Take off watch or Put on watch, and Delete map, with whom its data comes from. **Add map** opens a list with a search field, the same button, and the same credits under it.
+A failure stands on the button in two or three words with an arrow to try again: No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app.
+**Add source** is a sheet: a field for the link, Paste and (where there is a camera) Scan code, and Add. Add says "Adding" while the source is read; it then stands in the list, or the sheet says what is wrong. While the field is empty, Add is grey and touching it opens the keyboard.
 
 ## Watch
 One page, no segments: what you check first, then what you do now, then everything you can set, in one plain list where nothing is hidden.
@@ -281,14 +282,14 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Activities | Recovery, Earlier, No activities |
 | One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch |
 | Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
-| Apps | Update, Get, Installed, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
-| App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Scan code, Add |
+| Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
+| App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
-| Short answers | Up to date, Watch not connected, Waiting for watch, Source added, Source removed, Outland deleted |
+| Short answers | Up to date, Watch not connected, Waiting for watch, Source added, Source removed, Outland deleted, Not deleted |
 
 "Energy" is our word for the watch's body energy score, whose usual name is a maker's trademark.
 
