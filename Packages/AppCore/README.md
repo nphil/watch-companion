@@ -9,6 +9,8 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `SettingsMemory` (kept with the watch's data): the first page of the watch's settings as last read, and the pages
   the link was lost over before they were ever read, per watch software, which are not asked again. `SettingsAnswers`: the newest answer of
   each opened page in `settings-answers.json`, for Share report.
+- `AppList`: the page Apps: what the watch lists put together with what the sources offer, and what each app's one
+  button says.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command
   does (`CommandHands`). Cancel the task of `send` when time runs out; what did not arrive goes next time.
 - `HealthService`: which kinds (`HealthKind`) are switched on and what Apple Health lacks, as neutral `HealthItem`s
