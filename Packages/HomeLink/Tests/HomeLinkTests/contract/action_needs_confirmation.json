@@ -1,0 +1,25 @@
+{
+  "description": "Locks and covers need confirmed true.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"action_run\",\"item\":\"lock.front_door\",\"command\":\"unlock\",\"request_id\":\"req-2\"}",
+  "signature": "v1=67921a1da789a603c9d3ef02f3c8cf71ffb273fe5cb08bda5434e14b2fb4b199",
+  "reply": {
+    "status": "rejected",
+    "reason": "confirmation_required",
+    "result": "rejected"
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "request_id",
+    "result",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

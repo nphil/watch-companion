@@ -1,0 +1,21 @@
+{
+  "description": "A required field is missing.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"name\":\"Instinct\"}}",
+  "signature": "v1=6c7c69b9695935a2d64b8fec56456af26faaad1450ea84e44bc7c0a6a26f5f23",
+  "reply": {
+    "status": "rejected",
+    "reason": "bad_schema"
+  },
+  "reply_keys": [
+    "detail",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

@@ -1,0 +1,202 @@
+import Foundation
+import WatchData
+
+/// A series with at most one value per second. Stored as the number, sent as `name`.
+public enum Metric: Int, CaseIterable, Sendable {
+    case heartRate = 1, stress, bodyBattery, respiration, spo2, solar, battery
+    case steps, floors, activeCalories, intensityMinutes, distance
+    /// The watch's UTC offset in minutes; kept only next to day totals.
+    case utcOffset
+
+    /// The name Home Assistant knows.
+    public var name: String {
+        switch self {
+        case .heartRate: "heart_rate"
+        case .stress: "stress"
+        case .bodyBattery: "body_battery"
+        case .respiration: "respiration"
+        case .spo2: "spo2"
+        case .solar: "solar_intensity"
+        case .battery: "battery"
+        case .steps: "steps_day"
+        case .floors: "floors_day"
+        case .activeCalories: "active_kcal_day"
+        case .intensityMinutes: "intensity_min_day"
+        case .distance: "distance_day"
+        case .utcOffset: "tz_offset_min"
+        }
+    }
+
+    /// A running total since the watch's local midnight.
+    public var isDayTotal: Bool {
+        switch self {
+        case .steps, .floors, .activeCalories, .intensityMinutes, .distance: true
+        default: false
+        }
+    }
+}
+
+/// One stored value. `time` is whole UTC seconds since 1970.
+public struct Point: Equatable, Sendable {
+    public var time: Int
+    public var value: Double
+
+    public init(time: Int, value: Double) {
+        self.time = time
+        self.value = value
+    }
+}
+
+/// A slice of a time range, reduced to what a chart draws.
+public struct Bucket: Equatable, Sendable {
+    public var start: Int
+    public var lowest: Double
+    public var average: Double
+    public var highest: Double
+    public var count: Int
+}
+
+/// What is known about one local day. `steps` and friends are the totals reached so far.
+public struct DayRecord: Equatable, Sendable {
+    public var day: LocalDay
+    /// Local time minus UTC in seconds.
+    public var utcOffset: Int
+    /// The newest moment the values come from, UTC seconds.
+    public var asOf: Int
+    public var steps: Int?
+    /// Metres.
+    public var distance: Double?
+    public var activeCalories: Int?
+    /// Resting energy of the part of the day that passed, plus the active calories.
+    public var totalCalories: Int?
+    public var floors: Int?
+    /// Moderate minutes plus twice the vigorous ones, as the watch counts them.
+    public var intensityMinutes: Int?
+    public var restingHeartRate: Int?
+    public var stepGoal: Int?
+    public var hrv: HRV?
+
+    public struct HRV: Equatable, Sendable {
+        /// Milliseconds.
+        public var lastNight: Int?
+        public var weeklyAverage: Int?
+        public var baselineLow: Int?
+        public var baselineHigh: Int?
+        public var status: HRVStatus?
+    }
+}
+
+/// One night or nap, with what the all-day data says about that stretch of time.
+public struct Night: Equatable, Sendable, Codable {
+    public struct Stage: Equatable, Sendable, Codable {
+        public var start: Int
+        public var end: Int
+        /// `SleepLevel.rawValue`.
+        public var level: Int
+
+        public var sleepLevel: SleepLevel { SleepLevel(rawValue: level) ?? .unmeasurable }
+    }
+
+    public var id: String
+    public var isNap: Bool
+    public var start: Int
+    public var end: Int
+    /// Local time minus UTC in seconds.
+    public var utcOffset: Int
+    public var score: Int?
+    public var stages: [Stage] = []
+    public var awakenings: Int?
+    public var restlessMoments: Int?
+    public var averageHeartRate: Double?
+    public var minimumHeartRate: Int?
+    public var averageStress: Double?
+    public var averageRespiration: Double?
+    public var averageSpO2: Double?
+    /// Milliseconds.
+    public var hrv: Int?
+    public var bodyBatteryStart: Int?
+    public var bodyBatteryEnd: Int?
+    /// Degrees Celsius away from the wearer's own normal.
+    public var skinTemperatureDeviation: Double?
+    /// When this record last changed, UTC seconds.
+    public var updated = 0
+
+    /// The local day it ended on.
+    public var day: LocalDay { LocalDay(Date(timeIntervalSince1970: TimeInterval(end - 1)), utcOffset: utcOffset) }
+
+    public func minutes(of level: SleepLevel) -> Int {
+        stages.reduce(0) { $1.level == level.rawValue ? $0 + $1.end - $1.start : $0 } / 60
+    }
+
+    /// Time asleep; without stages the whole stretch.
+    public var asleepMinutes: Int {
+        stages.isEmpty ? (end - start) / 60 : minutes(of: .light) + minutes(of: .deep) + minutes(of: .rem)
+    }
+}
+
+/// The summary of one recorded workout; its track comes from `WatchStore.track`.
+public struct ActivitySummary: Equatable, Sendable, Codable {
+    public var id: String
+    public var sport: String
+    public var subSport: Int?
+    public var name: String?
+    public var start: Int
+    /// Seconds with the timer running.
+    public var duration: Int
+    /// Metres.
+    public var distance: Double?
+    public var calories: Int?
+    public var averageHeartRate: Int?
+    public var maximumHeartRate: Int?
+    public var ascent: Int?
+    public var descent: Int?
+}
+
+/// A file of the watch as the store holds it.
+public struct StoredFile: Equatable, Sendable {
+    public var key: String
+    public var size: Int
+    /// The FIT file type, nil when the bytes are not a FIT file.
+    public var type: Int?
+    public var isDamaged: Bool
+    public var decoderVersion: Int
+    public var imported: Int
+}
+
+public enum ImportResult: Equatable, Sendable {
+    case added, updated, unchanged
+}
+
+/// A day value that has a usual range.
+public enum DayValue: String, Sendable {
+    case steps, distance, activeCalories, totalCalories, floors, intensityMinutes, restingHeartRate, hrvLastNight
+    case sleepMinutes, sleepScore
+}
+
+/// Where data goes. Each has its own position in the changes.
+public enum Destination: String, Sendable {
+    case homeAssistant, health
+}
+
+/// Something that changed. A larger `number` changed later.
+public struct Change: Equatable, Sendable {
+    public enum Item: Equatable, Sendable {
+        /// One hour of one metric; `hour` counts hours since 1970.
+        case samples(Metric, hour: Int)
+        case day(LocalDay)
+        case night(String)
+        case activity(String)
+    }
+
+    public var number: Int
+    public var item: Item
+}
+
+/// One stored hour of one metric.
+public struct Chunk: Equatable, Sendable {
+    public var metric: Metric
+    public var hour: Int
+    public var points: [Point]
+    /// The change number of the last time a sample vanished from this hour, 0 if never.
+    public var removedAt: Int
+}

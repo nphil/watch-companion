@@ -1,0 +1,25 @@
+{
+  "description": "Only picked entities can be run.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"action_run\",\"item\":\"lock.back_door\",\"command\":\"unlock\",\"request_id\":\"req-3\",\"confirmed\":true}",
+  "signature": "v1=1025d2cf6d49f0b5480294b10587e28f240fc74485ae6fd7136236b004ebdc51",
+  "reply": {
+    "status": "rejected",
+    "reason": "not_allowed",
+    "result": "rejected"
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "request_id",
+    "result",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

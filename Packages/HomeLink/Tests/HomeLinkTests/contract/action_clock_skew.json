@@ -1,0 +1,21 @@
+{
+  "description": "Actions allow only two minutes of clock difference.",
+  "state": "paired",
+  "time": "1781524620",
+  "body": "{\"v\":1,\"type\":\"action_run\",\"item\":\"button_1\",\"command\":\"press\",\"request_id\":\"req-4\"}",
+  "signature": "v1=65d35b30980d614c6cc3a401204af8f10cd4b39fc1aa199dc42d81d4ae534442",
+  "reply": {
+    "status": "retry",
+    "reason": "clock_skew"
+  },
+  "reply_keys": [
+    "detail",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

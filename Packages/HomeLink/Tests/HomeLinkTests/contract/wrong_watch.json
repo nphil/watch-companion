@@ -1,0 +1,20 @@
+{
+  "description": "A different serial number than the paired watch.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"1111111111\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
+  "signature": "v1=1794ec39bc032e473739f152165e2c7db9a04120364dd87256d153e549708bef",
+  "reply": {
+    "status": "rejected",
+    "reason": "wrong_watch"
+  },
+  "reply_keys": [
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

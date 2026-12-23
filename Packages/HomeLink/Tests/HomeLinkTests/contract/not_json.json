@@ -1,0 +1,21 @@
+{
+  "description": "A body that is not JSON.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{",
+  "signature": "v1=35fbdf1f93c7bb2c805a656a21b4737582305eb32f38c331eb9313d7b115b9a5",
+  "reply": {
+    "status": "rejected",
+    "reason": "bad_schema"
+  },
+  "reply_keys": [
+    "detail",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

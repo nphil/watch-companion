@@ -1,0 +1,21 @@
+{
+  "description": "More than ten minutes off: keep the data and set the clock.",
+  "state": "paired",
+  "time": "1781521200",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
+  "signature": "v1=3ee6200c9fff0a5ed2513f0f6d9574238cc1648b41f5b8f06ace8c80089ef845",
+  "reply": {
+    "status": "retry",
+    "reason": "clock_skew"
+  },
+  "reply_keys": [
+    "detail",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

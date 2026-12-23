@@ -1,0 +1,115 @@
+import Foundation
+import GRDB
+import Synchronization
+
+/// The app's memory: one SQLite database and the watch's files as they came, in one folder.
+///
+/// Every call blocks until it is done; call from any thread.
+public final class WatchStore: Sendable {
+    /// Raise when WatchData reads files differently: everything is then computed again from the kept files.
+    static let decoderVersion = 1
+
+    let database: DatabasePool
+    let files: URL
+    /// One import at a time, so that nobody removes a file another import is about to use.
+    let importing = Mutex(())
+    private let listeners = Mutex<[UUID: AsyncStream<Void>.Continuation]>([:])
+    let now: @Sendable () -> Int
+
+    public convenience init(folder: URL) throws {
+        try self.init(folder: folder, now: { Int(Date().timeIntervalSince1970) })
+    }
+
+    init(folder: URL, now: @escaping @Sendable () -> Int) throws {
+        self.now = now
+        files = folder.appending(path: "files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        var configuration = Configuration()
+        configuration.prepareDatabase { db in
+            // A commit returns only once it is on the disk, also on Apple's drives.
+            try db.execute(sql: "PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1")
+        }
+        database = try DatabasePool(path: folder.appending(path: "watch.sqlite").path(percentEncoded: false),
+                                    configuration: configuration)
+        // The pool picks NORMAL, which can lose the last commits on a power cut.
+        try database.writeWithoutTransaction { try $0.execute(sql: "PRAGMA synchronous = FULL") }
+        try Self.migrator.migrate(database)
+        let isStale = try database.read {
+            try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM file WHERE decoder < ?)",
+                              arguments: [Self.decoderVersion]) ?? false
+        }
+        if isStale { try recompute() }
+    }
+
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("1") { db in
+            try db.execute(sql: """
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
+                CREATE TABLE file (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, path TEXT NOT NULL,
+                    size INTEGER NOT NULL, type INTEGER, damaged INTEGER NOT NULL, decoder INTEGER NOT NULL,
+                    utc_offset INTEGER NOT NULL, imported INTEGER NOT NULL);
+                CREATE TABLE source (name TEXT PRIMARY KEY, size INTEGER NOT NULL) WITHOUT ROWID;
+                CREATE TABLE chunk (metric INTEGER, hour INTEGER, seq INTEGER NOT NULL, removed INTEGER NOT NULL,
+                    n INTEGER NOT NULL, lo REAL, hi REAL, total REAL, data BLOB NOT NULL,
+                    PRIMARY KEY (metric, hour)) WITHOUT ROWID;
+                CREATE INDEX chunk_seq ON chunk (seq);
+                CREATE TABLE total (day INTEGER, t INTEGER, type INTEGER, utc_offset INTEGER NOT NULL, steps INTEGER,
+                    distance REAL, kcal INTEGER, moderate INTEGER, vigorous INTEGER, ascent REAL,
+                    PRIMARY KEY (day, t, type)) WITHOUT ROWID;
+                CREATE TABLE fact (day INTEGER, key INTEGER, t INTEGER NOT NULL, value REAL NOT NULL,
+                    PRIMARY KEY (day, key)) WITHOUT ROWID;
+                CREATE TABLE day (day INTEGER PRIMARY KEY, utc_offset INTEGER NOT NULL, asOf INTEGER NOT NULL,
+                    steps INTEGER, distance REAL, activeCalories INTEGER, totalCalories INTEGER, floors INTEGER,
+                    intensityMinutes INTEGER, restingHeartRate INTEGER, stepGoal INTEGER, hrvLastNight INTEGER,
+                    hrvWeek INTEGER, hrvLow INTEGER, hrvHigh INTEGER, hrvStatus INTEGER, seq INTEGER NOT NULL);
+                CREATE INDEX day_seq ON day (seq);
+                CREATE TABLE night (id TEXT PRIMARY KEY, start INTEGER NOT NULL, "end" INTEGER NOT NULL,
+                    day INTEGER NOT NULL, nap INTEGER NOT NULL, deleted INTEGER NOT NULL, sleepScore INTEGER,
+                    sleepMinutes INTEGER NOT NULL, record BLOB NOT NULL, seq INTEGER NOT NULL);
+                CREATE INDEX night_seq ON night (seq);
+                CREATE INDEX night_day ON night (day);
+                CREATE TABLE activity (id TEXT PRIMARY KEY, start INTEGER NOT NULL, file TEXT NOT NULL,
+                    record BLOB NOT NULL, seq INTEGER NOT NULL);
+                CREATE INDEX activity_seq ON activity (seq);
+                CREATE INDEX activity_start ON activity (start);
+                CREATE TABLE cursor (destination TEXT PRIMARY KEY, seq INTEGER NOT NULL) WITHOUT ROWID;
+                """)
+        }
+        return migrator
+    }
+
+    // MARK: Small values that must survive a restart
+
+    public func value(for key: String) throws -> String? {
+        try database.read { try String.fetchOne($0, sql: "SELECT value FROM meta WHERE key = ?", arguments: [key]) }
+    }
+
+    /// Nil removes it.
+    public func set(_ value: String?, for key: String) throws {
+        try database.write { db in
+            if let value {
+                try db.execute(sql: "INSERT OR REPLACE INTO meta VALUES (?, ?)", arguments: [key, value])
+            } else {
+                try db.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [key])
+            }
+        }
+    }
+
+    // MARK: Telling screens
+
+    /// Yields after each change to the data. Several changes may arrive as one.
+    public func updates() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        listeners.withLock { $0[id] = continuation }
+        continuation.onTermination = { [weak self] _ in
+            self?.listeners.withLock { $0[id] = nil }
+        }
+        return stream
+    }
+
+    func announce() {
+        for listener in listeners.withLock({ Array($0.values) }) { listener.yield() }
+    }
+}

@@ -1,0 +1,1 @@
+../../../WatchData/Tests/WatchDataTests/FitWriter.swift

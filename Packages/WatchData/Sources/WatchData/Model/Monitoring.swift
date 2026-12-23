@@ -121,11 +121,13 @@ public struct IntensityMinutes: Equatable, Sendable {
     public var vigorous: Int
 }
 
-/// Intensity minutes reached since local midnight.
+/// Intensity minutes reached since local midnight. The watch often writes only the counter that moved; the other
+/// is nil then and stands as it was.
 public struct IntensityTotal: Equatable, Sendable {
     public var time: Date
     public var day: LocalDay
-    public var minutes: IntensityMinutes
+    public var moderate: Int?
+    public var vigorous: Int?
 }
 
 /// Height climbed and descended since local midnight, in metres. Meaning likely, see the README.

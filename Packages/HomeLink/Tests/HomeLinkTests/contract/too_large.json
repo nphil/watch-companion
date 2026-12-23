@@ -1,0 +1,21 @@
+{
+  "description": "A body over 2 MiB; the body here is that many spaces.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": null,
+  "signature": "v1=a073c9f533e87a26124c27e0b4548ed3b64e231e10738f294123fbf87bbe6068",
+  "reply": {
+    "status": "rejected",
+    "reason": "too_large"
+  },
+  "reply_keys": [
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ],
+  "body_spaces": 2097153
+}

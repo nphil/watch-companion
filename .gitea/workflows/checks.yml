@@ -21,6 +21,10 @@ jobs:
           GIT_CONFIG_VALUE_0: "Authorization: token ${{ github.token }}"
       - run: swift test --package-path Packages/WatchLink
       - run: swift test --package-path Packages/WatchData
+      # The database library builds against the system's SQLite.
+      - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev
+      - run: swift test --package-path Packages/WatchStore
+      - run: swift test --package-path Packages/HomeLink
       - run: SWIFTC=swiftc tools/linux_check.sh
 
   brand:

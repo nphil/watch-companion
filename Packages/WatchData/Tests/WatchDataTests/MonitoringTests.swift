@@ -106,6 +106,7 @@ struct MonitoringTests {
             file.message(55, [.time(testTime), .code(24, 2 << 5 | 6)], local: 6)
             file.message(55, [.time(testTime + 60), .u16(33, 1), .u16(34, 2), .u16(37, 3), .u16(38, 4)], local: 7)
             file.message(55, [.time(testTime + 60), .u32(35, 9144), .u32(36, 3000)], local: 8)
+            file.message(55, [.time(testTime + 120), .u16(38, 5)], local: 9)
         }
         let monitoring = try #require(file.monitoring)
         #expect(monitoring.stress.map(\.value) == [34])
@@ -116,7 +117,8 @@ struct MonitoringTests {
         #expect(monitoring.altitude.map(\.value) == [300])
         #expect(monitoring.activityStates.map(\.value) == [ActivityState(type: .walking, intensity: 2)])
         #expect(monitoring.intensityMinutes.map(\.value) == [IntensityMinutes(moderate: 1, vigorous: 2)])
-        #expect(monitoring.intensityTotals.map(\.minutes) == [IntensityMinutes(moderate: 3, vigorous: 4)])
+        #expect(monitoring.intensityTotals.map(\.moderate) == [3, nil])
+        #expect(monitoring.intensityTotals.map(\.vigorous) == [4, 5])
         #expect(monitoring.climbTotals.first?.ascent == 9.144)
         #expect(monitoring.climbTotals.first?.floorsClimbed == 3)
         #expect(file.sleep == nil && file.activity == nil && file.metrics == nil && file.heartRateVariability == nil)

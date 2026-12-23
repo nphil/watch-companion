@@ -1,0 +1,29 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "webhook_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "now": 1781524800,
+  "device": {
+    "serial": "3456789012",
+    "name": "Instinct",
+    "model": "Instinct 3 Solar",
+    "product_id": 4588,
+    "firmware": "12.34"
+  },
+  "home": {
+    "watch_actions": [
+      "lock.front_door"
+    ],
+    "watch_buttons": [
+      "Coffee"
+    ],
+    "states": {
+      "lock.front_door": "locked"
+    }
+  },
+  "pairing_link": "librewatch://pair?v=1&hook=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&int=http%3A%2F%2Fhomeassistant.local%3A8123&ext=https%3A%2F%2Fexample.org",
+  "reply_signature": {
+    "time": "1781524800",
+    "body": "{\"v\":1,\"min_v\":1,\"max_v\":1,\"server_time\":\"2026-06-15T12:00:00+00:00\",\"status\":\"ok\"}",
+    "signature": "v1=aed08e4d48f78ae79253ea0305231aebd4af393aa6a03f0ef6df69cd7dd5e8da"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "The same message while Home Assistant still shows the pairing code.",
+  "state": "pairing",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"hello\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"},\"capabilities\":[\"activities\",\"battery\",\"body_battery\",\"heart_rate\",\"hrv\",\"resting_hr\",\"sleep\",\"steps_day\",\"stress\"]}",
+  "signature": "v1=3750d14cb938daf7769aaa2e9b76befc9068422576b6a34f24c4b696d9689396",
+  "reply": {
+    "status": "ok",
+    "commands": [],
+    "actions_rev": ""
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "max_v",
+    "min_v",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

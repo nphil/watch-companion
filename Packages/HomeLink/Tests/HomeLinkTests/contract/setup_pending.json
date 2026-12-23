@@ -1,0 +1,20 @@
+{
+  "description": "Anything but hello while pairing is not finished.",
+  "state": "pairing",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
+  "signature": "v1=956a8ef09dca95f265b2009fb6652fcd397b08eb3743ec8ab8c5c42783fa3781",
+  "reply": {
+    "status": "retry",
+    "reason": "setup_pending"
+  },
+  "reply_keys": [
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

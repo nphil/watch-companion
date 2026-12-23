@@ -1,0 +1,21 @@
+{
+  "description": "A protocol version the integration does not speak.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":2,\"type\":\"ping\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\"}}",
+  "signature": "v1=ee2db7c314ba94cb268e6bbd50aa993c16f55692932f39601629900aa8bbfea1",
+  "reply": {
+    "status": "rejected",
+    "reason": "unsupported_version"
+  },
+  "reply_keys": [
+    "detail",
+    "max_v",
+    "min_v",
+    "reason",
+    "reply_to",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "description": "The list of things the watch may run.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"actions\"}",
+  "signature": "v1=5e85acb49cf865aab2019474f654cec85e0d89ac9152c405c43a49fb415c7d26",
+  "reply": {
+    "status": "ok"
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "items",
+    "max_v",
+    "min_v",
+    "reply_to",
+    "rev",
+    "server_time",
+    "status",
+    "v"
+  ]
+}

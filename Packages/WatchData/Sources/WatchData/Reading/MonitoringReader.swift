@@ -98,8 +98,8 @@ struct MonitoringReader {
         }
         let moderateTotal = message.integer(37), vigorousTotal = message.integer(38)
         if moderateTotal != nil || vigorousTotal != nil {
-            let minutes = IntensityMinutes(moderate: moderateTotal ?? 0, vigorous: vigorousTotal ?? 0)
-            result.intensityTotals.append(IntensityTotal(time: time, day: LocalDay(daysSince1970: 0), minutes: minutes))
+            result.intensityTotals.append(IntensityTotal(
+                time: time, day: LocalDay(daysSince1970: 0), moderate: moderateTotal, vigorous: vigorousTotal))
         }
         let ascent = message.number(35, scale: 1000), descent = message.number(36, scale: 1000)
         if ascent != nil || descent != nil {
@@ -125,7 +125,7 @@ struct MonitoringReader {
         for i in result.intensityTotals.indices {
             let total = result.intensityTotals[i]
             result.intensityTotals[i].day = day(
-                total.time, isZero: total.minutes == IntensityMinutes(moderate: 0, vigorous: 0))
+                total.time, isZero: (total.moderate ?? 0) == 0 && (total.vigorous ?? 0) == 0)
         }
         for i in result.climbTotals.indices {
             let total = result.climbTotals[i]

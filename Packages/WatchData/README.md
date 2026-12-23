@@ -28,7 +28,7 @@ Certainty: **known** = in Garmin's published profile (FIT SDK); **likely** = com
 | 21 | event: timer stop/start = pause | known; event 74 = sleep start/end: likely |
 | 23 | device info: watch battery (index 0, field 32) | known |
 | 34, 103, 162, 241, 273 | local time minus UTC; 103 also resting energy (known), step goal (likely) | known; 241 likely (its offset matches) |
-| 55 | monitoring: heart rate, activity and intensity, steps/strokes, distance, calories, intensity minutes | known; climb totals (35, 36) likely |
+| 55 | monitoring: heart rate, activity and intensity, steps/strokes, distance, calories, intensity minutes | known; climb totals (35, 36) likely. An intensity total (37, 38) may come without the other, which then stands |
 | 79, 140 | VO2 max | likely (79), likely (140) |
 | 104 | battery | known message; percent likely |
 | 211 | resting heart rate (average, today) | likely |

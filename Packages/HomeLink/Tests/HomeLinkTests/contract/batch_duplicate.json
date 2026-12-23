@@ -1,0 +1,32 @@
+{
+  "description": "A batch whose reply was lost is sent again unchanged.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"batch\",\"batch_id\":\"0b8f6a2e-1\",\"device\":{\"serial\":\"3456789012\",\"name\":\"Instinct\",\"model\":\"Instinct 3 Solar\",\"product_id\":4588,\"firmware\":\"12.34\",\"battery\":{\"t\":1781524740,\"percent\":84,\"charging\":false},\"link\":{\"t\":1781524740,\"state\":\"connected\"}},\"sync\":{\"completed_at\":1781524770},\"series\":[{\"m\":\"tz_offset_min\",\"s\":[[1781524620,120]]},{\"m\":\"heart_rate\",\"u\":\"bpm\",\"s\":[[1781524620,61],[1781524680,64]]},{\"m\":\"steps_day\",\"s\":[[1781524680,4120]]}],\"daily\":[{\"date\":\"2026-06-15\",\"as_of\":1781524770,\"resting_hr\":49,\"step_goal\":8000,\"hrv\":{\"last_night_avg\":58,\"status\":\"balanced\"}}],\"sleep\":[{\"id\":\"8c1f2b90\",\"final\":true,\"is_nap\":false,\"start\":1781481600,\"end\":1781510400,\"tz_offset_min\":120,\"as_of\":1781510800,\"duration_min\":461,\"score\":81,\"stages_min\":{\"deep\":88,\"light\":251,\"rem\":102,\"awake\":20},\"timeline\":[[1781481600,1781485200,\"light\"],[1781485200,1781488800,\"deep\"]],\"avg_hr\":52.4,\"min_hr\":44,\"avg_stress\":14,\"avg_resp\":13.5,\"avg_spo2\":95,\"awakenings\":2,\"body_battery\":{\"start\":22,\"end\":88}}],\"activities\":[{\"id\":\"c0ffee01\",\"sport\":\"hiking\",\"start\":1781514000,\"duration_s\":5400,\"distance_m\":6400,\"calories\":520,\"avg_hr\":118,\"max_hr\":154,\"ascent_m\":410}]}",
+  "signature": "v1=6a137bdc3f09f794e8533d3d4b9395197f76c096dfdc2f516bd48a857c37b7fc",
+  "reply": {
+    "status": "duplicate",
+    "accepted": {
+      "samples": 4,
+      "new": 4,
+      "sleep": 1,
+      "activities": 1
+    }
+  },
+  "reply_keys": [
+    "accepted",
+    "actions_rev",
+    "batch_id",
+    "commands",
+    "max_v",
+    "min_v",
+    "reply_to",
+    "server_time",
+    "status",
+    "v",
+    "watermarks"
+  ],
+  "after": [
+    "batch"
+  ]
+}

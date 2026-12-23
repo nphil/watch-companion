@@ -1,0 +1,25 @@
+{
+  "description": "A watch button: it runs nothing, it fires an event.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"action_run\",\"item\":\"button_1\",\"command\":\"press\",\"request_id\":\"req-1\"}",
+  "signature": "v1=9ada9edb38cfa3946cc38fefc4dac869493b554ed0f08bab68872e77fb249ece",
+  "reply": {
+    "status": "ok",
+    "result": "done",
+    "request_id": "req-1"
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "item",
+    "max_v",
+    "min_v",
+    "reply_to",
+    "request_id",
+    "result",
+    "server_time",
+    "status",
+    "v"
+  ]
+}
