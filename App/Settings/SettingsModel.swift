@@ -45,9 +45,12 @@ final class SettingsModel {
         first.flatMap { page($0) } ?? memory.firstPage(software: software)
     }
 
+    /// The first page is there as kept from before, too, until it is read.
     func page(_ number: Int) -> SettingsPage? {
-        memory.avoids(number, software: software) ? nil
-            : pages[number].map { memory.shown($0, software: software) }
+        guard !memory.avoids(number, software: software) else { return nil }
+        if let page = pages[number] { return memory.shown(page, software: software) }
+        let kept = memory.firstPage(software: software)
+        return kept?.number == number ? kept : nil
     }
 
     func isLive(_ page: Int) -> Bool { live.contains(page) }

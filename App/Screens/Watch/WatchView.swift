@@ -175,10 +175,13 @@ struct WatchView: View {
     }
 
     private func showAsked() async {
-        let system = Page.settings(SettingsAddress(page: SampleSettings.system), title: "System")
+        let address = SettingsAddress(page: SampleSettings.system)
+        let system = Page.settings(address, title: "System")
         switch Show.asked.page {
         case "settings", "wheel": path = [system]
-        case "choices": path = [system, .choices(page: SampleSettings.system, row: SampleSettings.longChoice)]
+        case "choices":
+            book.settings.open(address)  // the page below never appears here, so it would not ask
+            path = [system, .choices(page: address.page, row: SampleSettings.longChoice)]
         case "home": path = [.home]
         case "health": path = [.health]
         case "test": path = [.test]
