@@ -1,13 +1,15 @@
 #!/bin/sh
 # Compiles the app's code that has no screens in it, on Linux, against stand-ins for Apple's frameworks
 # (tools/linux-check: only what the app uses, extend them with it). -emit-sil also runs the setup-order and data race
-# checks. It finds most mistakes before they cost Mac minutes.
+# checks. It finds most mistakes before they cost Mac minutes. BUILD names a folder that keeps the packages' build for the
+# next run, which then takes seconds.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 swiftc=${SWIFTC:-$HOME/toolchains/swift/usr/bin/swiftc}
 swift=${swiftc%c}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+build=${BUILD:-$out/packages}
 cd "$out"
 module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
 module UIKit "$root/tools/linux-check/UIKit.swift"
@@ -15,11 +17,11 @@ for framework in BackgroundTasks CoreBluetooth CoreLocation HealthKit Security U
     module $framework "$root/tools/linux-check/$framework.swift"
 done
 # The neutral packages, built as they are (with their database and crypto libraries).
-"$swift" build --build-system native --package-path "$root/Packages/AppCore" --scratch-path "$out/packages" \
+"$swift" build --build-system native --package-path "$root/Packages/AppCore" --scratch-path "$build" \
     > build.log 2>&1 || { cat build.log; exit 1; }
-set -- -I . -I "$out/packages/debug/Modules"
-for map in "$out"/packages/checkouts/*/Sources/C*/include/module.modulemap \
-    "$out"/packages/checkouts/GRDB.swift/Sources/GRDBSQLite/module.modulemap; do
+set -- -I . -I "$build/debug/Modules"
+for map in "$build"/checkouts/*/Sources/C*/include/module.modulemap \
+    "$build"/checkouts/GRDB.swift/Sources/GRDBSQLite/module.modulemap; do
     set -- "$@" -Xcc -fmodule-map-file="$map"
 done
 # Each brand's modules.
