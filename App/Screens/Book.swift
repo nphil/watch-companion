@@ -111,19 +111,20 @@ final class Book {
         guard let sample else {
             let before = link.lastSync
             guard await link.syncNow() else { return false }
-            return await withTaskGroup { group in
-                group.addTask { @MainActor [link] in
-                    for await (last, isThere) in Observations({ (link.lastSync, link.phase == .ready) }) {
-                        if last != before { return true }
-                        if !isThere { return false }
-                    }
-                    return false
+            let arrival = Task { [link] in
+                for await (last, isThere) in Observations({ (link.lastSync, link.phase == .ready) }) {
+                    if last != before { break }
+                    if !isThere { return false }
                 }
-                // A long first sync goes on by itself; the page does not wait for its end.
-                group.addTask { (try? await Task.sleep(for: .seconds(30))) != nil }
-                defer { group.cancelAll() }
-                return await group.next() ?? false
+                return true
             }
+            // A long first sync goes on by itself; the page does not wait for its end.
+            let limit = Task {
+                try await Task.sleep(for: .seconds(30))
+                arrival.cancel()
+            }
+            defer { limit.cancel() }
+            return await arrival.value
         }
         guard sample.state == .syncing else { return sample.state != .away }
         try? sample.finishSync()
