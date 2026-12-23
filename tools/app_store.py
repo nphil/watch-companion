@@ -74,8 +74,9 @@ if not groups:
         "attributes": {"name": "Owner", "isInternalGroup": True, "hasAccessToAllBuilds": True},
         "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]]
 group = groups[0]["id"]
-if call(f"betaGroups/{group}/betaTesters")["data"]:
-    print("tester: there already")
+testers = call(f"betaGroups/{group}/betaTesters")["data"]
+if testers:
+    print("tester:", ", ".join(str(tester["attributes"].get("state")) for tester in testers))
 else:
     owner = call("users", **{"filter[roles]": "ACCOUNT_HOLDER"})["data"][0]["attributes"]
     who = {"email": owner["username"], "firstName": owner["firstName"], "lastName": owner["lastName"]}
@@ -86,8 +87,10 @@ else:
         "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group}]}}}})
     print("tester: the account holder, added now")
 
-builds = call("builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": "5"})["data"]
-for build in builds:
+builds = call("builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": "5", "include": "buildBetaDetail"})
+# IN_BETA_TESTING: the tester can install it. Processed alone does not mean that.
+testing = {detail["id"]: detail["attributes"]["internalBuildState"] for detail in builds.get("included", [])}
+for build in builds["data"]:
     about = build["attributes"]
-    print("build", about["version"], about["processingState"], about["uploadedDate"],
+    print("build", about["version"], about["processingState"], testing.get(build["id"]), about["uploadedDate"],
           "expired" if about["expired"] else "valid")
