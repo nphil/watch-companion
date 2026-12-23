@@ -57,9 +57,9 @@ final class LinkModel {
     }
 
     /// Runs at every launch, also when iOS starts the app in the background to hand it the watch.
-    func launch(byBluetooth: Bool) {
+    func launch() {
         let isBackground = UIApplication.shared.applicationState == .background
-        journal.note("--- Launched\(isBackground ? " in the background" : "")\(byBluetooth ? " for Bluetooth" : "")")
+        journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
         if watchID != nil { startRadio() }
         readToday()
