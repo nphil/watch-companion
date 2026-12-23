@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""app_store.py -> what App Store Connect knows about this app: its ID, its entry, its tester and its newest builds.
+"""app_store.py -> what App Store Connect knows about this app: its ID, its entry, its tester, its newest builds
+and what Apple said about the newest uploads. A refused upload never becomes a build: the reason is only there.
 
 Registers the ID and makes the account holder the only TestFlight tester where that is missing. With INVITE=true it
 sends a tester who has not accepted yet the invitation again: one made before the first build was there never arrived.
@@ -51,3 +52,12 @@ for build in builds["data"]:
     about = build["attributes"]
     print("build", about["version"], about["processingState"], testing.get(build["id"]), about["uploadedDate"],
           "expired" if about["expired"] else "valid")
+
+uploads = call(f"apps/{app}/buildUploads", limit="50")["data"]
+for upload in sorted(uploads, key=lambda one: one["attributes"].get("createdDate") or "", reverse=True)[:3]:
+    about = upload["attributes"]
+    result = about.get("state") or {}
+    print("upload", about.get("cfBundleVersion"), result.get("state"), about.get("createdDate"))
+    for kind in ("errors", "warnings"):
+        for note in result.get(kind) or []:
+            print("  ", kind[:-1], note.get("code"), " ".join((note.get("description") or "").split())[:900])
