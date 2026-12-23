@@ -11,8 +11,8 @@ public final class Pages: Sendable {
     let phoneOffset: Int
 
     struct Recorded: Sendable {
-        /// Average heart rate of each minute, by UTC minute.
-        var heart: [Int: Float] = [:]
+        /// Its last moment, pauses counted, in UTC seconds.
+        var end: Int?
         var place: Place?
     }
 
@@ -40,17 +40,13 @@ public final class Pages: Sendable {
         if let known = recorded.withLock({ $0[activity.id] }) { return known }
         var result = Recorded()
         if let track = try store.recording(ofActivity: activity.id)?.track {
-            var sums: [Int: (sum: Int, count: Int)] = [:]
+            if track.count > 0 { result.end = Int(track.time(at: track.count - 1).timeIntervalSince1970) }
             for i in 0..<track.count {
-                if let rate = track.heartRate(at: i) {
-                    let old = sums[Int(track.time(at: i).timeIntervalSince1970) / 60] ?? (0, 0)
-                    sums[Int(track.time(at: i).timeIntervalSince1970) / 60] = (old.sum + rate, old.count + 1)
-                }
-                if result.place == nil, let latitude = track.latitude(at: i), let longitude = track.longitude(at: i) {
+                if let latitude = track.latitude(at: i), let longitude = track.longitude(at: i) {
                     result.place = Place(latitude: latitude, longitude: longitude)
+                    break
                 }
             }
-            result.heart = sums.mapValues { Float($0.sum) / Float($0.count) }
         }
         recorded.withLock { $0[activity.id] = result }
         return result

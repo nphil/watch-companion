@@ -57,18 +57,16 @@ extension Pages {
             let place = Int(((offsets.minute(utc) - origin) / Double(RingWeek.step)).rounded(.down))
             return place >= 0 && place < count ? place : nil
         }
-        func averages(_ metric: Metric, and more: [(utc: Int, value: Float)] = []) throws -> [Float] {
+        func averages(_ metric: Metric) throws -> [Float] {
             var sums = [Average](repeating: Average(), count: count)
-            func add(_ utc: Int, _ value: Float) {
-                guard let i = index(utc) else { return }
+            for point in try points(metric, days: days) {
+                guard let i = index(point.time) else { continue }
                 // When the clocks go back an hour comes twice: the second one is shown.
-                let offset = offsets.offset(at: utc)
+                let offset = offsets.offset(at: point.time)
                 if sums[i].offset != offset { sums[i] = Average(offset: offset) }
-                sums[i].sum += value
+                sums[i].sum += Float(point.value)
                 sums[i].count += 1
             }
-            for point in try points(metric, days: days) { add(point.time, Float(point.value)) }
-            for point in more { add(point.utc, point.value) }
             return sums.map { $0.count == 0 ? .nan : $0.sum / $0.count }
         }
         /// A running total at the end of each step, and what was added in it. The first total of a day counts from zero.
@@ -92,8 +90,7 @@ extension Pages {
         let activities = try store.activities(before: end, limit: 400).filter {
             $0.start + $0.duration > (days.lowerBound - 1) * 86400
         }
-        let measured = try activities.flatMap { try self.recorded($0).heart.map { (utc: $0.key * 60, value: $0.value) } }
-        let heart = try averages(.heartRate, and: measured)
+        let heart = try averages(.heartRate)
         var energy = try averages(.bodyBattery)
         let stress = try averages(.stress)
         // The body's battery moves slowly: a reading holds until the next one while the watch is worn.
@@ -118,9 +115,7 @@ extension Pages {
         for activity in activities {
             // Pauses count: the ring shows when the person was out.
             let start = offsets.minute(activity.start)
-            let length = max(Double(activity.duration), Double(try self.recorded(activity).heart.keys.max().map {
-                $0 * 60 - activity.start
-            } ?? 0)) / 60
+            let length = max(Double(activity.duration), Double(try recorded(activity).end.map { $0 - activity.start } ?? 0)) / 60
             week.doing.append(Stretch(Doing(sport: activity.sport), start, start + length))
         }
         week.doing.sort { $0.start < $1.start }
