@@ -1,6 +1,6 @@
 import BackgroundTasks
 
-/// Has iOS start the app now and then. Nothing more is needed: every launch asks for the watch again.
+/// Has iOS start or wake the app now and then, which asks for the watch again should no request be open.
 ///
 /// iOS drops that request when Bluetooth goes off, as in airplane mode, while the app is not in memory.
 enum Awakening {
@@ -13,6 +13,7 @@ enum Awakening {
             // What the log still has to send goes inside this moment, which is there anyway.
             nonisolated(unsafe) let task = task
             let sending = Task { @MainActor in
+                LinkModel.shared.wake()
                 await Logs.shared.wakeEnds()
                 task.setTaskCompleted(success: true)
             }

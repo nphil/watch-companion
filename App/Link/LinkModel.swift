@@ -166,6 +166,8 @@ final class LinkModel {
 
     func readBattery() { radio.readBattery() }
     func reconnect() { radio.restart() }
+    /// Asks for the watch again, should no request be open.
+    func wake() { radio.wake() }
     func askToShareNotifications() { radio.askToShareNotifications() }
 
     /// Makes the watch ring or vibrate for a while. False when no watch did.

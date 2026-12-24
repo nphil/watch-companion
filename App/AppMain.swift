@@ -13,6 +13,7 @@ struct AppMain: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                LinkModel.shared.wake()
                 LinkModel.shared.trial.opened()
                 HomeModel.shared.send(.front)
                 HealthModel.shared.send()

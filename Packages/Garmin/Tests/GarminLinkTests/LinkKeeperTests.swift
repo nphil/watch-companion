@@ -11,12 +11,18 @@ private struct Radio {
     var fault = Fault.none
     var isInRange = true
     var reconnectsByItself = true
+    /// The app sleeps as soon as the phone allows: ten seconds after the radio woke it, or thirty while it asks to stay
+    /// awake. From then on only a connection wakes it.
+    var isInPocket = false
     private(set) var now = 0.0
     private(set) var connections: [Double] = []
     private(set) var refusals = 0
     private(set) var events: [WatchEvent] = []
     private var connectAt: Double?
     private var isConnected = false
+    private var wokeAt = 0.0
+    /// The phone holds a request: a watch that comes near is found.
+    var isAsked: Bool { connectAt != nil }
 
     mutating func switchBluetooth(on: Bool) {
         if !on { (isConnected, connectAt) = (false, nil) }
@@ -28,7 +34,15 @@ private struct Radio {
         guard isConnected else { return }
         isConnected = false
         if reconnectsByItself { connectAt = now }
-        keeper.dropped(systemReconnects: reconnectsByItself, now: now)
+        wokeAt = now
+        keeper.dropped(.signal, systemReconnects: reconnectsByItself, now: now)
+    }
+
+    /// In reach for some seconds, then away again.
+    mutating func passBy(_ seconds: Double) {
+        isInRange = true
+        run(seconds)
+        leave()
     }
 
     /// False when there was nothing to do.
@@ -40,8 +54,8 @@ private struct Radio {
 
     private mutating func obey(_ command: LinkKeeper.Command) {
         switch command {
-        case .connect(let delay):
-            if fault == .refusesWishes || fault == .refusesAll { refuse() } else { connectAt = now + delay }
+        case .connect:
+            if fault == .refusesWishes || fault == .refusesAll { refuse() } else { connectAt = now }
         case .connectPlainly:
             if fault == .refusesAll { refuse() } else { connectAt = now }
         case .openChannels:
@@ -56,16 +70,16 @@ private struct Radio {
         }
     }
 
-    /// iOS says no at once, whatever pause was asked for.
     private mutating func refuse() {
         refusals += 1
-        keeper.dropped(isRefused: true, now: now)
+        keeper.dropped(.refused, now: now)
     }
 
     private mutating func lose(byUs: Bool = false) {
         isConnected = false
         let again = reconnectsByItself && !byUs
         if again { connectAt = now }
+        wokeAt = now
         keeper.dropped(systemReconnects: again, now: now)
     }
 
@@ -84,12 +98,19 @@ private struct Radio {
             events += keeper.takeEvents()
             if obey() || moved || keeper.hasPacket(now: now) { continue }
             if let at = connectAt, at <= now, isInRange {
-                (connectAt, isConnected) = (nil, true)
+                (connectAt, isConnected, wokeAt) = (nil, true, now)
                 connections.append(now)
                 keeper.connected(now: now)
                 continue
             }
-            let due = [keeper.deadline, isConnected ? watch.deadline : nil, isInRange ? connectAt : nil]
+            let holds = keeper.pauseLeft(now: now) != nil
+            let sleepsAt = isInPocket ? wokeAt + (holds ? 30 : 10) : .infinity
+            if holds, now >= sleepsAt {
+                keeper.hurry(isAsked: isAsked)
+                continue
+            }
+            let deadline = keeper.deadline.flatMap { $0 <= sleepsAt ? $0 : holds ? sleepsAt : nil }
+            let due = [deadline, isConnected ? watch.deadline : nil, isInRange ? connectAt : nil]
             guard let next = due.compactMap(\.self).filter({ $0 > now }).min(), next <= end else {
                 now = end
                 return
@@ -137,6 +158,53 @@ struct LinkKeeperTests {
         radio.switchBluetooth(on: true)
         radio.run(5)
         #expect(radio.keeper.phase == .ready)
+    }
+
+    /// 2026-12-24, 7:44 AM: two short losses, and the watch stayed away for the rest of the day. The pause before the next
+    /// request was longer than the app was awake.
+    @Test(arguments: [true, false])
+    func comesBackAfterAnyNumberOfWeakMoments(systemReconnects: Bool) {
+        var radio = connectedRadio()
+        (radio.isInPocket, radio.reconnectsByItself) = (true, systemReconnects)
+        radio.leave()
+        for number in 1...12 {
+            radio.run(600)
+            #expect(radio.isAsked, "after \(number) losses the phone still looks for the watch")
+            radio.passBy(3)
+        }
+        radio.isInRange = true
+        radio.run(35)
+        #expect(radio.keeper.phase == .ready)
+    }
+
+    /// A few conversations that go wrong are not the end of it either, with the phone in a pocket.
+    @Test func comesBackAfterAFewFailures() {
+        var radio = connectedRadio()
+        (radio.isInPocket, radio.reconnectsByItself, radio.fault) = (true, false, .dropsAtOnce)
+        radio.leave()
+        radio.isInRange = true
+        radio.run(14)
+        #expect(radio.connections.count == 5, "at once, then after 1, 3 and 10 seconds")
+        radio.fault = .none
+        radio.run(31)
+        #expect(radio.keeper.phase == .ready)
+    }
+
+    @Test func asksAgainWhenTheRequestGotLost() {
+        var keeper = LinkKeeper.test()
+        keeper.start()
+        keeper.hurry(isAsked: false)
+        #expect(keeper.takeCommands().isEmpty, "Bluetooth is off")
+        keeper.radio(isOn: true)
+        #expect(keeper.takeCommands() == [.connect])
+        keeper.hurry(isAsked: true)
+        #expect(keeper.takeCommands().isEmpty)
+        keeper.hurry(isAsked: false)
+        #expect(keeper.takeCommands() == [.connect])
+        keeper.connected(now: 0)
+        _ = keeper.takeCommands()
+        keeper.hurry(isAsked: false)
+        #expect(keeper.takeCommands().isEmpty, "it is there")
     }
 
     /// A broken pairing must not make the phone and the watch reconnect all day.
@@ -230,7 +298,7 @@ struct LinkKeeperTests {
         var keeper = LinkKeeper.test()
         keeper.start()
         keeper.radio(isOn: true)
-        #expect(keeper.takeCommands() == [.connect(after: 0)])
+        #expect(keeper.takeCommands() == [.connect])
         keeper.connected(now: 0)
         keeper.connected(now: 0)
         #expect(keeper.takeCommands().first == .openChannels)

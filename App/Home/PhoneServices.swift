@@ -4,16 +4,20 @@ import Security
 import UIKit
 import UserNotifications
 
-/// Runs `work` while iOS lets the app finish it in the background, and cancels it when that time runs out.
+/// Runs `work` while iOS lets the app finish it in the background, and cancels it when that time runs out. `atItsEnd` is
+/// for what has to be done before the app sleeps then; it has no more than a moment.
 @MainActor
-func withBackgroundTime(_ name: String, _ work: @escaping @Sendable () async -> Void) async {
+func withBackgroundTime(_ name: String, atItsEnd: (@Sendable () -> Void)? = nil,
+                        _ work: @escaping @Sendable () async -> Void) async {
     let time = BackgroundTime()
     let task = Task { await work() }
     time.id = UIApplication.shared.beginBackgroundTask(withName: name) {
         task.cancel()
+        atItsEnd?()
         // iOS calls this on the main thread, and suspends the app soon after it returns.
         MainActor.assumeIsolated { time.end() }
     }
+    if time.id == .invalid { atItsEnd?() }  // no time at all
     await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     time.end()
 }

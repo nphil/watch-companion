@@ -1,12 +1,14 @@
 /// Keeps the watch connected: decides when to connect, when to start a conversation, and when to start over.
 ///
-/// The phone may put the app to sleep at any moment, so nothing here waits for a timer before reconnecting: a delay is
-/// handed to the system together with the connection request, which outlives the app.
+/// The phone may put the app to sleep at any moment, and then wakes it for the watch only if a request to connect is open.
+/// So a good link that breaks is asked for again at once, however long it takes. Only what keeps breaking gets a pause.
+/// The system takes no request with a pause, so the pause is ours: the app stays awake for a short one (`pauseLeft`), and
+/// `hurry` ends it when that is no longer allowed. Long ones come only when it is not the signal that fails.
 public struct LinkKeeper: Sendable {
     public enum Command: Equatable, Sendable {
-        /// Ask the system to connect, now or after some seconds, however long it takes.
-        case connect(after: Double)
-        /// Connect now, with no wishes at all: the system did not take the last request.
+        /// Ask the system to connect, however long it takes.
+        case connect
+        /// The same with no wishes at all: the system did not take the last request.
         case connectPlainly
         /// Find the watch's channels and switch their notifications on.
         case openChannels
@@ -17,11 +19,22 @@ public struct LinkKeeper: Sendable {
         case idle, radioOff, connecting, opening, introducing, ready
     }
 
+    public enum Loss: Sendable {
+        /// The watch is out of reach, or nearly.
+        case signal
+        /// The system did not take the request at all.
+        case refused
+        /// The watch or we ended it, or nobody knows.
+        case ended
+    }
+
     /// Long enough to confirm a pairing code.
     private static let openingTime = 60.0
     /// A conversation that lasted this long was a good one.
     private static let goodTime = 30.0
     private static let delays = [0, 1, 3, 10, 30, 120, 600.0]
+    /// The most failures whose pause the app stays awake for. A bad signal never counts for more.
+    private static let fewFailures = 4
 
     public private(set) var phase = Phase.idle
 
@@ -31,8 +44,10 @@ public struct LinkKeeper: Sendable {
     private var isWanted = false
     private var isRadioOn = false
     private var openingEnds: Double?
-    /// When to ask again after a refused request.
-    private var plainAt: Double?
+    /// When to ask again, after a pause.
+    private var retryAt: Double?
+    /// Ask without wishes: the system refused the last request.
+    private var isPlain = false
     private var readySince: Double?
     /// We asked for the coming loss ourselves.
     private var isRestarting = false
@@ -162,12 +177,13 @@ public struct LinkKeeper: Sendable {
         guard isOn != isRadioOn || phase == .idle else { return }
         isRadioOn = isOn
         guard isWanted else { return }
+        failures = 0
         isOn ? connect() : end(as: .radioOff)
     }
 
     public mutating func connected(now: Double) {
         guard isWanted, conversation == nil else { return }
-        (phase, plainAt) = (.opening, nil)
+        (phase, retryAt, isPlain) = (.opening, nil, false)
         openingEnds = now + Self.openingTime
         commands.append(.openChannels)
     }
@@ -186,24 +202,41 @@ public struct LinkKeeper: Sendable {
     }
 
     /// The link is gone, or could not be made. `systemReconnects`: iOS is already connecting again by itself.
-    /// `isRefused`: iOS did not take the request, so it keeps no pause for us either. The next one waits here.
-    public mutating func dropped(systemReconnects: Bool = false, isRefused: Bool = false, now: Double) {
+    public mutating func dropped(_ loss: Loss = .ended, systemReconnects: Bool = false, now: Double) {
         let wasGood = readySince.map { now - $0 >= Self.goodTime } ?? false
-        failures = wasGood ? 0 : failures + 1
+        // The first refusal says nothing about the watch: asked plainly, the system may well agree.
+        let isWish = loss == .refused && !isPlain
+        if wasGood {
+            failures = 0
+        } else if !isWish, loss != .signal || failures < Self.fewFailures {
+            failures += 1
+        }
         if isRadioOn, !isRestarting, let page = conversation?.settingsPageAtRisk(now: now) {
             events.append(.settings(.lost(page: page)))
         }
         isRestarting = false
         end(as: isRadioOn ? .idle : .radioOff)
         guard isWanted, isRadioOn else { return }
-        if isRefused {
-            (phase, plainAt) = (.connecting, now + pause)
-        } else if systemReconnects, failures < 3 {
-            phase = .connecting
-        } else {
-            if systemReconnects { commands.append(.disconnect) }  // it would hurry; we want the pause
-            connect()
+        (phase, isPlain) = (.connecting, loss == .refused)
+        if systemReconnects {
+            guard loss != .signal, failures >= 3 else { return }
+            commands.append(.disconnect)  // it would hurry; we want the pause
         }
+        let pause = isWish ? 0 : Self.delays[min(failures, Self.delays.count - 1)]
+        if pause > 0 { retryAt = now + pause } else { ask() }
+    }
+
+    /// Seconds until the next request, if the app has to stay awake for it: asleep it would never make it.
+    public func pauseLeft(now: Double) -> Double? {
+        guard let retryAt, failures <= Self.fewFailures else { return nil }
+        return max(0, retryAt - now)
+    }
+
+    /// Asks for the watch now instead of after the pause: the app is about to sleep, just woke up, or its owner looks at
+    /// it. `isAsked`: the system still holds a request.
+    public mutating func hurry(isAsked: Bool) {
+        guard phase == .connecting, retryAt != nil || !isAsked else { return }
+        ask()
     }
 
     public mutating func receive(_ packet: Packet, now: Double) {
@@ -222,15 +255,12 @@ public struct LinkKeeper: Sendable {
             openingEnds = nil
             commands.append(.disconnect)
         }
-        if let at = plainAt, at <= now {
-            plainAt = nil
-            commands.append(.connectPlainly)
-        }
+        if let at = retryAt, at <= now { ask() }
         defer { collect(now: now) }
         return conversation?.nextPacket(now: now)
     }
 
-    public var deadline: Double? { openingEnds ?? plainAt ?? conversation?.deadline }
+    public var deadline: Double? { openingEnds ?? retryAt ?? conversation?.deadline }
 
     public mutating func takeCommands() -> [Command] {
         defer { commands.removeAll() }
@@ -246,11 +276,14 @@ public struct LinkKeeper: Sendable {
 
     private mutating func connect() {
         guard isRadioOn else { return phase = .radioOff }
-        (phase, plainAt) = (.connecting, nil)
-        commands.append(.connect(after: pause))
+        phase = .connecting
+        ask()
     }
 
-    private var pause: Double { Self.delays[min(failures, Self.delays.count - 1)] }
+    private mutating func ask() {
+        retryAt = nil
+        commands.append(isPlain ? .connectPlainly : .connect)
+    }
 
     private mutating func end(as phase: Phase) {
         self.phase = phase
@@ -260,7 +293,7 @@ public struct LinkKeeper: Sendable {
             events += conversation.installing.map { .apps(.failed(id: $0, .interrupted)) }
             events += conversation.sendingRoutes.map { .route(.failed(id: $0, .interrupted)) }
         }
-        (conversation, openingEnds, plainAt, readySince) = (nil, nil, nil, nil)
+        (conversation, openingEnds, retryAt, readySince) = (nil, nil, nil, nil)
     }
 
     private mutating func collect(now: Double) {

@@ -64,6 +64,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private var outboxes: [Int: CBCharacteristic] = [:]
     private var hasWritten = false
     private var requiresNotifications = false
+    private var isKeptAwake = false
     private var lastPhase = LinkKeeper.Phase.idle
     private lazy var alarm: DispatchSourceTimer = {
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -177,6 +178,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             keeper.restart()
             work()
         }
+    }
+
+    /// The app came to life again, by its owner or by iOS: asks for the watch, should no request be open.
+    func wake() {
+        queue.async { [self] in hurry() }
     }
 
     func readBattery() {
@@ -309,6 +315,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             report(.phase(keeper.phase))
         }
         let now = Self.now
+        if let pause = keeper.pauseLeft(now: now), !isKeptAwake { keepAwake(pause) }
         if now - lastAwake >= 60 {
             lastAwake = now
             report(.awake)
@@ -320,6 +327,29 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         } else {
             alarm.schedule(deadline: .distantFuture)
         }
+    }
+
+    /// Asleep the app would never make its next request, and nothing else brings the watch back. So it stays awake
+    /// through the pause, and iOS ends the pause when it allows no more.
+    private func keepAwake(_ seconds: Double) {
+        isKeptAwake = true
+        report(.note("Next request in \(Int(seconds.rounded(.up))) s"))
+        Task { [self] in
+            await withBackgroundTime("Watch link", atItsEnd: { [self] in queue.sync { hurry() } }) {
+                try? await Task.sleep(for: .seconds(seconds))
+            }
+            queue.async { [self] in
+                isKeptAwake = false
+                work()
+            }
+        }
+    }
+
+    private func hurry() {
+        let isAsked = peripheral?.state == .connecting
+        if keeper.phase == .connecting, !isAsked { report(.note("No request is open: asking now")) }
+        keeper.hurry(isAsked: isAsked)
+        work()
     }
 
     private func handle(_ event: WatchEvent) {
@@ -445,16 +475,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func obey(_ command: LinkKeeper.Command) {
         guard let central, central.state == .poweredOn else { return }
         switch command {
-        case .connect(let delay):
-            // A pause travels alone: iOS refused every request that also asked for its own reconnecting or for
-            // notification sharing.
-            var options: [String: Any] = [:]
-            if delay > 0 {
-                options[CBConnectPeripheralOptionStartDelayKey] = NSNumber(value: delay)
-            } else {
-                options[CBConnectPeripheralOptionEnableAutoReconnect] = true
-                if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
-            }
+        case .connect:
+            var options: [String: Any] = [CBConnectPeripheralOptionEnableAutoReconnect: true]
+            if requiresNotifications { options[CBConnectPeripheralOptionRequiresANCS] = true }
             connect(central, options)
         case .connectPlainly:
             report(.note("Connecting without options"))
@@ -492,11 +515,16 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         work()
     }
 
-    private func lost(_ error: (any Error)?, systemReconnects: Bool = false, isRefused: Bool = false) {
+    private func lost(_ error: (any Error)?, systemReconnects: Bool = false) {
         if let error { report(.note("Link lost: \(Self.describe(error))")) }
         forgetChannels()
         answerFind(false)
-        keeper.dropped(systemReconnects: systemReconnects, isRefused: isRefused, now: Self.now)
+        let loss: LinkKeeper.Loss = switch (error as? CBError)?.code {
+        case .connectionTimeout, .encryptionTimedOut, .connectionFailed: .signal
+        case .invalidParameters: .refused
+        default: .ended
+        }
+        keeper.dropped(loss, systemReconnects: systemReconnects, now: Self.now)
         work()
     }
 
@@ -594,7 +622,7 @@ extension WatchRadio: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        lost(error, isRefused: (error as? CBError)?.code == .invalidParameters)
+        lost(error)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
