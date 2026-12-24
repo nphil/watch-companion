@@ -31,7 +31,7 @@ struct SettingsView: View {
             .onAppear { model.appeared(address.page) }
             .onDisappear { model.disappeared(address.page) }
             .onChange(of: model.leaving, initial: true) { leave() }
-            .settles("settings", "reorder", "remove", when: page != nil)
+            .settles("settings", "reorder", "remove", "controls", when: page != nil)
     }
 
     /// A page with things to put in order is a list of the system's; all others are cards.
@@ -273,6 +273,8 @@ struct SettingsRowView: View {
             textLine(field.text)
         case .action(let confirmation):
             actionLine(confirmation)
+        case .addable(let item):
+            addLine(item)
         }
     }
 
@@ -312,6 +314,11 @@ struct SettingsRowView: View {
 
     private func pick(_ index: Int, of choices: SettingsChoices) {
         change(.choose(index), after: choices.options[index].confirmation)
+    }
+
+    private func addLine(_ item: SettingsListItem) -> some View {
+        Button { withAnimation { change(.add, after: nil) } } label: { SettingsAddLine(item: item) }
+            .accessibilityLabel("Add \(item.title)")
     }
 
     private func linkLine(_ address: SettingsAddress) -> some View {
@@ -499,6 +506,38 @@ private extension SettingsNumber {
     var plain: String {
         guard let value else { return "" }
         return value.formatted(.number.precision(.fractionLength(digits)).grouping(.never))
+    }
+}
+
+/// A thing of a list: its symbol, when there is one, and its name.
+struct SettingsThing: View {
+    var item: SettingsListItem
+    /// Others beside it have a symbol: the name stays in line with theirs.
+    var isInColumn: Bool = true
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if isInColumn {
+                Image(systemName: item.symbol ?? "circle").foregroundStyle(Color.ink2).frame(width: 28)
+                    .opacity(item.symbol == nil ? 0 : 1).accessibilityHidden(true)
+            }
+            Text(item.title).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Something that can join the list: the system's plus, then the thing.
+private struct SettingsAddLine: View {
+    var item: SettingsListItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(Color.white, Color.green)
+            SettingsThing(item: item)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 48)
+        .contentShape(.rect)
     }
 }
 

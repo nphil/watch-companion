@@ -28,6 +28,8 @@ package struct PretendSettings: Sendable {
         case action(asks: Bool)
         /// Items to put in order: `button` 0 adds, 1 removes, 2 is none.
         case list([ListItem], button: Int = 1, asks: Bool = false)
+        /// A bare row that joins the list above with a tap; its number is 1000 above the item it becomes.
+        case addable(picture: Int)
     }
 
     package struct ListItem: Sendable {
@@ -35,9 +37,11 @@ package struct PretendSettings: Sendable {
         package var title: String
         /// False: the watch says its button does not work on this one.
         package var works: Bool
+        /// Its number among the watch's pictures of controls.
+        package var picture: Int?
 
-        package init(_ number: Int, _ title: String, works: Bool = true) {
-            (self.number, self.title, self.works) = (number, title, works)
+        package init(_ number: Int, _ title: String, works: Bool = true, picture: Int? = nil) {
+            (self.number, self.title, self.works, self.picture) = (number, title, works, picture)
         }
     }
 
@@ -112,6 +116,8 @@ package struct PretendSettings: Sendable {
     package static let appPage = 0x85_008E
     /// The list of activities, the one to put it in order, and two activities.
     package static let activities = 1, order = 146, run = 0x1_0012, bike = 0x2_0012
+    /// Which controls the watch's control menu holds, and which it could.
+    package static let controls = 3
 
     package init() {
         pages = [
@@ -196,6 +202,15 @@ package struct PretendSettings: Sendable {
                 MenuItem(7, 2, "Remove Device"),
             ]),
             Self.bike: Page("Bike", [Row(1, "GPS", .toggle(false))], menu: [MenuItem(0, 7, "Remove from List")]),
+            Self.controls: Page("Controls", [
+                Row(0, "Language", .list([
+                    ListItem(1014, "Timers", picture: 14), ListItem(1000, "Power Off", works: false, picture: 0),
+                    ListItem(1011, "Torch", picture: 11), ListItem(1099, "Gizmo", picture: 99),
+                ])),
+                Row(1, "Available", .header),
+                Row(2013, "Stopwatch", .addable(picture: 13)),
+                Row(2019, "Compass", .addable(picture: 19)),
+            ]),
         ]
         fates = [23: .refused, 24: .readAgain(newTitle: "Mode Two"), 25: .leave]
     }
@@ -273,16 +288,21 @@ package struct PretendSettings: Sendable {
             return out.with(2, 16).with(13, Fields().with(1, Fields().with(1, UInt64(limit))).with(2, UInt64(keyboard)))
         case .action(let asks):
             return out.with(2, action).with(10, asks ? Fields().with(1, Self.confirmation) : Fields())
+        case .addable(let picture):
+            return out.with(2, 18).with(11, 0).with(17, 33).with(18, Self.picture(picture))
         case .list(let items, let button, let asks):
             var list = Fields().with(1, 0).with(3, UInt64(button))
             if asks { list = list.with(4, Self.confirmation) }
             for item in items {
-                let out = Fields().with(1, UInt64(item.number)).with(2, Self.words(item.title))
+                var out = Fields().with(1, UInt64(item.number)).with(2, Self.words(item.title))
+                if let picture = item.picture { out = out.with(6, Self.picture(picture)) }
                 list = list.with(5, item.works ? out : out.with(5, 0))
             }
             return out.with(2, 15).with(12, list)
         }
     }
+
+    private static func picture(_ number: Int) -> Fields { Fields().with(1, 4).with(2, UInt64(number)) }
 
     package func values(of number: Int) -> Fields? {
         guard let page = pages[number] else { return nil }
@@ -342,6 +362,7 @@ package struct PretendSettings: Sendable {
         case .refused: return Fields().with(1, 1).with(2, message)
         default: break
         }
+        if case .addable(let picture) = row.content { return join(index, of: number, picture: picture) }
         switch row.content {
         case .toggle(_, let asks):
             row.content = .toggle(ask[3]?.number(1) == 1, asks: asks)
@@ -400,6 +421,24 @@ package struct PretendSettings: Sendable {
                 items.insert(item, at: place)
             }
             pages[number]?.rows[index].content = .list(items, button: button, asks: asks)
+            if order.number(2) == 1, let picture = item.picture {
+                pages[number]?.rows.append(Row(item.number + 1000, item.title, .addable(picture: picture)))
+            }
+            version += 1
+            return Fields().with(1, 0).with(3, values(of: number) ?? Fields())
+        }
+        return Fields().with(1, 1)
+    }
+
+    /// A tap on a bare row: its thing joins the list above, at the end.
+    private mutating func join(_ row: Int, of number: Int, picture: Int) -> Fields? {
+        guard var rows = pages[number]?.rows else { return Fields().with(1, 1) }
+        let added = rows.remove(at: row)
+        for index in rows.indices.prefix(row).reversed() {
+            guard case .list(var items, let button, let asks) = rows[index].content else { continue }
+            items.append(ListItem(added.number - 1000, added.title, picture: picture))
+            rows[index].content = .list(items, button: button, asks: asks)
+            pages[number]?.rows = rows
             version += 1
             return Fields().with(1, 0).with(3, values(of: number) ?? Fields())
         }

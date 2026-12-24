@@ -308,6 +308,84 @@ struct SettingsTests {
         #expect(Self.order(run.take()).last == [11, 13])
     }
 
+    // MARK: Controls: a list, and what can join it
+
+    private static func list(_ page: SettingsPage) -> [SettingsListItem] {
+        for row in page.rows { if case .list(let list) = row.control { return list.items } }
+        return []
+    }
+
+    private static func addable(_ page: SettingsPage) -> [Int] {
+        page.rows.compactMap { if case .addable = $0.control { $0.id } else { nil } }
+    }
+
+    @Test func controlsShowWhatIsThereAndWhatCanJoin() throws {
+        var run = Run()
+        let page = try run.page(PretendSettings.controls)
+        #expect(Self.list(page).map(\.id) == [1014, 1000, 1011, 1099])
+        #expect(Self.list(page).map(\.isRemovable) == [true, false, true, true])
+        #expect(Self.list(page).map(\.symbol) == ["timer", "power", "flashlight.on.fill", nil])
+        #expect(Self.addable(page) == [2013, 2019])
+        let stopwatch = SettingsListItem(id: 1013, title: "Stopwatch", isRemovable: true, symbol: "stopwatch")
+        #expect(page.row(2013)?.control == .addable(stopwatch))
+    }
+
+    @Test func anAddedControlMovesUpAtOnceAndIsReadAgain() throws {
+        var run = Run()
+        let page = try run.page(PretendSettings.controls)
+        let shown = page.applying(.add, to: 2013)
+        #expect(Self.list(shown).map(\.id) == [1014, 1000, 1011, 1099, 1013])
+        #expect(Self.addable(shown) == [2019])
+        #expect(Self.addable(shown.applying(.add, to: 2019)) == [])
+        #expect(!shown.applying(.add, to: 2019).rows.contains { $0.control == .header }, "nothing left under it")
+
+        _ = run.take()
+        let asked = run.watch.settingsAsked.count
+        run.phone.changeSetting(page: PretendSettings.controls, row: 2013, to: .add, now: run.wire.now)
+        run.run()
+        let sent = Array(run.watch.settingsAsked.dropFirst(asked))
+        let change = try #require(sent.first?[5])
+        #expect(change.integer(1) == PretendSettings.controls && change.integer(2) == 2013)
+        #expect((3...15).allSatisfy { !change.has($0) }, "the bare row")
+        #expect(sent.dropFirst().map { [$0.has(1), $0.has(3)] } == [[true, false], [false, true]], "page, values")
+        let pages = run.take().pages
+        #expect(Self.list(try #require(pages.last)).map(\.id) == [1014, 1000, 1011, 1099, 1013])
+    }
+
+    @Test func aControlTheWatchDoesNotTakeGoesBack() throws {
+        var run = Run()
+        run.watch.settings.fates[2013] = .refused
+        let before = try run.page(PretendSettings.controls)
+        let refused = try run.change(2013, .add, page: PretendSettings.controls)
+        #expect(refused.page == before)
+    }
+
+    @Test func aRemovedControlCanBeAddedAgain() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.controls)
+        _ = run.take()
+        run.phone.changeSetting(page: PretendSettings.controls, row: 0, to: .delete(item: 1011), now: run.wire.now)
+        run.run()
+        let page = try #require(run.take().pages.last)
+        #expect(Self.list(page).map(\.id) == [1014, 1000, 1099])
+        #expect(Self.addable(page) == [2013, 2019, 2011])
+        run.phone.changeSetting(page: PretendSettings.controls, row: 2011, to: .add, now: run.wire.now)
+        run.phone.changeSetting(page: PretendSettings.controls, row: 0, to: .move(item: 1011, to: 0),
+                                now: run.wire.now)
+        run.run(5)
+        #expect(run.watch.settings.order(0, of: PretendSettings.controls) == [1011, 1014, 1000, 1099])
+        run.phone.changeSetting(page: PretendSettings.controls, row: 0, to: .delete(item: 1000), now: run.wire.now)
+        run.run()
+        #expect(run.watch.settings.order(0, of: PretendSettings.controls).contains(1000), "it cannot go")
+    }
+
+    @Test func aBareRowElsewhereIsNoOffer() throws {
+        var watch = PretendSettings()
+        watch.pages[7] = PretendSettings.Page("Page", [PretendSettings.Row(2013, "Stopwatch", .addable(picture: 13))])
+        let definition = try #require(watch.definition(of: 7))
+        #expect(SettingsPages.page(definition, values: [:]).rows.isEmpty)
+    }
+
     @Test func aLinkLostBetweenMovesSendsNoneAgain() {
         var watch = PretendGarmin()
         watch.settings.fates[11] = .silent
@@ -538,14 +616,11 @@ struct SettingsTests {
 
     // MARK: The real watch
 
-    /// The real watch's answers hold its owner's profile: they are read in place and never copied here.
-    static let interview = RecordingTests.folder.appending(path: "interview-2026-12-23.json")
-    /// The report of the app: each page as he opened it, with its values.
-    static let report = RecordingTests.folder.appending(path: "settings-answers-2026-12-23.json")
+    /// Later report, with the pages of what is on the watch.
+    static let onWatch = RecordingTests.folder.appending(path: "reports/settings-answers.json")
 
-    @Test(.enabled(if: FileManager.default.fileExists(atPath: report.path())))
-    func noPageOfTheRealWatchIsADeadEnd() throws {
-        let answers = try JSONDecoder().decode([String: [String: Data]].self, from: Data(contentsOf: Self.report))
+    private static func answered(_ url: URL) throws -> [Int: SettingsPage] {
+        let answers = try JSONDecoder().decode([String: [String: Data]].self, from: Data(contentsOf: url))
         var pages: [Int: SettingsPage] = [:]
         for (number, answer) in answers {
             let definition = try #require(Fields([UInt8](answer["page"] ?? Data())[...])?[42]?[2]?.list(2).first)
@@ -553,6 +628,38 @@ struct SettingsTests {
             let values = Dictionary(told.map { ($0.integer(1) ?? 0, $0) }) { $1 }
             pages[Int(number) ?? -1] = SettingsPages.page(definition, values: values)
         }
+        return pages
+    }
+
+    /// Nothing of the real answers is compared with words or numbers of theirs.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: onWatch.path())))
+    func theRealControlsCanBeOrderedAddedAndRemoved() throws {
+        let pages = try Self.answered(Self.onWatch)
+        let controls = try #require(pages[PretendSettings.controls])
+        let items = Self.list(controls), more = Self.addable(controls)
+        #expect(!items.isEmpty && !more.isEmpty)
+        #expect(items.contains { $0.isRemovable } && items.contains { !$0.isRemovable })
+        #expect(items.allSatisfy { $0.symbol != nil }, "a control without a symbol")
+        for row in controls.rows {
+            if case .addable(let item) = row.control {
+                #expect(item.symbol != nil, "a control without a symbol")
+                #expect(!items.contains { $0.id == item.id }, "not twice")
+            }
+        }
+        #expect(!controls.rows.contains { $0.control == .plain })
+        let glances = try #require(pages[164])
+        #expect(glances.menu?.contains { if case .open = $0.does { true } else { false } } == true)
+        #expect(!glances.rows.contains { $0.control == .plain && $0.value == nil })
+    }
+
+    /// The real watch's answers hold its owner's profile: they are read in place and never copied here.
+    static let interview = RecordingTests.folder.appending(path: "interview-2026-12-23.json")
+    /// The report of the app: each page as he opened it, with its values.
+    static let report = RecordingTests.folder.appending(path: "settings-answers-2026-12-23.json")
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: report.path())))
+    func noPageOfTheRealWatchIsADeadEnd() throws {
+        let pages = try Self.answered(Self.report)
         #expect(pages.count == 20)
         let home = try #require(pages[SettingsPages.home])
         let reached = Set(pages.values.flatMap(\.rows).compactMap { row -> Int? in

@@ -384,6 +384,7 @@ extension LinkModel: SettingsSource {
         switch change {
         case .move(let item, let place): journal.note("Settings: page \(page), item \(item) to place \(place)")
         case .delete(let item): journal.note("Settings: page \(page), item \(item) removed")
+        case .add: journal.note("Settings: page \(page), row \(row) added")
         case .menu: journal.note("Settings: page \(page), menu item \(row)")
         default: break
         }

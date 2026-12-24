@@ -221,6 +221,14 @@ struct WatchView: View {
         case "settings", "wheel": path = [system]
         case "reorder": path = [.settings(SettingsAddress(page: SampleSettings.order), title: "Reorder")]
         case "remove": path = [.settings(SettingsAddress(page: SampleSettings.run), title: "Run")]
+        case "controls":
+            let controls = SettingsAddress(page: SampleSettings.controls)
+            path = [.settings(controls, title: "Controls")]
+            // With a value: one of those that could join has just done so.
+            if Show.asked.value != nil {
+                book.settings.open(controls)
+                book.settings.change(page: controls.page, row: SampleSettings.addable, to: .add)
+            }
         case "choices":
             book.settings.open(address)  // the page below never appears here, so it would not ask
             path = [system, .choices(page: address.page, row: SampleSettings.longChoice)]

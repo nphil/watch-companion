@@ -19,9 +19,9 @@ extension WatchKind {
                                     picture: { try AppStore.picture($0, answer: $1) }),
         routes: RouteFiles(write: { CourseFile.write($0, created: $1) }, read: { CourseFile.read($0) }),
         faceHint: { "Hold MENU, then Watch Face, \($0)." },
-        // Glances, controls, activities to edit and to add, notifications, the morning report, system pages, one
-        // activity's data screens to edit: rows of other pages lead there. Last, because no row does: the start pages
-        // of alarms, activity tracking and the watch face.
-        pagesForReport: [164, 3, 146, 145, 75, 65611, 177, 21, 22, 23, 24, 25, 85, 71, 72, 50, 2_555_997,
+        // First the ones never read: what "Edit" opens from the glances, activities to edit and to add, one activity's
+        // data screens to edit. Then glances, controls, notifications, the morning report, system pages: rows of other
+        // pages lead there. Last, because no row does: the start pages of alarms, activity tracking and the watch face.
+        pagesForReport: [165, 146, 145, 2_555_997, 164, 3, 75, 65611, 177, 21, 22, 23, 24, 25, 85, 71, 72, 50,
                          36357, 36358, 36361])
 }

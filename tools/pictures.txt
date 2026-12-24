@@ -32,6 +32,8 @@ settings-large -sample normal -page settings text=accessibility-large
 reorder-dark -sample normal -page reorder
 reorder-large -sample normal -page reorder text=accessibility-large
 remove-dark -sample normal -page remove
+settings-controls -sample normal -page controls
+settings-controls-edit -sample normal -page controls.1
 choices-dark -sample normal -page choices
 wheel-dark -sample normal -page wheel
 wheel-light -sample normal -page wheel look=light
