@@ -170,7 +170,7 @@ private struct WeekOfEffort: View {
                         Group {
                             if let hardest {
                                 let size = 16 + hardest.effort.squareRoot() * 28
-                                Circle().fill(isChosen ? Color.accent : .stages[1]).frame(width: size, height: size)
+                                Circle().fill(isChosen ? Color.accent : .quiet).frame(width: size, height: size)
                             } else {
                                 Circle().fill(Color.ink3).frame(width: 6, height: 6)
                             }

@@ -8,7 +8,7 @@ import { can, from, mine } from './watches.js';
 
 const TAU = Math.PI * 2; const Q0 = hike.n * 0.415; const isRoute = (a) => a.id === 'walnut';
 const heartAt = (a, m) => (a.a >= 0 ? D.hrAt(a.a + m) + (a.kind === 'Strength' ? 13 * Math.max(-0.7, Math.sin(m * 1.25)) : 5 * Math.sin(m * 0.9) * Math.sin(m * 0.31)) : a.hr + 9 * Math.sin(m / 17) + 5 * Math.sin(m * 0.7)) - 22 * Math.exp(-m / 3);
-const ZONES = [['Easy', 0, 's1'], ['Steady', 112, 's2'], ['Hard', 128, 's0'], ['Very hard', 148, 'heart']]; const effort = (b) => ZONES.findLastIndex((z) => b >= z[1]); // the ring and the card below it read the same four
+const ZONES = [['Easy', 0, 'quiet'], ['Steady', 112, 'steady'], ['Hard', 128, 'hard'], ['Very hard', 148, 'heart']]; const effort = (b) => ZONES.findLastIndex((z) => b >= z[1]); // the ring and the card below it read the same four
 export const zones = (z) => { const s = z.reduce((q, x) => q + x[1], 0); return `<div class="zn">${z.map(([, v, c]) => `<i style="flex:${v / s};background:var(--${c})"></i>`).join('')}</div><div class="znl">${z.map(([n, v, c]) => `<span><i style="background:var(--${c})"></i>${n}<b>${D.dur(v)}</b></span>`).join('')}</div>`; };
 const pace = (m) => `${Math.floor(m)}:${String(Math.round(m % 1 * 60)).padStart(2, '0')}`;
 const zonesOf = (a) => { const n = [0, 0, 0, 0]; for (let m = 0; m < a.b - a.a; m++) n[effort(isRoute(a) ? D.hrAt(a.a + m) : heartAt(a, m))]++; return ZONES.map(([name, , c], i) => [name, n[i], c]).filter((z) => z[1]); };

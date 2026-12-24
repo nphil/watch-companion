@@ -85,26 +85,39 @@ private struct PieceView: View, Animatable {
         context.stroke(dots, with: .color(.faint), style: round)
         context.stroke(bars, with: .color(color), style: round)
 
-        for part in piece.daylight { arc(&context, part, layout.sun, 2, Color.sun.opacity(0.8), overlap: 0) }
-        for part in piece.sleep { arc(&context, part, layout.band, 9, part.kind.color, overlap: 0.4) }
-        for part in piece.doing {
-            arc(&context, part, layout.band, 9, .accent, overlap: 0.4)
-            for (end, isEnd) in [(part.start, part.start > 0), (part.end, part.end < Double(RingLayout.pieceLength))] where isEnd {
-                let place = point(layout.band, angle(end))
-                context.fill(Path(ellipseIn: CGRect(x: place.x - 4.5, y: place.y - 4.5, width: 9, height: 9)), with: .color(.accent))
-            }
+        for part in piece.daylight {
+            context.stroke(arc(part.start, part.end, layout.sun), with: .color(.sun.opacity(0.8)), lineWidth: 2)
+        }
+        for night in piece.nights { line(&context, night.start, night.end, colors(of: night)) }
+        for part in piece.doing { line(&context, part.start, part.end, .color(.accent)) }
+    }
+
+    /// A night or an activity on the band, with round ends where it begins and ends.
+    private func line(_ context: inout GraphicsContext, _ start: Double, _ end: Double, _ shading: GraphicsContext.Shading) {
+        let length = Double(RingLayout.pieceLength), overlap = 0.4  // over the edges of the piece: it hides the seam
+        let whole = layout.line(from: start, to: end), from = max(whole.lowerBound, -overlap)
+        let to = min(whole.upperBound, length + overlap), wide = RingLayout.bandWidth
+        if to > from { context.stroke(arc(from, to, layout.band), with: shading, lineWidth: wide) }
+        for end in [whole.lowerBound, whole.upperBound] where end >= 0 && end <= length {
+            let place = point(layout.band, angle(end))
+            let dot = CGRect(x: place.x - wide / 2, y: place.y - wide / 2, width: wide, height: wide)
+            context.fill(Path(ellipseIn: dot), with: shading)
         }
     }
 
-    /// `overlap` minutes over the edges of the piece hide its seam.
-    private func arc<Kind>(_ context: inout GraphicsContext, _ part: Stretch<Kind>, _ radius: Double, _ width: Double,
-                           _ color: Color, overlap: Double) {
-        let from = angle(part.start <= 0 ? -overlap : part.start)
-        let to = angle(part.end >= Double(RingLayout.pieceLength) ? part.end + overlap : part.end)
+    /// The colours of the whole night around the ring, so that they run on from piece to piece. They begin an hour
+    /// early: where a round of colours closes there is an edge.
+    private func colors(of night: RingNight) -> GraphicsContext.Shading {
+        let zero = night.start - 60
+        let stops = night.tints.map { Gradient.Stop(color: $0.stage.color, location: ($0.minute - zero) / 1440) }
+        return .conicGradient(Gradient(stops: stops), center: .zero, angle: .radians(angle(zero) - .pi / 2))
+    }
+
+    private func arc(_ start: Double, _ end: Double, _ radius: Double) -> Path {
         var path = Path()
-        path.addArc(center: .zero, radius: radius, startAngle: .radians(from - .pi / 2), endAngle: .radians(to - .pi / 2),
-                    clockwise: false)
-        context.stroke(path, with: .color(color), lineWidth: width)
+        path.addArc(center: .zero, radius: radius, startAngle: .radians(angle(start) - .pi / 2),
+                    endAngle: .radians(angle(end) - .pi / 2), clockwise: false)
+        return path
     }
 }
 

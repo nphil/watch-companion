@@ -6,12 +6,6 @@ import { ROUTE } from './route.js';
 export const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 export const path = (p) => { let s = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`; for (let i = 1; i < p.length - 1; i++) { const x = (p[i][0] + p[i + 1][0]) / 2; const y = (p[i][1] + p[i + 1][1]) / 2; s += `Q${p[i][0].toFixed(1)} ${p[i][1].toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; } const l = p.at(-1); return `${s}L${l[0].toFixed(1)} ${l[1].toFixed(1)}`; };
 
-// Sleep as four lanes, awake on top, deep at the bottom.
-export function hypno(n, W, H, { lanes = [0, 2, 1, 3] } = {}) {
-  const k = W / (n.b - n.a); const lh = H / 4; const bh = Math.max(7, lh * 0.62); const y = (g) => lanes.indexOf(g) * lh + (lh - bh) / 2; let link = ''; let b = '';
-  n.stages.forEach((s, i) => { const x = (s.a - n.a) * k; const w = Math.max(3, (s.b - s.a) * k - 1); const p = n.stages[i - 1]; if (p) link += `M${x.toFixed(1)} ${(y(p.stage) + bh / 2).toFixed(1)}V${(y(s.stage) + bh / 2).toFixed(1)}`; b += `<rect x="${x.toFixed(1)}" y="${y(s.stage).toFixed(1)}" width="${w.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(4, w / 2).toFixed(1)}" fill="var(--s${s.stage})"/>`; });
-  return `<svg class="hyp" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${link}" stroke="var(--ink-3)" stroke-opacity=".45" stroke-width="1" fill="none"/>${b}</svg>`;
-}
 // Where today's value sits inside his own usual range.
 export const range = (b) => { const f = (v) => clamp((v - b.lo) / (b.hi - b.lo), 0, 1) * 100; return `<span class="rg"><i style="left:${f(b.usual[0])}%;right:${100 - f(b.usual[1])}%"></i><b style="left:${f(b.v)}%"></b></span>`; };
 export const hours = (day, W, H, upto = 1e9) => { const b = []; for (let q = 0; q < 24; q++) { let s = 0; for (let k = 0; k < 12; k++) { const i = day * 288 + q * 12 + k; if (i < D.N && i * 5 <= upto) s += D.S.steps[i] - (i % 288 ? D.S.steps[i - 1] : 0); } b.push(s); } const m = Math.max(1200, ...b); const w = W / 24; return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-hidden="true">${b.map((v, i) => { const y = v < 1 ? 3 : Math.max(4, Math.sqrt(v / m) * H); return `<rect x="${(i * w + 1.5).toFixed(1)}" y="${(H - y).toFixed(1)}" width="${(w - 3).toFixed(1)}" height="${y.toFixed(1)}" rx="${Math.min(3.5, y / 2)}" fill="var(--${v < 1 ? 'line' : 'accent'})"/>`; }).join('')}</svg>`; };
