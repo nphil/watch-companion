@@ -121,7 +121,7 @@ private struct LoadBars: View {
                 let height = max(Double(week) / most * size.height, 3)
                 let bar = CGRect(x: Double(i) * step, y: size.height - height, width: step - 8, height: height)
                 context.fill(Path(roundedRect: bar, cornerRadius: min(6, height / 2)),
-                             with: .color(i == load.weeks.count - 1 ? .accent : .stages[1]))
+                             with: .color(i == load.weeks.count - 1 ? .accent : .quiet))
             }
         }
         .padding(.horizontal, 0)

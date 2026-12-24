@@ -20,9 +20,10 @@ struct SettingsView: View {
         let page: SettingsPage? = model.page(address.page)
         let shown: String = heading(of: page)
         let waits: [Bool] = [book.watch.isConnected, model.isLoaded]
-        ScrollView { content(page) }
+        shape(page)
             .fadesUnderBar()
             .background(Color.ground)
+            .modifier(SettingsBar(items: page?.links ?? [], open: open))
             .navigationTitle(shown)
             .navigationBarTitleDisplayMode(.inline)
             .modifier(Answer(text: $answer))
@@ -30,7 +31,22 @@ struct SettingsView: View {
             .onAppear { model.appeared(address.page) }
             .onDisappear { model.disappeared(address.page) }
             .onChange(of: model.leaving, initial: true) { leave() }
-            .settles("settings", when: page != nil)
+            .settles("settings", "reorder", "remove", when: page != nil)
+    }
+
+    /// A page with things to put in order is a list of the system's; all others are cards.
+    @ViewBuilder
+    private func shape(_ page: SettingsPage?) -> some View {
+        if let page, page.hasList {
+            SettingsListPage(book: book, page: page, open: open, choose: chooser, answer: $answer)
+        } else {
+            ScrollView { content(page) }
+        }
+    }
+
+    private var chooser: (Int) -> Void {
+        let number: Int = address.page
+        return { choose(number, $0) }
     }
 
     private func heading(of page: SettingsPage?) -> String {
@@ -55,6 +71,7 @@ struct SettingsView: View {
                 } else if let text: String = page.emptyText {
                     note(text)
                 }
+                if !page.actions.isEmpty { removals(page) }
             } else {
                 waiting
             }
@@ -64,11 +81,21 @@ struct SettingsView: View {
     }
 
     private func cards(_ rows: [SettingsRow]) -> some View {
-        let number: Int = address.page
-        let picks: (Int) -> Void = { choose(number, $0) }
-        return SettingsRows(book: book, page: number, rows: rows, open: open, choose: picks, answer: $answer) {
+        SettingsRows(book: book, page: address.page, rows: rows, open: open, choose: chooser, answer: $answer) {
             EmptyView()
         }
+    }
+
+    private func removals(_ page: SettingsPage) -> some View {
+        let items: [SettingsMenuItem] = page.actions
+        return Card(inset: 16) {
+            ForEach(items.indices, id: \.self) { index in removal(items[index]) }
+        }
+        .padding(.top, 24)
+    }
+
+    private func removal(_ item: SettingsMenuItem) -> SettingsRemoval {
+        SettingsRemoval(book: book, page: address.page, item: item, answer: $answer)
     }
 
     private func note(_ text: String) -> some View {
@@ -191,14 +218,14 @@ struct SettingsRows<Last: View>: View {
 }
 
 /// A change the watch wants confirmed first.
-private struct SettingsQuestion {
+struct SettingsQuestion {
     var row: Int
     var change: SettingsChange
     var words: SettingsConfirmation
 }
 
 /// One row, as what it is.
-private struct SettingsRowView: View {
+struct SettingsRowView: View {
     var book: Book
     var page: Int
     var row: SettingsRow
@@ -230,6 +257,8 @@ private struct SettingsRowView: View {
         switch row.control {
         case .header, .plain:
             SettingsLine(row: row)
+        case .list:
+            EmptyView()  // `SettingsListPage` draws it
         case .toggle(let isOn, let confirmation):
             switchLine(isOn, confirmation)
         case .choice(let choices):
@@ -327,7 +356,7 @@ private struct SettingsRowView: View {
 }
 
 /// The watch's question before a change, in its words.
-private struct SettingsAsks: ViewModifier {
+struct SettingsAsks: ViewModifier {
     var book: Book
     var page: Int
     @Binding var asking: SettingsQuestion?
@@ -361,7 +390,7 @@ private struct SettingsAsks: ViewModifier {
 }
 
 /// A value or a text that is typed.
-private struct SettingsTypes: ViewModifier {
+struct SettingsTypes: ViewModifier {
     var book: Book
     var page: Int
     @Binding var typing: SettingsRow?
@@ -422,7 +451,7 @@ private struct SettingsTypes: ViewModifier {
 }
 
 /// The sheet of wheels.
-private struct SettingsWheels: ViewModifier {
+struct SettingsWheels: ViewModifier {
     var book: Book
     var page: Int
     var rows: [SettingsRow]
@@ -484,7 +513,7 @@ private struct SettingsName: View {
 }
 
 /// A row with its value at the right, below the name when both do not fit.
-private struct SettingsLine: View {
+struct SettingsLine: View {
     var row: SettingsRow
     var mark: String?
     var tint: Color = Color.ink

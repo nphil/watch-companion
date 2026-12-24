@@ -23,6 +23,7 @@ class Picture(NamedTuple):
     arguments: list[str]
     look: str
     text: str
+    contrast: str
     wait: float
 
 
@@ -34,7 +35,9 @@ def read(lines: str) -> list[Picture]:
         name, *words = line.split()
         options = dict(word.split("=", 1) for word in words if "=" in word)
         pictures.append(Picture(name, [word for word in words if "=" not in word], options.get("look", "dark"),
-                                options.get("text", "large"), float(options.get("wait", LONGEST_WAIT))))
+                                options.get("text", "large"),
+                                "enabled" if options.get("contrast") == "high" else "disabled",
+                                float(options.get("wait", LONGEST_WAIT))))
     return pictures
 
 
@@ -50,11 +53,11 @@ def choose(pictures: list[Picture], names: list[str]) -> list[Picture]:
 
 
 def grouped(pictures: list[Picture]) -> list[Picture]:
-    """Those with the same look and text size one after the other, so that the simulator is switched rarely."""
-    first: dict[tuple[str, str], int] = {}
+    """Those with the same settings one after the other, so that the simulator is switched rarely."""
+    first: dict[tuple[str, str, str], int] = {}
     for picture in pictures:
-        first.setdefault((picture.look, picture.text), len(first))
-    return sorted(pictures, key=lambda picture: first[picture.look, picture.text])
+        first.setdefault((picture.look, picture.text, picture.contrast), len(first))
+    return sorted(pictures, key=lambda picture: first[picture.look, picture.text, picture.contrast])
 
 
 def simctl(*words: str, check: bool = True) -> str:
@@ -92,7 +95,7 @@ def take(app: pathlib.Path, folder: pathlib.Path, pictures: list[Picture]) -> No
     signal = pathlib.Path(simctl("get_app_container", phone, bundle, "data").strip()) / "tmp" / "settled"
     print(f"simulator ready after {time.monotonic() - began:.0f} s", flush=True)
 
-    stopped, look, text = [], None, None
+    stopped, look, text, contrast = [], None, None, None
     first = time.monotonic()
     for picture in pictures:
         start = time.monotonic()
@@ -100,6 +103,8 @@ def take(app: pathlib.Path, folder: pathlib.Path, pictures: list[Picture]) -> No
             simctl("ui", phone, "appearance", look := picture.look)
         if picture.text != text:
             simctl("ui", phone, "content_size", text := picture.text)
+        if picture.contrast != contrast:
+            simctl("ui", phone, "increase_contrast", contrast := picture.contrast)
         # The app before is ended first, so that it cannot say "settled" for this one.
         simctl("terminate", phone, bundle, check=False)
         signal.unlink(missing_ok=True)

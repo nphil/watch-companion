@@ -14,7 +14,7 @@ cd "$out"
 module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
 module UIKit "$root/tools/linux-check/UIKit.swift"
 module ImageIO -I . "$root/tools/linux-check/ImageIO.swift"
-for framework in BackgroundTasks CoreBluetooth CoreHaptics CoreLocation EventKit HealthKit Security UserNotifications; do
+for framework in SwiftUI AlarmKit BackgroundTasks CoreBluetooth CoreHaptics CoreLocation EventKit HealthKit Security UserNotifications; do
     module $framework "$root/tools/linux-check/$framework.swift"
 done
 # The neutral packages, built as they are (with their database and crypto libraries).

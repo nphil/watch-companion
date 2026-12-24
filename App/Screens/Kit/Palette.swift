@@ -35,12 +35,35 @@ extension Color {
         self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? b : a })
     }
 
-    static let stages = [Color(0xC87650, 0xF0A98C), Color(0x9281B7, 0x776C98), Color(0x8163B4, 0xC4A7E7),
-                         Color(0x46367F, 0x8F7FF0)]
+    /// How hard something was. The first also for what stands beside the chosen one.
+    static let quiet = Color(0x9281B7, 0x776C98)
+    static let steady = Color(0x8163B4, 0xC4A7E7)
+    static let hard = Color(0xC87650, 0xF0A98C)
+
+    /// The stages of a night: they stand between blue and lilac, away from the accent. The second pair is for increased
+    /// contrast.
+    static let awake = stage(0xC87650, 0xF5B48C, 0xA6552F, 0xFFCBA9)
+    static let lightSleep = stage(0x6975D6, 0x7F8CF6, 0x4A56BA, 0xA3ACFF)
+    static let dreaming = stage(0x9C7BD4, 0xCDC0FA, 0x7A55BC, 0xE4DBFF)
+    static let deepSleep = stage(0x2F4BB4, 0x4C6EF0, 0x1E3592, 0x7490FF)
+
+    private static func stage(_ light: UInt32, _ dark: UInt32, _ strongLight: UInt32, _ strongDark: UInt32) -> Color {
+        let usual = UIColor(Color(light, dark)), strong = UIColor(Color(strongLight, strongDark))
+        return Color(uiColor: UIColor { traits in
+            (traits.accessibilityContrast == .high ? strong : usual).resolvedColor(with: traits)
+        })
+    }
 }
 
 extension SleepStage {
-    var color: Color { .stages[rawValue] }
+    var color: Color {
+        switch self {
+        case .awake: .awake
+        case .light: .lightSleep
+        case .dreaming: .dreaming
+        case .deep: .deepSleep
+        }
+    }
 
     var title: String {
         switch self {
@@ -57,9 +80,9 @@ extension SleepStage {
 extension Effort {
     var color: Color {
         switch self {
-        case .easy: .stages[1]
-        case .steady: .stages[2]
-        case .hard: .stages[0]
+        case .easy: .quiet
+        case .steady: .steady
+        case .hard: .hard
         case .veryHard: .heart
         }
     }

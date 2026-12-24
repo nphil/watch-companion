@@ -26,6 +26,35 @@ package struct PretendSettings: Sendable {
         case height(Int, isImperial: Bool)
         case input(String, limit: Int, keyboard: Int)
         case action(asks: Bool)
+        /// Items to put in order: `button` 0 adds, 1 removes, 2 is none.
+        case list([ListItem], button: Int = 1, asks: Bool = false)
+    }
+
+    package struct ListItem: Sendable {
+        package var number: Int
+        package var title: String
+        /// False: the watch says its button does not work on this one.
+        package var works: Bool
+
+        package init(_ number: Int, _ title: String, works: Bool = true) {
+            (self.number, self.title, self.works) = (number, title, works)
+        }
+    }
+
+    /// An item of a page's menu: `kind` 4 leads to `link`, 7 is the page's own action, 1, 2 and 8 are about pairing.
+    package struct MenuItem: Sendable {
+        package var number: Int
+        package var kind: Int
+        package var title: String
+        package var link: Int?
+        package var destructive: Bool
+        package var asks: Bool
+
+        package init(_ number: Int, _ kind: Int, _ title: String, link: Int? = nil, destructive: Bool = false,
+                     asks: Bool = false) {
+            (self.number, self.kind, self.title) = (number, kind, title)
+            (self.link, self.destructive, self.asks) = (link, destructive, asks)
+        }
     }
 
     package struct Row: Sendable {
@@ -45,9 +74,10 @@ package struct PretendSettings: Sendable {
     package struct Page: Sendable {
         package var title: String
         package var rows: [Row]
+        package var menu: [MenuItem]
 
-        package init(_ title: String, _ rows: [Row]) {
-            (self.title, self.rows) = (title, rows)
+        package init(_ title: String, _ rows: [Row], menu: [MenuItem] = []) {
+            (self.title, self.rows, self.menu) = (title, rows, menu)
         }
     }
 
@@ -64,7 +94,10 @@ package struct PretendSettings: Sendable {
     }
 
     package var pages: [Int: Page]
+    /// By the number of a row, or of an item of a list.
     package var fates: [Int: Fate] = [:]
+    /// What happens when a menu item is chosen; nil takes the activity off the list and leaves.
+    package var menuFate: Fate?
     /// Pages that are never answered, and pages that make the watch restart, besides those of installed apps.
     package var silentOn: Set<Int> = []
     package var crashesOn: Set<Int> = []
@@ -77,6 +110,8 @@ package struct PretendSettings: Sendable {
     package static let alerts = 90, messages = 66
     /// The page of an installed app, which crashes the watch.
     package static let appPage = 0x85_008E
+    /// The list of activities, the one to put it in order, and two activities.
+    package static let activities = 1, order = 146, run = 0x1_0012, bike = 0x2_0012
 
     package init() {
         pages = [
@@ -141,6 +176,26 @@ package struct PretendSettings: Sendable {
                 Row(0, "Status", .toggle(true)),
                 Row(1, "General Use", .page(75, value: "Calls, Texts, Apps")),
             ]),
+            Self.activities: Page("Activities and Apps", [
+                Row(1, "Run", .page(Self.run, link: 9)),
+                Row(2, "Bike", .page(Self.bike, link: 9)),
+            ], menu: [MenuItem(0, 4, "Edit", link: Self.order)]),
+            Self.order: Page("Reorder", [
+                Row(1, "Favorites",
+                    .list([ListItem(11, "Run"), ListItem(12, "Bike"), ListItem(13, "Swim")], asks: true)),
+                Row(2, "", .list([ListItem(21, "Walk"), ListItem(22, "Hike", works: false)], button: 1)),
+                Row(3, "More", .list([ListItem(31, "Row")], button: 0)),
+            ]),
+            Self.run: Page("Run", [Row(1, "GPS", .toggle(true))], menu: [
+                MenuItem(0, 7, "Remove from List", asks: true),
+                MenuItem(3, 2, "Remove Device", destructive: true),
+                MenuItem(4, 1, "Sync"),
+                MenuItem(5, 8, "Device Priority"),
+                MenuItem(6, 7, "Delete from Device", destructive: true),
+                MenuItem(7, 7, "Pair Again"),
+                MenuItem(7, 2, "Remove Device"),
+            ]),
+            Self.bike: Page("Bike", [Row(1, "GPS", .toggle(false))], menu: [MenuItem(0, 7, "Remove from List")]),
         ]
         fates = [23: .refused, 24: .readAgain(newTitle: "Mode Two"), 25: .leave]
     }
@@ -156,7 +211,15 @@ package struct PretendSettings: Sendable {
         guard let page = pages[number] else { return nil }
         var out = Fields().with(1, UInt64(number)).with(2, 1).with(4, Self.words(page.title))
         for row in page.rows { out = out.with(5, definition(of: row)) }
+        for item in page.menu { out = out.with(6, definition(of: item)) }
         return out
+    }
+
+    private func definition(of item: MenuItem) -> Fields {
+        var out = Fields().with(1, UInt64(item.kind)).with(3, Self.words(item.title)).with(4, UInt64(item.number))
+        if let link = item.link { out = out.with(5, Fields().with(1, 0).with(2, UInt64(link))) }
+        if item.destructive { out = out.with(6, 1) }
+        return item.asks ? out.with(9, Self.confirmation) : out
     }
 
     private func definition(of row: Row) -> Fields {
@@ -210,6 +273,14 @@ package struct PretendSettings: Sendable {
             return out.with(2, 16).with(13, Fields().with(1, Fields().with(1, UInt64(limit))).with(2, UInt64(keyboard)))
         case .action(let asks):
             return out.with(2, action).with(10, asks ? Fields().with(1, Self.confirmation) : Fields())
+        case .list(let items, let button, let asks):
+            var list = Fields().with(1, 0).with(3, UInt64(button))
+            if asks { list = list.with(4, Self.confirmation) }
+            for item in items {
+                let out = Fields().with(1, UInt64(item.number)).with(2, Self.words(item.title))
+                list = list.with(5, item.works ? out : out.with(5, 0))
+            }
+            return out.with(2, 15).with(12, list)
         }
     }
 
@@ -260,6 +331,7 @@ package struct PretendSettings: Sendable {
 
     /// The watch's reply to a change (field 6 of its settings message); nil when it gives none.
     mutating func change(_ ask: Fields) -> Fields? {
+        if let order = ask[11] { return reorder(ask, order) }
         guard let number = ask.integer(1), let id = ask.integer(2),
               let index = pages[number]?.rows.firstIndex(where: { $0.number == id }),
               var row = pages[number]?.rows[index] else { return Fields().with(1, 1) }
@@ -307,5 +379,55 @@ package struct PretendSettings: Sendable {
         pages[number]?.rows[index] = row
         version += 1
         return reply.with(3, values(of: number) ?? Fields())
+    }
+
+    /// A move or a removal in a list: the change names the item.
+    private mutating func reorder(_ ask: Fields, _ order: Fields) -> Fields? {
+        guard let number = ask.integer(1), let id = ask.integer(2), let page = pages[number] else {
+            return Fields().with(1, 1)
+        }
+        switch fates[id] {
+        case .silent: return nil
+        case .refused: return Fields().with(1, 1)
+        default: break
+        }
+        for (index, row) in page.rows.enumerated() {
+            guard case .list(var items, let button, let asks) = row.content,
+                  let from = items.firstIndex(where: { $0.number == id }) else { continue }
+            let item = items.remove(at: from)
+            if order.number(2) != 1 {
+                guard let place = order.integer(1), place <= items.count else { return Fields().with(1, 1) }
+                items.insert(item, at: place)
+            }
+            pages[number]?.rows[index].content = .list(items, button: button, asks: asks)
+            version += 1
+            return Fields().with(1, 0).with(3, values(of: number) ?? Fields())
+        }
+        return Fields().with(1, 1)
+    }
+
+    /// The watch's reply to a menu item (field 11 of its settings message): the activity goes from the list that led
+    /// to it and its page is to be left.
+    mutating func press(_ ask: Fields) -> Fields? {
+        guard let number = ask.integer(1) else { return Fields().with(1, 1) }
+        switch menuFate {
+        case .silent: return nil
+        case .refused: return Fields().with(1, 2).with(2, Fields().with(1, Self.words("Not Now")))
+        default: break
+        }
+        for key in pages.keys {
+            pages[key]?.rows.removeAll { row in
+                if case .page(number, _, _, _) = row.content { true } else { false }
+            }
+        }
+        return Fields().with(1, 0).with(4, 1)
+    }
+
+    /// The items of a list as the watch holds them now, by their numbers.
+    package func order(_ row: Int, of page: Int) -> [Int] {
+        guard case .list(let items, _, _)? = pages[page]?.rows.first(where: { $0.number == row })?.content else {
+            return []
+        }
+        return items.map(\.number)
     }
 }

@@ -16,6 +16,7 @@ struct AppMain: App {
                 LinkModel.shared.trial.opened()
                 HomeModel.shared.send(.front)
                 HealthModel.shared.send()
+                Ringer.shared.askIfDue(isInFront: true)
                 // A watch that is only now connecting syncs by itself.
                 if LinkModel.shared.phase == .ready { Task { await LinkModel.shared.syncNow() } }
             }

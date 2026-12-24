@@ -189,7 +189,7 @@ private struct ArrivalRing: View {
                     var line = Path()
                     line.move(to: CGPoint(x: sin(angle) * 98, y: -cos(angle) * 98))
                     line.addLine(to: CGPoint(x: sin(angle) * (98 + length * grown), y: -cos(angle) * (98 + length * grown)))
-                    context.stroke(line, with: .color(i % 3 == 0 ? .stages[2] : .energy),
+                    context.stroke(line, with: .color(i % 3 == 0 ? .steady : .energy),
                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                 }
             }

@@ -332,6 +332,13 @@ public struct GarminConversation: WatchConversation {
             case .synchronization:
                 answer(message.kind)
                 events.append(.syncWanted)
+            case .findPhone:
+                let seconds = try reader.read(UInt8.self)
+                answer(message.kind)
+                events.append(.ringPhone(seconds: Int(seconds)))
+            case .findPhoneCancel:
+                answer(message.kind)
+                events.append(.stopRingingPhone)
             case .fileAvailable:
                 answer(message.kind)
             default:

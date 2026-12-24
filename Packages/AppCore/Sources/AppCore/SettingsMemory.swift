@@ -38,11 +38,14 @@ public struct SettingsMemory: Codable, Equatable, Sendable {
         first.flatMap { avoids($0.number, software: software) ? nil : shown($0, software: software) }
     }
 
-    /// A page without the rows that lead where we do not go.
+    /// A page without the rows and menu items that lead where we do not go.
     public func shown(_ page: SettingsPage, software: String) -> SettingsPage {
         var page = page
         page.rows.removeAll {
             if case .link(let address) = $0.control { avoids(address.page, software: software) } else { false }
+        }
+        page.menu?.removeAll {
+            if case .open(let address) = $0.does { avoids(address.page, software: software) } else { false }
         }
         return page.withoutEmptyHeaders()
     }

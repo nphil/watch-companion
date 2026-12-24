@@ -111,7 +111,7 @@ struct RouteMap: View {
             if let picture {
                 Image(uiImage: picture).resizable()
                     .saturation(0).contrast(colorScheme == .dark ? 0.8 : 0.5).brightness(colorScheme == .dark ? -0.12 : 0.32)
-                    .overlay { Rectangle().fill(Color.stages[1]).opacity(colorScheme == .dark ? 0.8 : 0.25).blendMode(.color) }
+                    .overlay { Rectangle().fill(Color.quiet).opacity(colorScheme == .dark ? 0.8 : 0.25).blendMode(.color) }
                     .transition(.opacity)
             }
             line.stroke(Color.routeEdge, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))

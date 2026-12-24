@@ -52,6 +52,8 @@ targets:
         buildPhase: resources
       - path: Resources/Licences
         buildPhase: resources
+      - path: Resources/Sounds
+        buildPhase: resources
     dependencies:
       - package: WatchLink
       - package: WatchData
@@ -84,6 +86,7 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - $(APP_BUNDLE_ID).awakening
+        NSAlarmKitUsageDescription: Lets your watch make this iPhone ring, even on silent.
         NSBluetoothAlwaysUsageDescription: Connects to your watch.
         CFBundleURLTypes:
           - CFBundleURLName: $(APP_BUNDLE_ID)

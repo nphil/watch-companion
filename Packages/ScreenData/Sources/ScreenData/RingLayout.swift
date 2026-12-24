@@ -15,6 +15,7 @@ public struct RingLayout: Equatable, Sendable {
     public var inner: Double { outer - depth }
     /// The band of sleep and activities.
     public var band: Double { inner - 12 }
+    public static let bandWidth = 9.0
     public var sun: Double { band - 8 }
     public var names: Double { sun - 6 }
     public var barWidth: Double { max(2.6, outer * 2 * .pi / 144 * 0.52) }
@@ -41,6 +42,13 @@ public struct RingLayout: Equatable, Sendable {
     /// Changes whenever some piece has to show another day.
     public static func step(shown: Double) -> Int {
         Int(((shown + 180 - 45) / Double(pieceLength)).rounded(.down))
+    }
+
+    /// Where the line of something on the band begins and ends, in minutes. Its round ends stay inside its own time, so
+    /// two that follow each other never touch.
+    public func line(from start: Double, to end: Double) -> ClosedRange<Double> {
+        let cap = Self.bandWidth / 2 / band / (2 * .pi) * 1440, inset = max(min(cap, (end - start) / 2), 0)
+        return start + inset...max(end - inset, start + inset)
     }
 
     /// Height of a bar over the start of the bars.

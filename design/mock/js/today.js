@@ -6,7 +6,8 @@
 import { h, ic, Spring, drag, clamp, put, page, syncMark, buzz } from './ui.js';
 import * as D from './data.js';
 import { now, has, night, nights } from './state.js';
-import { hypno, range, hours } from './art.js';
+import { range, hours } from './art.js';
+import { line, tints, tintAt } from './night.js';
 import { can } from './watches.js';
 import { sleepPage } from './sleep.js';
 import { trainingPage } from './activities.js';
@@ -20,13 +21,18 @@ function geometry(S) { const R = S / 2; const out = R - 4; const deep = R * 0.21
 
 const xy = (t, r) => { const a = t / D.DAY * TAU; return `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`; };
 const spoke = (t, a, b) => `M${xy(t, a)}L${xy(t, b)}`; const bow = (a, b, r) => `M${xy(a, r)}A${r} ${r} 0 0 1 ${xy(b, r)}`;
+const WIDE = 9; const seen = new Map(); const COLOURS = (n) => seen.get(n) ?? seen.set(n, tints(n, 14, 15)).get(n); // being awake shows on the ring from a quarter of an hour
 const steady = (g, t0, layer, grow) => { let d = ''; for (let q = t0; q < t0 + PIECE; q += BIN) if (has(q)) d += spoke(q, g.inn, g.inn + 2 + layer.bar(D.idx(q)) * (g.deep - 4) * grow); return d; };
 function piece(g, t0, layer) { // an hour and a half of the ring
   const t1 = t0 + PIECE; let none = ''; for (let q = t0; q < t1; q += BIN) if (!has(q)) none += spoke(q, g.inn, g.inn + 1.5);
-  const sleep = ['', '', '', '']; for (const n of nights()) if (n.b > t0 && n.a < t1) for (const s of n.stages) { const a = Math.max(s.a, t0); const b = Math.min(s.b, t1); if (b > a) sleep[s.stage] += bow(a, b + (s.b > t1 ? 0.4 : 0), g.band); }
-  let act = ''; let ends = ''; for (const e of D.ACTS) { const a = Math.max(e.a, t0); const b = Math.min(e.b, t1); if (b <= a) continue; act += bow(a, b + (e.b > t1 ? 0.4 : 0), g.band); for (const x of [e.a, e.b]) if (x >= t0 && x < t1) ends += `M${xy(x, g.band)}h0`; }
+  const cap = WIDE / 2 * D.DAY / TAU / g.band; const at = (t) => xy(t, g.band).split(' '); let dark = ''; let act = ''; let ends = ''; // round ends stay inside their own time, so two arcs never touch
+  const cut = (e) => { const c = Math.min(cap, (e.b - e.a) / 2); return { from: e.a + c, to: e.b - c }; }; const show = ({ from, to }, arc, dot) => { const a = Math.max(from, t0); const b = Math.min(to, t1); if (b > a) arc(bow(a, b + (to > t1 ? 1 : 0), g.band)); for (const x of [from, to]) if (x >= t0 && x < t1) dot(x, `M${xy(x, g.band)}h0`); };
+  for (const n of nights()) if (n.b > t0 && n.a < t1) { const list = COLOURS(n); const id = `n-${(t0 + 7 * D.DAY) % D.DAY}`; const [[x1, y1], [x2, y2]] = [at(t0), at(t1)];
+    const run = () => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${Array.from({ length: 19 }, (_, i) => `<stop offset="${(i / 18).toFixed(3)}" stop-color="${tintAt(list, t0 + i * 5)}"/>`).join('')}</linearGradient>`;
+    show(cut(n), (d) => { dark += `${run()}<path class="rs" stroke="url(#${id})" d="${d}"/>`; }, (x, d) => { dark += `<path class="rs re2" stroke="${tintAt(list, x)}" d="${d}"/>`; }); }
+  for (const e of D.ACTS) show(cut(e), (d) => { act += d; }, (_, d) => { ends += d; });
   const d0 = Math.floor(t0 / D.DAY) * D.DAY; const a = Math.max(d0 + D.RISE, t0); const b = Math.min(d0 + D.SET, t1);
-  return `<path class="rb" d="${steady(g, t0, layer, 1)}"/><path class="rn" d="${none}"/>${sleep.map((d, i) => (d ? `<path class="rs" stroke="var(--s${i})" d="${d}"/>` : '')).join('')}${act ? `<path class="ra" d="${act}"/>` : ''}${ends ? `<path class="ra re2" d="${ends}"/>` : ''}${b > a ? `<path class="rd" d="${bow(a, b, g.sun)}"/>` : ''}`;
+  return `<path class="rb" d="${steady(g, t0, layer, 1)}"/><path class="rn" d="${none}"/>${dark}${act ? `<path class="ra" d="${act}"/>` : ''}${ends ? `<path class="ra re2" d="${ends}"/>` : ''}${b > a ? `<path class="rd" d="${bow(a, b, g.sun)}"/>` : ''}`;
 }
 
 export function today(app) {
@@ -89,7 +95,7 @@ export function today(app) {
   const set = (o, v) => { open = o; box.classList.toggle('open', o); if (!o) box.scrollTop = 0; ring.inert = p.querySelector('.layers').inert = o; sp.go(o ? top() : shut, { v }); }; p.lift = () => { set(true); sp.set(top()); };
   drag(pu, { axis: 'y', start: ({ dy }) => { if (open && (box.scrollTop > 0 || dy < 0)) return false; sp.stop(); y0 = sp.x; return true; }, move: ({ dy }) => { const lo = top(); let y = y0 + dy; if (y < lo) y = lo - (lo - y) * 0.2; if (y > shut) y = shut + (y - shut) * 0.25; sp.x = y; sp.v = 0; sp.paint(y); }, end: ({ vy }) => set(vy < -0.35 ? true : vy > 0.35 ? false : sp.x < (shut + top()) / 2, vy), tap: ({ e }) => { if (!e.target.closest('button')) set(!open); } });
   const steps = '<div class="rr steps"><span class="ph2"><h2>Steps</h2><b class="stp"></b></span><div class="hb"></div><p class="inl">' + `${can('floors') ? `<span>${ic('trending-up', 'm')}<b class="fl"></b> floors</span>` : ''}<span>${ic('flame', 'm')}<b class="cl"></b> cal</span></p></div>`;
-  const slept = (n) => (n ? `<button class="rr" data-go="sleep"><span class="ph2"><h2>Sleep</h2><b>${D.dur(n.asleep)}</b>${ic('chevron-right')}</span>${hypno(n, W - 40, 64)}</button>` : `<button class="rr" data-go="sleep"><span class="ph2 bare"><h2>Sleep</h2><b>Not worn</b>${ic('chevron-right')}</span></button>`);
+  const slept = (n) => (n ? `<button class="rr" data-go="sleep"><span class="ph2"><h2>Sleep</h2><b>${D.dur(n.asleep)}</b>${ic('chevron-right')}</span>${line(n, W - 40, 64)}</button>` : `<button class="rr" data-go="sleep"><span class="ph2 bare"><h2>Sleep</h2><b>Not worn</b>${ic('chevron-right')}</span></button>`);
   const body = `<div class="rr"><h2>Vitals</h2>${D.BODY.filter((b) => b.id === 'rest' || can(b.can)).map((b) => `<div class="br"><span>${b.name}</span>${range(b)}<b>${b.v}<small> ${b.unit}</small></b></div>`).join('')}</div>`;
   const train = !can('load') ? '' : `<button class="rr" data-go="training"><span class="ph2 bare"><h2>Recovery</h2><b>${D.TRAIN.recover} h</b>${ic('chevron-right')}</span></button>`;
   let ud = -1; function below(x) {

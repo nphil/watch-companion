@@ -54,13 +54,19 @@ public struct Stretch<Kind: Equatable & Sendable>: Equatable, Sendable {
         let a = max(start, from), b = min(end, to)
         return b > a ? Stretch(kind, a - from, b - from) : nil
     }
+
+    /// All of it, counted from `from`, if any of it lies between two moments.
+    func whole(from: Double, to: Double) -> Stretch? {
+        start < to && end > from ? Stretch(kind, start - from, end - from) : nil
+    }
 }
 
 /// One sixteenth of the ring, ready to draw. Times are minutes from its start.
 public struct RingPiece: Equatable, Sendable {
     /// Nine bars of ten minutes, 0 to 1; nil where the watch said nothing.
     public var bars: [Float?]
-    public var sleep: [Stretch<SleepStage>]
+    /// Nights and activities that reach into it, whole: they may begin before it and end after it.
+    public var nights: [RingNight]
     public var doing: [Stretch<Doing>]
     public var daylight: [Stretch<Bool>]
 }
@@ -102,7 +108,8 @@ public struct RingWeek: Equatable, Sendable {
     var stepsSoFar = [Float](repeating: 0, count: count)
     var floorsSoFar = [Float](repeating: 0, count: count)
     var caloriesSoFar = [Float](repeating: 0, count: count)
-    var sleep: [NightOfDay.Slept] = []
+    var sleep: [NightOfDay.Slept] = [] { didSet { arcs = sleep.map(RingNight.init) } }
+    private(set) var arcs: [RingNight] = []
     var doing: [Stretch<Doing>] = []
     var daylight: [Stretch<Bool>] = []
     var nights = [NightOfDay](repeating: .none, count: 7)
@@ -187,7 +194,7 @@ public struct Ring: Equatable, Sendable {
     }
 
     public func piece(_ piece: Int, day: Int, measure: Measure) -> RingPiece {
-        var result = RingPiece(bars: Array(repeating: nil, count: 9), sleep: [], doing: [], daylight: [])
+        var result = RingPiece(bars: Array(repeating: nil, count: 9), nights: [], doing: [], daylight: [])
         guard let week = weeks[Self.week(day)] else { return result }
         let from = Double(day * 1440 + piece * RingLayout.pieceLength), to = from + Double(RingLayout.pieceLength)
         let first = (day - week.first) * RingWeek.perDay + piece * RingLayout.pieceLength / RingWeek.step
@@ -197,8 +204,8 @@ public struct Ring: Equatable, Sendable {
             guard !pair.isEmpty else { continue }
             result.bars[bar] = measure.height(pair.reduce(0, +) / Float(pair.count))
         }
-        result.sleep = week.sleep.flatMap(\.stages).compactMap { $0.part(from: from, to: to) }
-        result.doing = week.doing.compactMap { $0.part(from: from, to: to) }
+        result.nights = week.arcs.filter { $0.start < to && $0.end > from }.map { $0.moved(to: from) }
+        result.doing = week.doing.compactMap { $0.whole(from: from, to: to) }
         result.daylight = week.daylight.compactMap { $0.part(from: from, to: to) }
         return result
     }

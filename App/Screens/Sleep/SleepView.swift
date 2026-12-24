@@ -64,6 +64,9 @@ struct SleepView: View {
         let day = min(day, book.today)
         page = await book.read { try $0.sleep(upTo: day, ring: $0.ring(around: Double(day) * 1440, keeping: Ring(), isNew: true)) }
         if chosen == nil { chosen = day }
+        if Show.asked.page == "sleep", let value = Show.asked.value {
+            held = page?.days.first { $0.day == chosen }?.night.map { $0.slept.start + value }
+        }
     }
 
     private func head(_ day: SleepPage.Day) -> some View {
@@ -94,13 +97,7 @@ struct SleepView: View {
                 let minute = { (x: CGFloat) in
                     slept.start + min(max(Double(x / space.size.width), 0), 1) * (slept.end - slept.start - 0.1)
                 }
-                Hypnogram(night: slept)
-                    .overlay(alignment: .topLeading) {
-                        if let held {
-                            Capsule().fill(Color.ink).frame(width: 2)
-                                .offset(x: (held - slept.start) / (slept.end - slept.start) * space.size.width - 1)
-                        }
-                    }
+                NightGraph(night: slept, size: .page, held: held)
                     .contentShape(.rect)
                     .gesture(Scrub(move: { hold(minute($0.x), in: night) }, end: { held = nil }))
                     .onTapGesture { place in
@@ -108,7 +105,7 @@ struct SleepView: View {
                         touches += 1
                     }
             }
-            .frame(height: 210)
+            .frame(height: 140)
             HStack {
                 Text(words.time(slept.start))
                 Spacer()
@@ -224,7 +221,7 @@ private struct WeekOfNights: View {
                                 if let slept = day.night?.slept {
                                     let start = slept.start - Double(day.day) * 1440, end = slept.end - Double(day.day) * 1440
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(isChosen ? Color.stages[2] : .stages[1])
+                                        .fill(isChosen ? SleepStage.light.color : .quiet)
                                         .frame(maxWidth: 26).frame(height: max(y(end) - y(start), 18)).offset(y: y(start))
                                 }
                             }

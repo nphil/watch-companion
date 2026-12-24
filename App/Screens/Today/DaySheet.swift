@@ -111,7 +111,7 @@ private struct SleepRow: View {
                 Text(words.length(night.asleep)).font(.system(.headline)).foregroundStyle(Color.ink)
                 Chevron()
             }
-            Hypnogram(night: night).frame(height: 64)
+            NightGraph(night: night).frame(height: 64)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)

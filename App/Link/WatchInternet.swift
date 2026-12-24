@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking  // Linux
+#endif
 import WatchLink
 
 /// Fetches what the watch itself wants from the web, exactly as it asked, and brings the answer back unread.

@@ -46,7 +46,7 @@ Size `S = min(width - 24, 0.48 x height)`, so 378 at 402x874 and 320 at 375x667.
 |---|---|---|
 | Bars | from `R - 4` inward, `0.21 R` deep | One bar per 10 minutes, 144 in all, round ends, width 0.52 of a step (at least 2.6). They grow **outward** from the inner edge: heart (40 to 165 bpm), energy or stress (0 to 100), or steps in those minutes (root scale, full at about 100 a minute). |
 | Dots | same inner edge, 1.5 long, line colour | No reading: later than the last data, before the first, or watch not worn. |
-| Band, 9 wide | inner edge of the bars `- 12` | Sleep in its four stage colours, or an activity in the accent colour with round ends. In its middle rides a small sign, 22 across, always upright: the moon on a night, the activity's own icon on anything over 90 minutes. It hides at the mark and the round window. |
+| Band, 9 wide | inner edge of the bars `- 12` | Sleep as one line whose colour runs softly from stage to stage (over 14 minutes to each side of a change), or an activity in the accent colour. Both have the same width and round ends that stay inside their own time, so that two in a row never touch. The line keeps to its circle, it does not dip: beside the round bars and the daylight a wave looked like a dent. Awake shows from 15 minutes; less would be a speck. In its middle rides a small sign, 22 across, always upright: the moon on a night, the activity's own icon on anything over 90 minutes. It hides at the mark and the round window. |
 | Daylight, 2 wide | band `- 8` | From sunrise to sunset. |
 | Hour names | outer corner on daylight `- 6` | Every 3 hours, 12 pt (11 on small phones), always upright. |
 | Time | centre | 39 medium (32 on small phones), AM or PM small beside it, one line under it at 17 (15), empty unless there is a fact to say. |
@@ -89,7 +89,22 @@ Rows separated by hairlines, always about the day shown on the ring: name at the
 - The value is announced when the ring rests, not while it turns.
 
 ## Sleep
-The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score. The night as four lanes (awake, REM, light, deep) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length, the last seven nights as bars from bedtime to waking (tap one to see it), and that night's vitals as rows. Everything on the page follows the chosen night.
+The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score. The night as a curve (see The night as a line) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length, the last seven nights as bars from bedtime to waking (tap one to see it), and that night's vitals as rows. Everything on the page follows the chosen night.
+
+### The night as a line
+One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row on Today. No blocks, lanes, axis or key. `NightCurve` in `Packages/ScreenData` works it out once for a night and a size, `NightGraph` draws it; `mock/js/night.js` holds the same figures.
+
+| Part | Value |
+|---|---|
+| Depth, share of the height from the top | awake 0.22, REM 0.5, light 0.7, deep 0.96 |
+| Softness | three running means, together 9.5 to each side on Sleep, 7.6 in the row. A mean never goes beyond what it is made of, so no stretch looks deeper or higher than its stage. |
+| Stretches under 13 wide | lean towards the sleep around them, at least 40 % of their own depth |
+| Awake | under 5 minutes a notch of 0.13 above the sleep around it, at least 7 wide, without colour; from 5 minutes at the awake depth, at least 15 wide |
+| Line | 3.6 on Sleep, 3 in the row, its colour running from stage to stage; both ends fade over 14 (11) |
+| Air | above the line, in the colour of light sleep, from nothing at the top to 16 % at the bottom |
+| Without stages | level, at the depth and in the colour of light sleep |
+
+**Held:** the stretch under the finger stands in the full colour of its stage with 50 % air, soft at both sides; the rest goes back to 42 % (60 % with increased contrast). A short upright mark, 3.5 wide in the text colour with an edge of ground around it, sits on the line. From stretch to stretch the light glides (0.2 s, critically damped), the mark stays under the finger. Only that is drawn again, never the night.
 
 ## Activities
 It stays in the ring family. The reason: an activity is part of the day's ring, so opening it should feel like stepping into that ring; the round map leaves the whole route visible, where a wide map would crop it; and one gesture works on both pages.
@@ -102,7 +117,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
-- **Bars** run clockwise from just after the round window (56 degrees) to just before the top (345 degrees), 144 of them, 40 deep. Colour is effort, in four steps: easy `s1`, steady `s2`, hard `s0`, very hard `heart`. The mock-up starts them at 0, 112, 128 and 148 bpm; the app uses the person's own zones.
+- **Bars** run clockwise from just after the round window (56 degrees) to just before the top (345 degrees), 144 of them, 40 deep. Colour is effort, in four steps: easy `quiet`, steady `steady`, hard `hard`, very hard `heart`. The mock-up starts them at 0, 112, 128 and 148 bpm; the app uses the person's own zones.
 - **With a route:** distance runs along the ring, bar length is height, and the map fills the inside. **Without:** time runs along it, bar length is heart rate, and the centre shows the average.
 - The round window (29 %) shows the heart rate at the hand.
 - **Finger on the bars** (the outer third of the ring): the hand follows, the dot walks the route, the map leans in, and the three figures below change from the whole (Distance 11.1 mi, Climb 2,620 ft, Time 5 h 39 m) to the moment (6.2 mi, Elevation 4,120 ft, 3 h 10 m). Letting go brings the whole back. Inside the ring the page scrolls as normal.
@@ -135,6 +150,8 @@ One page, no segments: what you check first, then what you do now, then everythi
 
 A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
 
+**What is on the watch** (activities, data screens, glances, controls) is added, removed and put in order on the watch's own pages. A button the watch offers for a page stands in the bar under its word ("Edit"). Taking an activity off is a red row at the end of its page, in the watch's words, and always asks first. A list to put in order is the system's list with its handles showing from the start; removing is offered only where the watch allows it; several lists stand each under its title. Nothing on any page removes or syncs the watch itself.
+
 **Battery:** day by day from the last charge to the day it runs out, dotted after today, with gold bars under it for how much light the solar cell saw each day. The watch gives no charge for that light, so the bars carry no number. A finger shows any day. Then Daily use.
 **Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Numbers, durations, times, dates and heights are picked on wheels on a sheet, texts typed in a system dialog, an action may ask first with the watch's words; long choices have their own page. A page without rows shows only what the watch says ("No Settings"). A page the watch crashed on is never asked again until it has new software, and its row leaves. Alarms and Watch face get their own pages later; until then they open like the rest. Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it.
 
@@ -159,7 +176,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Stress | The same. Without both: Heart and Steps, two buttons. |
 | Solar light | Battery: a lower chart without gold bars and their key. **Daylight on the ring stays**: it comes from place and date, on the phone. |
 | HRV, breathing, blood oxygen | That row leaves Vitals, Sleep and Apple Health. Resting heart rate always stays. |
-| Sleep stages | The night is one colour on the ring and one bar in Sleep, without the four lengths. |
+| Sleep stages | The night is one colour on the ring and a level line in Sleep, without the four lengths. |
 | Floors | The day's row keeps calories. "Steps, floors" becomes "Steps". |
 | Training load | Its card leaves. Without recovery and VO2 max too, the row on Today and in Activities and the Training page leave. |
 | Height | An activity shows heart bars alone; the climb comes from the map when there is a route. |
@@ -199,6 +216,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Days left, Empty, Daily use, the chart | computed from our own battery record | the ring stands alone and opens nothing |
 | Solar bars | watch file (light, not charge) | a lower chart without them |
 | Find watch | live | the button leaves |
+| Ring this iPhone (asked on the watch) | own app: iOS's alarm, else a notification | always there |
 | Sync rows, Send | own app | always there |
 | Receive: Messages | live | the row leaves; without both, Receive leaves |
 | Receive: Home actions | own app on the watch, **comes later** | the row leaves |
@@ -239,7 +257,7 @@ A value that does not exist is left out together with its label. No empty chart,
 Opening the app starts a sync. Pulling down on Activities, Apps or Watch asks for one: the glyph fills with the pull, turns, and answers once with "Up to date" or "Watch not connected". Apps reads the sources as well, and says "No connection" when one does not answer. While an app is on its way to the watch, the sync follows it. One that is not done after 30 s goes on by itself, and the pull ends without an answer: "Up to date" is said only when it is true.
 
 ## Shared rules
-**Colour.** `mock/css/tokens.css` is the only source, for both themes. Heart is rose, energy and battery teal, stress peach, sun gold, the accent is for the one main button and for selection, `s0` to `s3` are awake, light, REM, deep. Text keeps 4.5:1 and marks 3:1 on background and card.
+**Colour.** `mock/css/tokens.css` is the only source, for both themes. Heart is rose, energy and battery teal, stress peach, sun gold, the accent is for the one main button and for selection, `s0` to `s3` are awake, light, REM, deep: peach, periwinkle, lilac, blue, the same on the graph, the ring, the dots and the bars, with a stronger set for increased contrast; the depth of the line tells the stage without colour. `quiet`, `steady` and `hard` are how hard an effort was; `quiet` is also what stands beside a chosen bar. Text keeps 4.5:1 and marks 3:1 on background and card.
 
 **Type.** SF for all interface text (Inter stands in on the web), Manrope for titles and big figures, tabular digits.
 | Use | Size and weight |
@@ -285,6 +303,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
+| Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
@@ -305,13 +324,13 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Alarm time, switches, share | system wheel, `Toggle`, share sheet |
 | Abilities | one set per watch, a union for the person's day; views take the set, never the model |
 | Connecting | own page, Core Bluetooth behind it; iOS asks for permission and shows the code |
-| Haptics | `.sensoryFeedback`: selection per hour, success when an app is on the watch |
+| Haptics | `Clicker` (Core Haptics) for the ring and the night, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
 
 ## Icon
 `icon/`: a disc with a round bite holding a small lit disc: the ring and its round window, and a planet with its moon. Flat layers for Icon Composer (`background`, `background-dark`, `layer-*`) and three 1024 pictures. iOS adds shape, edge light and shadow. Inside the app the mark appears only on the connecting pages and as the small sync glyph. `node icon/render.mjs` draws the pictures again.
 
 ## Files and checks
-`mock/js/app.js` puts the app together and holds the page addresses; `today.js`, `activities.js`, `apps.js`, `watch.js`, `sleep.js`, `settings.js`, `pairing.js` are the places; `state.js` the special days; `watches.js` the watches and their abilities; `ui.js` springs, pages and sheets; `time.js` the shown moment; `art.js` small charts and watch screens. `css/tokens.css` colours, `shell.css` frame and controls, `today.css`, `pages.css`. All readings are made up.
+`mock/js/app.js` puts the app together and holds the page addresses; `today.js`, `activities.js`, `apps.js`, `watch.js`, `sleep.js`, `settings.js`, `pairing.js` are the places; `state.js` the special days; `watches.js` the watches and their abilities; `ui.js` springs, pages and sheets; `time.js` the shown moment; `night.js` the night as a line; `art.js` small charts and watch screens. `css/tokens.css` colours, `shell.css` frame and controls, `today.css`, `pages.css`. All readings are made up.
 
 In `check/`, with `CHROME` set to a Chromium, `pages.mjs` lists every page and state:
 - `layout.mjs`: text off the side, cut, covered or hard to read, touch sizes, 200 % text, and the air around the time.

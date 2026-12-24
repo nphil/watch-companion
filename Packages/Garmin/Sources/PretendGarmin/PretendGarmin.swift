@@ -313,6 +313,8 @@ public struct PretendGarmin: Sendable {
             }
         } else if let change = asked[5] {
             answer = settings.change(change).map { (6, $0) }
+        } else if let chosen = asked[10] {
+            answer = settings.press(chosen).map { (11, $0) }
         } else {
             answer = nil  // the language
         }
@@ -323,6 +325,10 @@ public struct PretendGarmin: Sendable {
     private mutating func crash() {
         (hasCrashed, channel, control) = (true, nil, [])
     }
+
+    /// Its wearer looks for the phone, and finds it.
+    package mutating func findPhone(seconds: UInt8) { say(.findPhone, [seconds]) }
+    package mutating func stopFindingPhone() { say(.findPhoneCancel) }
 
     /// It says its settings changed.
     package mutating func sayValuesChanged() {

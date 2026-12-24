@@ -21,8 +21,16 @@ enum SettingsPages {
     /// What a row can be, by the number the watch gives it.
     private enum Kind: Int {
         case text = 0, header = 1, toggle = 3, title = 4, titleAndValue = 5, action = 7, textInput = 16
-        case emptyPage = 19, titleWithAction = 18, valueWithAction = 20
+        case emptyPage = 19, titleWithAction = 18, valueWithAction = 20, list = 15
     }
+
+    /// The menu items the app knows, by the watch's number: one with a page behind it, and one that does something.
+    private enum MenuKind: Int {
+        case text = 4, ownAction = 7
+    }
+
+    /// Sync, remove this device and device priority: never shown, never sent. Removing would unpair the watch.
+    private static let pairingItems: Set<Int> = [1, 2, 8]
 
     private enum Link: Int {
         case page = 0, choose = 1, duration = 2, time = 3, decimal = 4, wholeNumber = 5, onlyInMakersApp = 6
@@ -30,8 +38,8 @@ enum SettingsPages {
         case height = 13, anotherPage = 14, chooseAndConfirm = 15
     }
 
-    /// Every row kind this code knows: drawn, or left out on purpose (gap, help, list to reorder, choose several,
-    /// grid of faces, battery, slider).
+    /// Every row kind this code knows: drawn, or left out on purpose (gap, help, choose several, grid of faces,
+    /// battery, slider).
     static let knownRowKinds: Set<Int> = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 15, 16, 18, 19, 20, 21, 25, 26, 27]
 
     /// `values`: one entry for each row, by its number.
@@ -44,7 +52,7 @@ enum SettingsPages {
             let value = values[id]
             guard row.number(4) != 1, row.number(4) != 3, value?.number(2) != 1 else { continue }
             let title = text(row, 3) ?? ""
-            guard let kind = Kind(rawValue: row.integer(2) ?? 0), !title.isEmpty else { continue }
+            guard let kind = Kind(rawValue: row.integer(2) ?? 0), !title.isEmpty || kind == .list else { continue }
             guard kind != .emptyPage else {
                 emptyText = emptyText ?? title
                 continue
@@ -59,7 +67,52 @@ enum SettingsPages {
             .withoutEmptyHeaders()
         if page.rows.isEmpty { page.emptyText = emptyText ?? explanation }
         if page.number == notices.page { page.summary = noticesShown(page, values: values) }
+        let offered = menu(definition)
+        if !offered.isEmpty { page.menu = offered }
         return page
+    }
+
+    /// The menu of a page, as far as the app offers it.
+    private static func menu(_ definition: Fields) -> [SettingsMenuItem] {
+        let page = definition.integer(1) ?? 0
+        guard !isForbidden(page) else { return [] }
+        let items = definition.list(6)
+        // The watch hears only an item's number: one that a pairing item shares is left alone too.
+        let taken = Set(items.filter { pairingItems.contains($0.integer(1) ?? 0) }.map { $0.integer(4) ?? 0 })
+        return items.compactMap { menuItem($0, of: page) }.filter { !taken.contains($0.id) }
+    }
+
+    private static func menuItem(_ item: Fields, of page: Int) -> SettingsMenuItem? {
+        guard let title = text(item, 3), let kind = MenuKind(rawValue: item.integer(1) ?? 0) else { return nil }
+        let does: SettingsMenuItem.Does
+        switch kind {
+        case .text:
+            guard let link = item[5], let address = opened(by: link) else { return nil }
+            does = .open(address)
+        case .ownAction:
+            // Only what takes an activity off the watch's list: not on other pages, and not what deletes.
+            let isActivity = page & 0xFFFF == 18 || page & 0xFFFF == 147
+            guard isActivity, !item.has(5), item.number(6) != 1 else { return nil }
+            does = .act(confirmation(item[9]))
+        }
+        return SettingsMenuItem(id: item.integer(4) ?? 0, title: title, does: does)
+    }
+
+    private static func opened(by link: Fields) -> SettingsAddress? {
+        let kind = link.integer(1) ?? 0
+        guard kind == Link.page.rawValue || kind == Link.pageReadAnew.rawValue, let page = link.integer(2),
+              !isForbidden(page), !isBare(page) else { return nil }
+        return SettingsAddress(page: page, token: link.data(10))
+    }
+
+    /// The question that chooses a menu item of the page, nil for one the app does not offer.
+    static func press(_ item: Int, of definition: Fields) -> Fields? {
+        let isOffered = menu(definition).contains { offered in
+            if case .act = offered.does { offered.id == item } else { false }
+        }
+        guard isOffered else { return nil }
+        let page = definition.integer(1) ?? 0
+        return Fields().with(10, Fields().with(1, number(page)).with(2, number(item)))
     }
 
     /// The word of the switch when it is off, else what comes through in general use: "Calls, Texts, Apps".
@@ -100,10 +153,24 @@ enum SettingsPages {
             } else {
                 return made.value != nil
             }
+        case .list:
+            guard let list = row[12] else { return false }
+            made.control = .list(self.list(list))
         case .emptyPage:
             return false
         }
         return true
+    }
+
+    private static func list(_ fields: Fields) -> SettingsList {
+        // unknown: what a list whose button says "add" (0) wants sent, so it gets no button. Nor whether an item's
+        // field 5 is the switch for removing it: an item it says no about is not removed.
+        let removes = fields.number(3) == 1
+        let items = fields.list(5).enumerated().map { index, item in
+            SettingsListItem(id: item.integer(1) ?? 0, title: text(item, 2) ?? "\(index + 1)",
+                             isRemovable: removes && item.number(5) != 0)
+        }
+        return SettingsList(items, confirmation: confirmation(fields[4]))
     }
 
     private static func complete(_ made: inout SettingsRow, link: Fields, value: Fields?) -> Bool {
@@ -190,6 +257,12 @@ enum SettingsPages {
             return text.map { question.with(14, $0) }
         case (.height(_, let isImperial), .height(let value)):
             return question.with(15, Fields().with(1, number(value)).with(2, isImperial ? 1 : 0))
+        case (.list(let list), .move(let item, let place))
+            where list.items.indices.contains(place) && list.items.contains(where: { $0.id == item }):
+            return question.with(11, Fields().with(1, number(place)))
+        case (.list(let list), .delete(let item))
+            where list.items.contains(where: { $0.id == item && $0.isRemovable }):
+            return question.with(11, Fields().with(2, 1))
         case (.action, .press):
             return question
         default:
