@@ -31,8 +31,9 @@ no network, so it works while iOS has the app awake for a moment only.
   only its own tiles, as many bytes as were planned.
 - A map leaves the watch only when it was removed or replaced by a newer version here. Maps this phone does not know (the app was installed anew)
   stay.
-- `PackingTrial` finds out on answers that do not matter whether the watch can read packed ones, and which way; only then
-  are pieces of maps packed (a quarter less on the way). What it finds out comes as `.note` events, for the journal.
+- `PackingTrial` finds out whether the watch can read packed answers, and packed which way, on answers that do not matter.
+  What it finds out comes as `.note` events, for the journal. Pieces of maps are never packed: a quarter less on the way
+  is not worth a watch that chokes on them. One try without any word from the watch is the last.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
   north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.

@@ -252,6 +252,8 @@ struct PackingTests {
         var reads: Set<Packing> = []
         var takesPacked = true
         var app = 5
+        /// What it says about an answer that it cannot read; nil when that ends it.
+        var refusal: String? = "error+-400+times+1"
 
         func ask(_ what: String) -> WebAnswer {
             shelf.answer(WebRequest(id: 1, address: "https://outland.invalid/1/" + what, takesPacked: takesPacked))
@@ -263,15 +265,11 @@ struct PackingTests {
             guard case .packed(let content, let way) = ask("note?text=\(text)") else { return nil }
             let bytes = [UInt8](Data(base64Encoded: content)!)
             #expect(bytes.prefix(2) == [0x4E, 1] && bytes.count == 3)
-            _ = ask(reads.contains(way) ? "note?text=unpacked+\(bytes[2])" : "note?text=error+-400+times+1")
+            if let word = reads.contains(way) ? "unpacked+\(bytes[2])" : refusal { _ = ask("note?text=" + word) }
             return way
         }
 
         func plan() { _ = ask("plan?size=5000&have=&used=0&app=\(app)") }
-
-        var packsMaps: Packing? {
-            if case .packed(let text, let way) = ask("block?map=a1b2c3d4&n=0&size=5000"), text.count > 500 { way } else { nil }
-        }
     }
 
     private func desk() throws -> Desk {
@@ -280,56 +278,47 @@ struct PackingTests {
         return desk
     }
 
-    @Test func packsMapsOnceTheWatchHasReadANote() throws {
+    /// What is tried, from one start of the phone's app to the next.
+    private func tries(_ starts: Int, reads: Set<Packing> = [], refusal: String? = "error+-400+times+1") throws -> [Packing?] {
         let desk = try desk()
-        var watch = Watch(shelf: desk.shelf, reads: [.zlib])
-        watch.plan()
-        #expect(watch.packsMaps == nil, "never before it is known")
-        #expect(watch.note() == .zlib)
-        #expect(watch.packsMaps == .zlib)
-        #expect(watch.note() == nil, "nothing left to find out")
-        try desk.reopen()
-        watch = Watch(shelf: desk.shelf)
-        #expect(watch.packsMaps == .zlib, "known for good")
-        _ = watch.ask("note?text=error+-104+times+2")
-        #expect(watch.packsMaps == .zlib, "only the phone was away")
-        _ = watch.ask("note?text=error+-403+times+1")
-        #expect(watch.packsMaps == nil, "never again")
-        #expect(watch.note() == nil)
-    }
-
-    @Test func triesTheNextWayAfterARefusal() throws {
-        let desk = try desk()
-        var tried: [Packing?] = []
-        for _ in 0..<4 {
-            let watch = Watch(shelf: desk.shelf, reads: [.smallZlib])
+        return try (0..<starts).map { _ in
+            let watch = Watch(shelf: desk.shelf, reads: reads, refusal: refusal)
             watch.plan()
-            tried.append(watch.note())
+            let way = watch.note()
             #expect(watch.note() == nil, "one try at a time")
             try desk.reopen()
+            return way
         }
-        #expect(tried == [.zlib, .gzip, .smallZlib, nil])
-        #expect(Watch(shelf: desk.shelf).packsMaps == .smallZlib)
     }
 
-    /// The app on the watch may be closed before it can say what became of the answer.
-    @Test func givesEachWayThreeTries() throws {
-        let desk = try desk()
-        var tried: [Packing?] = []
-        for _ in 0..<10 {
-            let watch = Watch(shelf: desk.shelf)
-            watch.plan()
-            if case .packed(_, let way) = watch.ask("note?text=map+4B") { tried.append(way) } else { tried.append(nil) }
-            try desk.reopen()
-        }
-        #expect(tried == [.zlib, .zlib, .zlib, .gzip, .gzip, .gzip, .smallZlib, .smallZlib, .smallZlib, nil])
+    @Test func triesOneWayAfterTheOtherUntilOneIsRead() throws {
+        #expect(try tries(4, reads: [.smallZlib]) == [.zlib, .gzip, .smallZlib, nil])
+        #expect(try tries(4, reads: [.gzip]) == [.zlib, .gzip, nil, nil])
+        #expect(try tries(4) == [.zlib, .gzip, .smallZlib, nil])
+    }
+
+    /// Perhaps it was too much for the watch.
+    @Test func neverTriesAgainWithoutWordFromTheWatch() throws {
+        #expect(try tries(3, refusal: nil) == [.zlib, nil, nil])
+    }
+
+    @Test func triesAgainWhatDidNotArrive() throws {
+        #expect(try tries(3, refusal: "error+-104+times+2") == [.zlib, .zlib, .zlib])
+    }
+
+    @Test func neverPacksMaps() throws {
+        let watch = Watch(shelf: try desk().shelf, reads: [.zlib])
+        watch.plan()
+        #expect(watch.note() == .zlib)
+        guard case .text(let text) = watch.ask("block?map=a1b2c3d4&n=0&size=5000") else { return #expect(Bool(false)) }
+        #expect(text.count > 500)
     }
 
     @Test func leavesThoseAloneThatCannot() throws {
         for (takesPacked, app) in [(false, 5), (true, 4)] {
             let watch = Watch(shelf: try desk().shelf, reads: Set(Packing.allCases), takesPacked: takesPacked, app: app)
             watch.plan()
-            #expect(watch.note() == nil && watch.packsMaps == nil)
+            #expect(watch.note() == nil)
         }
     }
 
@@ -346,7 +335,7 @@ struct PackingTests {
     @Test func findsTheMapsOfAnOlderVersion() throws {
         let desk = try desk(), file = desk.folder.appending(path: "shelf.json")
         var saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        saved["packing"] = nil
+        saved["trial"] = nil
         var watch = try #require(saved["watch"] as? [String: Any])
         watch["app"] = nil
         saved["watch"] = watch

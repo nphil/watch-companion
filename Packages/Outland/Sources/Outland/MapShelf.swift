@@ -50,7 +50,7 @@ public final class MapShelf: Sendable {
         var leaving: Set<String> = []
         var watch = Watch()
         /// Optional like everything new here: without it in the file the maps must still be found.
-        var packing: PackingTrial?
+        var trial: PackingTrial?
     }
 
     /// What the watch last said it has.
@@ -213,10 +213,7 @@ public final class MapShelf: Sendable {
         default:
             bytes = nil
         }
-        guard let text = bytes.map({ Data($0).base64EncodedString() }) else { return .status(404) }
-        guard request.takesPacked, text.utf8.count > 500, let way = state.withLock({ $0.memory.packing?.way })
-        else { return .text(text) }
-        return .packed(text, way)
+        return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
     }
 
     /// The answer to a note. Now and then it is packed, to find out whether the watch can read that.
@@ -227,20 +224,19 @@ public final class MapShelf: Sendable {
                 state.hasToldWish = true
                 news.append("The watch \(request.takesPacked ? "asks for" : "does not ask for") packed answers")
             }
-            var trial = state.memory.packing ?? PackingTrial()
+            var trial = state.memory.trial ?? PackingTrial()
             if let word = trial.hear(note) { news.append(word) }
             // Outland says since build 5 what became of it.
             if request.takesPacked, state.memory.watch.app ?? 0 >= 5, state.triedAt.map({ $0.timeIntervalSinceNow < -600 }) ?? true {
+                if trial.isOpen { news.append("No word from the watch about the packed answer: not tried again") }
                 way = trial.begin()
                 if way != nil { state.triedAt = Date() }
             }
-            state.memory.packing = trial
+            state.memory.trial = trial
         }
         news.forEach { tell(.note($0)) }
-        guard let way, let number = Packing.allCases.firstIndex(of: way) else {
-            return .text(Data(Message.done).base64EncodedString())
-        }
-        return .packed(Data(Message.done + [UInt8(number + 1)]).base64EncodedString(), way)
+        guard let way else { return .text(Data(Message.done).base64EncodedString()) }
+        return .packed(Data(Message.done + [PackingTrial.number(of: way)]).base64EncodedString(), way)
     }
 
     private func plan(have blocks: [String: Int], bytes: Int, size: Int, app: Int?) -> [UInt8] {

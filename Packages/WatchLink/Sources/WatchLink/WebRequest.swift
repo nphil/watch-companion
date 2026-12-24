@@ -52,7 +52,7 @@ public enum Packing: String, CaseIterable, Codable, Sendable {
 public enum WebAnswer: Equatable, Sendable {
     /// Content for an app that asked for `Format.text`.
     case text(String)
-    /// The same, smaller on its way. Only for a watch that has shown it can unpack this.
+    /// The same, smaller on its way. Only for a request that `takesPacked`, and which way the watch reads is not known.
     case packed(String, Packing)
     /// What the web said to a request for `Format.raw`, with the headers the watch may care about.
     case content([UInt8], status: Int = 200, headers: [String: String] = [:])
