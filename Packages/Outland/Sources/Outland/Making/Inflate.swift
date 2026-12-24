@@ -1,11 +1,18 @@
-/// Unpacks a zlib stream (RFC 1950 and 1951), the way the pixels of a PNG are packed. The same code on every system, so
-/// that what the tests see is what the phone does.
-struct Inflate {
+/// Unpacks a zlib or raw deflate stream (RFC 1950 and 1951), the way the pixels of a PNG and the files of a ZIP are
+/// packed. The same code on every system, so that what the tests see is what the phone does.
+public struct Inflate {
     /// Nil when it is damaged, or does not hold exactly `size` bytes.
     static func zlib(_ packed: [UInt8], size: Int) -> [UInt8]? {
         guard packed.count > 6, packed[0] & 15 == 8, (Int(packed[0]) << 8 | Int(packed[1])) % 31 == 0, packed[1] & 32 == 0
         else { return nil }
         var worker = Inflate(packed, from: 2, size: size)
+        return worker.run() && worker.out.count == size ? worker.out : nil
+    }
+
+    /// A deflate stream without a header. Nil when it is damaged or cut off, or unpacks to more than `limit` bytes:
+    /// unpacking stops there, whatever the file around it claims.
+    public static func raw(_ packed: [UInt8], limit: Int) -> [UInt8]? {
+        var worker = Inflate(packed, from: 0, size: limit)
         return worker.run() ? worker.out : nil
     }
 
@@ -36,8 +43,11 @@ struct Inflate {
     }
 
     private mutating func run() -> Bool {
-        var isLast = false
+        var isLast = false, blocks = 0
         while !isLast {
+            // Every block may bring its own tables: a stream of nothing but tiny blocks would take for ever.
+            blocks += 1
+            guard blocks <= 20_000 else { return false }
             isLast = take(1) == 1
             switch take(2) {
             case 0: guard copyPlain() else { return false }
@@ -48,7 +58,7 @@ struct Inflate {
             }
             guard !isOver else { return false }
         }
-        return out.count == size
+        return true
     }
 
     private mutating func copyPlain() -> Bool {

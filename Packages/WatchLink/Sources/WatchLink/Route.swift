@@ -26,11 +26,19 @@ public struct Route: Codable, Equatable, Sendable {
 
     /// A marked place: a hut, water, a turn.
     public struct Waypoint: Codable, Equatable, Sendable {
+        /// Which way to go on there, or what is there.
+        public enum Kind: String, Codable, CaseIterable, Sendable {
+            case straight, slightLeft, left, sharpLeft, slightRight, right, sharpRight, turnBack
+            case summit, water, food, shelter, camp, danger
+        }
+
         public var name: String
         public var latitude, longitude: Double
+        /// Nil when nobody said, or it is something else.
+        public var kind: Kind?
 
-        public init(name: String, latitude: Double, longitude: Double) {
-            (self.name, self.latitude, self.longitude) = (name, latitude, longitude)
+        public init(name: String, latitude: Double, longitude: Double, kind: Kind? = nil) {
+            (self.name, self.latitude, self.longitude, self.kind) = (name, latitude, longitude, kind)
         }
     }
 

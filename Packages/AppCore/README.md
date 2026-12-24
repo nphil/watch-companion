@@ -14,8 +14,24 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   each opened page in `settings-answers.json`, for Share report.
 - `AppList`: the page Apps: what the watch lists put together with what the sources offer, and what each app's one
   button says.
+- `RouteReader`: a route file of any service or app as a `Route`: GPX, TCX, KML, KMZ or GeoJSON, told apart by what is
+  in it, never by its name. FIT is a brand's format and not part of it. Nil for anything broken, cut off or without a
+  line of two points; files over 60 MB, a KMZ that unpacks to more, more than 500,000 points or XML with a document
+  type give nil too.
+  - A file may hold several lines (tracks, courses, placemarks, features). They are taken in the file's order, and one
+    that goes on within 200 m of where the one before ends is joined to it, turned round if that is the end that fits:
+    exports made from map data keep the order of their pieces, not their direction. A line that is there twice counts
+    once. Of what is left after joining, the longest wins: lines far apart are other ways, not stages of one. The
+    segments of one track (the tracks of a TCX course or of a `gx:MultiTrack`) are always joined as they are.
+  - The name is the chosen line's. Joined lines of different names (stages, streets) take the file's, else the first.
+    Without any it is empty, and the caller puts the file's name there.
+  - Marked places get a kind from a point type or symbol, else from English cue words ("Turn left onto …"). Their name
+    is the text that says most: the street or place rather than "Left".
+  - TCX takes courses, else activities. KML takes outlines of areas only when there is no other line. In KML and GeoJSON
+    a line whose heights are all 0 has none: that is how "unknown" is written.
 - `GPX`: a GPX file as a `Route`: its tracks (all segments), else its planned routes; waypoints and heights where given.
-  Nil for anything broken or without a line.
+  Beside a track, planned route points that say a turn are turn hints. Several tracks are chosen from as above. Nil for
+  anything broken or without a line.
 - `Shelf`: the routes or the workouts kept on the iPhone, which are waiting to go to the watch and which watch has
   them. A route (`SavedRoute`) has its whole line in a file of its own, and the watch's own file it came in; a workout
   (`SavedWorkout`) is whole in the list.
