@@ -209,6 +209,21 @@ final class Book {
             }
         }
         faces.take(data)
+        // Last: Home Assistant can take a moment, and the pictures do not wait for it.
+        await readHomeValues()
+    }
+
+    /// The values of the home, for the faces' pictures and lists.
+    func readHomeValues() async {
+        guard !isSample else { return }
+        let values = await home.faceValues()
+        if !Task.isCancelled { link.faces.take(home: values) }
+    }
+
+    /// Where the values of the home are marked: LibreWatch's page in Home Assistant.
+    func chooseHomeValues() {
+        guard !isSample else { return }
+        Task { await home.openIntegration() }
     }
 
     // MARK: Doing

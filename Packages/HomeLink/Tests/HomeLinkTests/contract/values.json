@@ -1,0 +1,38 @@
+{
+  "description": "The marked values for the watch face, in the order of the option.",
+  "state": "paired",
+  "time": "1781524800",
+  "body": "{\"v\":1,\"type\":\"values\"}",
+  "signature": "v1=760a7a736bc2f267a7405ca5ede19f7c46344f15c310125dc7caa5fbe895cb57",
+  "reply": {
+    "status": "ok",
+    "values": [
+      {
+        "id": "d212f33784d1ab7a741f1b62dc40f763",
+        "name": "Inside",
+        "text": "68\u00b0"
+      },
+      {
+        "id": "150af6ac48bf77934f06e6bee0a6a093",
+        "name": "Garage",
+        "text": "Closed"
+      },
+      {
+        "id": "4630c04e905a557d9b4c7f99c72aa456",
+        "name": "Outside",
+        "text": null
+      }
+    ]
+  },
+  "reply_keys": [
+    "actions_rev",
+    "commands",
+    "max_v",
+    "min_v",
+    "reply_to",
+    "server_time",
+    "status",
+    "v",
+    "values"
+  ]
+}

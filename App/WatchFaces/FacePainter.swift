@@ -28,6 +28,8 @@ struct FaceOrder: Hashable {
     var minute: Int
     /// The painter's readings when it was ordered: newer ones make another picture.
     var data: Int
+    /// What stands as `home1` and so on.
+    var home: [FaceData.Home?]
 }
 
 /// Draws faces with the watch's own drawing rules, `Resources/Faces/face.js`, one after the other and off the main thread.
@@ -83,6 +85,7 @@ actor FacePainter {
     function paint(design, input) {
       const size = 176, asked = JSON.parse(input);
       asked.fonts = FaceFonts;
+      asked.data.home = asked.home;
       if (!covered) {
         covered = new Uint8Array(size * size);
         for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (FaceEngine.hidden(x, y)) covered[y * size + x] = 1;
@@ -114,7 +117,8 @@ actor FacePainter {
         choices["hours"] = order.is12Hour ? 12 : 24
         let written = (try? JSONSerialization.data(withJSONObject: choices)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         let time = (try? JSONEncoder().encode(moment)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        return "{\"choices\":\(written),\"data\":\(data),\"moment\":\(time),\"state\":{\"raised\":false,\"away\":false}}"
+        let home = (try? JSONEncoder().encode(order.home)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return "{\"choices\":\(written),\"data\":\(data),\"home\":\(home),\"moment\":\(time),\"state\":{\"raised\":false,\"away\":false}}"
     }
 
     private static func bytes(_ value: JSValue?, in context: JSContext) -> [UInt8]? {

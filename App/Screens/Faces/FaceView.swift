@@ -29,8 +29,11 @@ struct FaceView: View {
         .navigationTitle(design.name).navigationBarTitleDisplayMode(.inline)
         .modifier(FeedsFaces(book: book))
         .sheet(isPresented: $isChoosing) { values }
-        .task { if Show.asked.page == "facevalues" { choose(design.slots.last?.id ?? slot) } }
-        .settles("face", "facevalues", "facesending", "facefirst", when: !zones.isEmpty)
+        .task {
+            if Show.asked.page == "facevalues" { choose(design.slots.last?.id ?? slot) }
+            if Show.asked.page == "facehome" { choose(design.slots.first(where: \.takesHome)?.id ?? slot) }
+        }
+        .settles("face", "facevalues", "facehome", "facesending", "facefirst", when: !zones.isEmpty)
     }
 
     private func content(_ glass: CGFloat) -> some View {
@@ -68,7 +71,7 @@ struct FaceView: View {
 
     private func row(_ slot: FaceDesign.Slot) -> some View {
         let word: String = choices.slots[slot.id] ?? ""
-        return Button { choose(slot.id) } label: { FaceRow(title: slot.name, value: FaceValue.title(word) ?? "") }
+        return Button { choose(slot.id) } label: { FaceRow(title: slot.name, value: book.faces.title(word)) }
     }
 
     /// The picture comes into sight first: the list covers only the lower half.

@@ -39,6 +39,21 @@ extension FaceDesign {
     }
 }
 
+/// A value of the home, as Home Assistant words it. `text` is nil while it is unknown there.
+public struct FaceHome: Equatable, Sendable, Identifiable {
+    public var id, name: String
+    public var text: String?
+    public init(id: String, name: String, text: String? = nil) { (self.id, self.name, self.text) = (id, name, text) }
+
+    /// What stands there, on the watch and in the pictures.
+    public var shown: String { text ?? "--" }
+}
+
+extension [FaceHome] {
+    /// For `home1`, `home2` and so on: the value of each ID, nil for one that is not offered any more.
+    public func placed(_ ids: [String]) -> [FaceHome?] { ids.prefix(FaceValue.homeWords.count).map { id in first { $0.id == id } } }
+}
+
 /// What the phone knows and the watch does not.
 public struct FaceValues: Equatable, Sendable {
     public struct Event: Equatable, Sendable {
@@ -49,17 +64,22 @@ public struct FaceValues: Equatable, Sendable {
     }
 
     public var event: Event?
+    /// Every value of the home there is now.
+    public var home: [FaceHome]
     var city: FaceCity?
 
-    public init(event: Event? = nil) { self.event = event }
+    public init(event: Event? = nil, home: [FaceHome] = []) { (self.event, self.home) = (event, home) }
 
-    var isEmpty: Bool { event == nil && city == nil }
-
-    func payload() throws(FaceError) -> [UInt8] {
+    /// The count of the values and then each of them. `ids` are the values of the home the face shows.
+    func payload(home ids: [String] = []) throws(FaceError) -> [UInt8] {
         var entries: [[UInt8]] = []
         if let event {
             let name = short(event.name, 60)
             entries.append([30, name.isEmpty ? 1 : 3] + word16(event.at) + (name.isEmpty ? [] : try text(name)))
+        }
+        for (place, one) in home.placed(ids).enumerated() {
+            guard let one else { continue }
+            entries.append([UInt8(40 + place), 6] + (try text(short(one.name, 30))) + (try text(short(one.shown, 30))))
         }
         if let city {
             entries.append([34, 3] + word16(city.offset) + (try text(short(city.name, 30))))

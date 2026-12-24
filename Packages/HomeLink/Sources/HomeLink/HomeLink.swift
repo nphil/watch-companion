@@ -117,7 +117,7 @@ public actor HomeLink {
         default: kind.rawValue
         }
         var all = ["\"v\":1", "\"type\":\"\(type)\""] + members.compactMap { $0 }
-        let results = kind == .question ? [] : Array(state.results.prefix(100))
+        let results = kind == .question || kind == .values ? [] : Array(state.results.prefix(100))
         if !results.isEmpty { all.append("\"command_results\":\(try Batch.encode(results))") }
         let body = Data(("{" + all.joined(separator: ",") + "}").utf8)
 
@@ -177,6 +177,9 @@ public actor HomeLink {
         default:
             verdict = Verdict(outcome: .noAnswer)
         }
+
+        // Only asked for the watch face: commands wait for a message whose sender does them.
+        if ticket.kind == .values { return (verdict, reply) }
 
         // Only a message that was processed lists the commands. A result that went along and whose command is
         // not listed any more has arrived.
@@ -263,6 +266,7 @@ public actor HomeLink {
         if isEncrypted(isInternal: isInternal) { return true }
         if let proven, proven.isInternal == isInternal, now() < proven.until { return true }
         var question = try message(.question, [])
+        question.timeout = outgoing.timeout
         if question.ticket.isInternal != isInternal, let base = address(isInternal: isInternal) {
             question.url = base.appending(path: "api/webhook/\(pairing.webhook)")
         }
@@ -270,6 +274,24 @@ public actor HomeLink {
         else { return false }
         proven = (isInternal, now() + 60)
         return true
+    }
+
+    // MARK: Values for the watch face
+
+    /// Each address gets this long when the watch is waiting for its face.
+    static let valuesTryTime = 2.0
+
+    /// The marked values of the home, none from a LibreWatch that does not know them, nil when Home Assistant does not
+    /// answer. Nothing else comes of asking: nothing is saved and no command is taken.
+    public func values(over transport: some Transport) async throws -> [HomeValue]? {
+        var outgoing = try message(.values, [])
+        outgoing.timeout = Self.valuesTryTime
+        let (verdict, reply) = try await exchange(outgoing, over: transport)
+        return switch verdict.outcome {
+        case .delivered: reply?.values ?? []
+        case .refused(.badSchema): []
+        default: nil
+        }
     }
 
     // MARK: Home actions

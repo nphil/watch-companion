@@ -12,6 +12,7 @@ try await link.choose([.heart, .sleep])                  // the rest stays on th
 let verdict = try await link.sync(device: device, watchSynced: time, over: URLSessionTransport())
 for command in verdict.commands { /* do it */ try await link.finished(command.id, .done) }
 let items = try await link.actions(over: transport)
+let values = try await link.values(over: transport)      // for the watch face
 let result = try await link.run(item.id, command: "toggle", confirmed: true, over: transport)
 ```
 
@@ -34,6 +35,8 @@ let result = try await link.run(item.id, command: "toggle", confirmed: true, ove
   the position back to where it was switched off, so it arrives after all (the rest of that stretch is sent again,
   which Home Assistant takes as the same).
 - Actions are never queued: they are sent at once or reported as not run.
+- `values` asks while the watch waits: two seconds per address. It saves nothing and takes no command. A LibreWatch
+  from before 0.2.0 rejects the question, which means there are none.
 - An `https` address is tried first, then the other; between two alike the one that answered last. A plain `http`
   address can be a stranger's machine on another network: before anything personal goes there it must answer an
   empty question with Home Assistant's signature, once a minute at most.

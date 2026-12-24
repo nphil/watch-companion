@@ -32,11 +32,13 @@ private actor Hands: CommandHands {
 /// Takes what it is sent and answers as the integration does.
 private actor Home: Transport {
     var isAway = false
+    var isSlow = false
     var commands: [[String: Any]] = []
     private(set) var bodies: [[String: Any]] = []
     private(set) var asked = 0
 
     func set(away: Bool) { isAway = away }
+    func set(slow: Bool) { isSlow = slow }
     func ask(_ id: String, _ type: String) {
         commands.append(["id": id, "type": type, "created_at": 0, "expires_at": Int.max / 2, "body": "hi"])
     }
@@ -50,16 +52,19 @@ private actor Home: Transport {
         bodies.flatMap { $0["command_results"] as? [[String: Any]] ?? [] }.map { "\($0["id"]!) \($0["status"]!)" }
     }
 
-    func send(_ outgoing: Outgoing) throws -> Answer {
+    func send(_ outgoing: Outgoing) async throws -> Answer {
         asked += 1
+        if isSlow { try await Task.sleep(for: .seconds(30)) }
         guard !isAway else { throw URLError(.cannotConnectToHost) }
         let body = try JSONSerialization.jsonObject(with: outgoing.body) as! [String: Any]
         bodies.append(body)
         let finished = Set((body["command_results"] as? [[String: Any]] ?? []).map { $0["id"] as! String })
         commands.removeAll { finished.contains($0["id"] as! String) }
-        let reply = try JSONSerialization.data(withJSONObject: [
+        var members: [String: Any] = [
             "v": 1, "status": "ok", "reply_to": outgoing.headers["X-LW-Sig"]!, "commands": commands,
-        ])
+        ]
+        if body["type"] as? String == "values" { members["values"] = [["id": "a", "name": "Garage", "text": "Closed"]] }
+        let reply = try JSONSerialization.data(withJSONObject: members)
         let time = outgoing.headers["X-LW-Time"]!
         let signature = try Pairing(link: pairingLink).signature(time: time, body: reply)
         return Answer(status: 200, headers: ["X-LW-Time": time, "X-LW-Sig": signature], body: reply)
@@ -97,6 +102,32 @@ private final class Phone: Sendable {
 }
 
 struct HomeServiceTests {
+    @Test func valuesOfTheHomeStandInForFiveMinutesWhenItDoesNotAnswer() async throws {
+        let phone = Phone(), service = phone.start(), store = try phone.store()
+        let source = HomeService.Source(store: store, isConnected: true)
+        let garage = [HomeValue(id: "a", name: "Garage", text: "Closed")]
+        #expect(await service.values(from: source) == nil)
+        #expect(await phone.home.asked == 0)
+        try await service.pair(link: pairingLink)
+        #expect(await service.values(from: source) == garage)
+        // Asking says nothing about whether Home Assistant is there.
+        #expect(await service.snapshot.state == .waiting)
+
+        await phone.home.set(slow: true)
+        phone.clock.pass(299)
+        #expect(await service.values(from: source, within: 0.05) == garage)
+        await phone.home.set(slow: false)
+        await phone.home.set(away: true)
+        phone.clock.pass(1)
+        #expect(await service.values(from: source) == nil)
+        #expect(await service.snapshot.state == .waiting)
+
+        await phone.home.set(away: false)
+        #expect(await service.values(from: source) == garage)
+        try await service.forget()
+        #expect(await service.values(from: source) == nil)
+    }
+
     @Test func awayForADayAndBack() async throws {
         let phone = Phone(), service = phone.start(), store = try phone.store()
         let source = HomeService.Source(store: store, isConnected: true)

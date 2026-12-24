@@ -169,6 +169,8 @@ A change is made at once on the phone and sent by itself. If the watch refuses o
 
 **One face:** large at the top. Every value that can be changed has a soft outline; a touch opens a list over the lower half with what can stand there, each with its present reading. The list stays open, the picture above changes at once, and a touch on another outline changes the list. Under the picture black or white, then the one button **Use this face**, then the same places as rows (the way for VoiceOver), and **City** while a second city is on the face.
 
+Where Home Assistant is paired, a place that can show a value of the home has a section **Home Assistant** under the list: each marked value by its name there, with its present reading. With nothing marked it is one row, **Choose in Home Assistant**, which opens LibreWatch's page there; while Home Assistant does not answer it says **No answer**. A value that is no longer marked reads "--".
+
 | The button | When |
 |---|---|
 | Use this face | another face is chosen |
@@ -249,6 +251,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Solar bars | watch file (light, not charge) | a lower chart without them |
 | The watch with its face, Faces | own app on the watch: on it, or offered by a source | the battery stands alone |
 | Next event on a face | the iPhone's calendar, switched on by choosing it | the value leaves the list while iOS refuses |
+| Values of the home on a face | LibreWatch 0.2 or later, paired | not paired: no section; older: as with nothing marked |
 | Find watch | live | the button leaves |
 | Ring this iPhone (asked on the watch) | own app: iOS's alarm, else a notification | always there |
 | Sync rows, Send | own app | always there |
@@ -339,7 +342,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
-| Faces | Evening, Outdoor, Digital, Classic; On watch, Waiting; Use this face, Within 5 minutes, Sends when connected, Choose it on watch, Not accepted; Hold MENU, then Watch Face, and the app's name; City; Black, White; the values: Heart rate, Energy, Steps, Moon, Next event, Second city, Nothing and so on |
+| Faces | Evening, Outdoor, Digital, Classic; On watch, Waiting; Use this face, Within 5 minutes, Sends when connected, Choose it on watch, Not accepted; Hold MENU, then Watch Face, and the app's name; City; Black, White; the values: Heart rate, Energy, Steps, Moon, Next event, Second city, Nothing and so on; Home Assistant, Choose in Home Assistant, No answer, and the names and readings Home Assistant gives |
 | Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |

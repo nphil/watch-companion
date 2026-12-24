@@ -9,6 +9,9 @@ public struct FaceDesign: Hashable, Sendable, Identifiable {
         public var name: String
         /// Value words, the designer's choice first.
         public var values: [String]
+
+        /// A value of the home may stand here.
+        public var takesHome: Bool { values.contains(where: FaceValue.homeWords.contains) }
     }
 
     public let id: String
@@ -78,12 +81,33 @@ public struct FaceChoices: Codable, Hashable, Sendable {
     public init(slots: [String: String] = [:], isBlack: Bool? = nil) {
         (self.slots, self.isBlack) = (slots, isBlack)
     }
+
+    /// In the words the watch knows, with the IDs of the chosen values of the home: the first of them stands as `home1`,
+    /// and so on. A slot that does not list the word it would get shows the designer's own value.
+    public func numbered(_ design: FaceDesign) -> (choices: FaceChoices, home: [String]) {
+        var choices = self, home: [String] = []
+        for slot in design.slots {
+            guard let id = slots[slot.id].flatMap(FaceValue.homeID) else { continue }
+            let place = home.firstIndex(of: id) ?? home.count
+            if place == home.count { home.append(id) }
+            choices.slots[slot.id] = "home\(place + 1)"
+        }
+        return (choices, home)
+    }
 }
 
 /// The words for what can stand on a face.
 public enum FaceValue {
     /// Its name for people. Nil for a value this app has nothing for yet, or does not know: it is not offered.
     public static func title(_ word: String) -> String? { titles[word] }
+
+    /// The watch's words for values of the home, one for each place it has for them.
+    static let homeWords = (1...8).map { "home\($0)" }
+
+    /// The choice of a value of the home. It is kept by the value's ID and gets one of the watch's words as a face is
+    /// written.
+    public static func home(_ id: String) -> String { "home:" + id }
+    public static func homeID(_ word: String) -> String? { word.hasPrefix("home:") ? String(word.dropFirst(5)) : nil }
 
     private static let titles = [
         "none": "Nothing", "pulse": "Heart rate", "energy": "Energy", "stress": "Stress", "steps": "Steps",

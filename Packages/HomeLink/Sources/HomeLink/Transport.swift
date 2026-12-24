@@ -19,7 +19,7 @@ public struct URLSessionTransport: Transport {
         var request = URLRequest(url: outgoing.url)
         request.httpMethod = "POST"
         // Away from home the internal address answers nothing; do not wait long for it.
-        request.timeoutInterval = outgoing.isInternal ? 10 : 30
+        request.timeoutInterval = outgoing.timeout ?? (outgoing.isInternal ? 10 : 30)
         for (name, value) in outgoing.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = outgoing.body
         let (body, response) = try await session.data(for: request)

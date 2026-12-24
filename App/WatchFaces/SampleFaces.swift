@@ -14,6 +14,14 @@ enum SampleFaces {
 
     /// The face the page of one face opens in pictures: not the one on the watch.
     static let asked = "deco"
+    /// The face the picture of the values of the home opens: its line can show one.
+    static let askedHome = "dial"
+
+    /// The values of a home, while someone looks around.
+    private static let home = [
+        FaceHome(id: "garage", name: "Garage", text: "Closed"), FaceHome(id: "inside", name: "Inside", text: "68°"),
+        FaceHome(id: "alarm", name: "Alarm", text: "Armed away"), FaceHome(id: "power", name: "Power", text: "1.2 kW"),
+    ]
 
     static func model(_ state: SampleWatch.State, apps: AppsModel?) -> FacesModel {
         let folder = URL.temporaryDirectory.appending(path: "sample-faces", directoryHint: .isDirectory)
@@ -21,6 +29,10 @@ enum SampleFaces {
         let shelf = FaceShelf(folder: folder, builtIn: FacesModel.builtIn)
         let model = FacesModel(shelf: shelf, web: NoWeb()) { _, _ in }
         let watch = SampleFaceWatch()
+        // `facehome.1` is the home with nothing marked.
+        let isUnmarked = Show.asked.page == "facehome" && Show.asked.value == 1
+        model.take(home: isUnmarked ? [] : home)
+        if Show.asked.page == "facehome", !isUnmarked { shelf.set(FaceValue.home("garage"), in: "line", of: askedHome) }
         switch Show.asked.page {
         case "facefirst":
             shelf.use(asked)

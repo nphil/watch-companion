@@ -93,5 +93,7 @@ face-dark -sample normal -page face
 face-light -sample normal -page face look=light
 face-large -sample normal -page face text=accessibility-large
 face-values -sample normal -page facevalues
+face-home -sample normal -page facehome
+face-home-none -sample normal -page facehome.1
 face-sending -sample normal -page facesending
 face-first -sample normal -page facefirst

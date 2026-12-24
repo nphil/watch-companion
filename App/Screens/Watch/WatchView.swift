@@ -213,6 +213,7 @@ struct WatchView: View {
             path = [system, .choices(page: address.page, row: SampleSettings.longChoice)]
         case "faces": path = [.faces]
         case "face", "facevalues", "facesending", "facefirst": path = [.faces, .face(SampleFaces.asked)]
+        case "facehome": path = [.faces, .face(SampleFaces.askedHome)]
         case "home": path = [.home]
         case "health": path = [.health]
         case "test": path = [.test]

@@ -40,6 +40,10 @@ final class FacesModel {
     /// Goes up when the painter got new readings.
     private(set) var dataEdition = 0
     private(set) var data = FaceData()
+    /// The marked values of the home, in the order chosen there. Nil while there is no answer from it.
+    private(set) var home: [FaceHome]?
+    /// It was asked and did not answer.
+    private(set) var isHomeSilent = false
     private(set) var is12Hour = true
     @ObservationIgnored let painter = FacePainter()
 
@@ -103,9 +107,16 @@ final class FacesModel {
         return shelf.city
     }
 
+    /// What a choice is called: a value of the watch by its own name, one of the home by Home Assistant's.
+    func title(_ word: String) -> String {
+        guard let id = FaceValue.homeID(word) else { return FaceValue.title(word) ?? "" }
+        return home?.first { $0.id == id }?.name ?? "--"
+    }
+
     func order(_ design: FaceDesign, minute: Double) -> FaceOrder {
-        FaceOrder(design: design, choices: choices(for: design), is12Hour: is12Hour, minute: Int(minute.rounded(.down)),
-                  data: dataEdition)
+        let (choices, ids) = choices(for: design).numbered(design)
+        return FaceOrder(design: design, choices: choices, is12Hour: is12Hour, minute: Int(minute.rounded(.down)),
+                         data: dataEdition, home: (home ?? []).placed(ids).map { $0.map(FaceData.Home.init) })
     }
 
     /// `app` is the watch's half, as the page Apps lists it; nil when only the watch tells of it.
@@ -162,6 +173,12 @@ final class FacesModel {
     func follow(is12Hour: Bool, hasCalendar: Bool) {
         self.is12Hour = is12Hour
         change { $0.set(is12Hour: is12Hour, missing: hasCalendar ? [] : ["event"]) }
+    }
+
+    /// What Home Assistant said, nil when it did not answer.
+    func take(home values: [FaceHome]?) {
+        if values != home { home = values }
+        if isHomeSilent != (values == nil) { isHomeSilent = values == nil }
     }
 
     func take(_ data: FaceData) {

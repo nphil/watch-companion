@@ -17,8 +17,28 @@
     "watch_buttons": [
       "Coffee"
     ],
+    "watch_values": [
+      "sensor.inside",
+      "cover.garage",
+      "sensor.outside"
+    ],
     "states": {
-      "lock.front_door": "locked"
+      "lock.front_door": "locked",
+      "sensor.inside": "68",
+      "cover.garage": "closed",
+      "sensor.outside": "unavailable"
+    },
+    "attributes": {
+      "sensor.inside": {
+        "friendly_name": "Inside",
+        "unit_of_measurement": "\u00b0F"
+      },
+      "cover.garage": {
+        "friendly_name": "Garage"
+      },
+      "sensor.outside": {
+        "friendly_name": "Outside"
+      }
     }
   },
   "pairing_link": "librewatch://pair?v=1&hook=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&int=http%3A%2F%2Fhomeassistant.local%3A8123&ext=https%3A%2F%2Fexample.org",

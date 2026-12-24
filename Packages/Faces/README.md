@@ -14,7 +14,9 @@ shelf.choices(for: design); shelf.set("moon", in: "window", of: "opera"); shelf.
 FaceShelf.values(of: slot); FaceValue.title("moon")       // what can stand there, and what it is called
 shelf.set(is12Hour: true, missing: ["event"])             // the iPhone's clock, and what the phone cannot give now
 shelf.use("opera"); shelf.status                          // waiting, onWatch, refused; what the watch shows; when it asked
-shelf.answer(request, values: FaceValues(event: next))    // the watch's question
+shelf.set(FaceValue.home(id), in: "left", of: "deco")     // a value of the home, kept by its ID
+shelf.holdsHome                                           // the watch's face shows one: ask the home first
+shelf.answer(request, values: FaceValues(event: next, home: values))    // the watch's question
 for await _ in shelf.events() { … }                       // read again
 ```
 
@@ -25,6 +27,9 @@ Nothing can be pushed.
 - The number in a design's bytes is the phone's own (2 to 255): every change of a choice gives a new one, so "on the
   watch" is exactly what the watch repeats. 1 belongs to the design built into the watch's app.
 - A design sent several times without the watch taking it counts as refused, and is not sent again until it is chosen anew.
+- A value of the home can stand where a design lists `home1` … `home8`. The choice is `home:<ID>`;
+  `FaceChoices.numbered` gives the chosen IDs the watch's words in the order of the slots, for the bytes and for the
+  pictures alike. A value that is not offered any more shows `--`.
 - `FaceBytes` writes the same bytes as `tools/face.mjs`: `Tests/FacesTests/Files/bytes.json` has every design with
   several choices.
 - `FaceData` is what a picture shows, in the picture engine's words, with a likely value for all the phone does not know.

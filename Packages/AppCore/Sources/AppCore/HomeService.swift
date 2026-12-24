@@ -79,6 +79,10 @@ public actor HomeService {
     static let wakeInterval = 600.0
     /// Seconds the first contact goes on trying, and between two tries.
     static let greetingTime = 120.0, greetingPause = 2.0
+    /// Seconds a question for the values of the home may take.
+    public static let valuesTime = 3.0
+    /// For how long an answer to it stands in when the next one gets none.
+    static let valuesAge = 300.0
     private static let pairingKey = "home.pairing"
     private static let memoryKey = "home.memory"
 
@@ -94,6 +98,8 @@ public actor HomeService {
     private var isSwapping = false
     private var memory: Memory
     private var link: (store: WatchStore, line: HomeLink)?
+    /// The values of the home as last heard. In memory only.
+    private var heard: (values: [HomeValue], at: Date)?
     /// The last exchange asked for; each one waits for the one before.
     private var running: Task<Void, Never>?
 
@@ -113,6 +119,9 @@ public actor HomeService {
         if load() != nil { state = memory.state == .notSetUp ? .waiting : memory.state }
         return Snapshot(state: state, kinds: kinds)
     }
+
+    /// Where Home Assistant's own pages are. Nil when not paired.
+    public var webAddress: URL? { load().flatMap { $0.externalAddress ?? $0.internalAddress } }
 
     private var kinds: Set<DataKind> { Set(DataKind.allCases).subtracting(memory.off) }
 
@@ -181,6 +190,26 @@ public actor HomeService {
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
+    /// The marked values of the home, for the watch face and its pictures: what Home Assistant says within `seconds`,
+    /// else what it said last while that is younger than five minutes, else nil. Empty when nothing is marked there, nil
+    /// when not paired. It does not wait for an exchange under way, and says nothing about whether Home Assistant is there.
+    public func values(from source: Source, within seconds: Double = valuesTime) async -> [HomeValue]? {
+        guard let pairing = load(), let line = try? line(for: source.store, pairing) else { return nil }
+        let transport = transport
+        let asking = Task { try await line.values(over: transport) }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(seconds))
+            asking.cancel()
+        }
+        defer { limit.cancel() }
+        let answer = try? await withTaskCancellationHandler { try await asking.value } onCancel: { asking.cancel() }
+        // The pairing may have changed meanwhile.
+        guard link?.line === line else { return nil }
+        if let answer { heard = (answer, now()) }
+        guard let heard, (0..<Self.valuesAge).contains(now().timeIntervalSince(heard.at)) else { return nil }
+        return heard.values
+    }
+
     /// Changes the pairing after ending what is on its way, so that nothing of the old one touches the store later.
     private func replacePairing(_ change: () throws -> Void) async throws {
         isSwapping = true
@@ -191,7 +220,7 @@ public actor HomeService {
             task.cancel()
             await task.value
         }
-        link = nil
+        (link, heard) = (nil, nil)
         try change()
         save()
     }
@@ -199,12 +228,7 @@ public actor HomeService {
     private func exchange(_ source: Source) async {
         guard let pairing, !Task.isCancelled else { return }
         do {
-            // Kept, because a new one reports the commands under way as interrupted.
-            if link?.store !== source.store {
-                link = (source.store, try HomeLink(store: source.store, pairing: pairing,
-                                                   now: { [now] in Int(now().timeIntervalSince1970) }))
-            }
-            guard let line = link?.line else { return }
+            let line = try line(for: source.store, pairing)
             try await line.choose(kinds)
             var hasResults = true
             // A second round reports what became of the commands.
@@ -224,6 +248,14 @@ public actor HomeService {
             memory.state = .needsAttention(.appFault)
             save()
         }
+    }
+
+    /// Kept, because a new one reports the commands under way as interrupted.
+    private func line(for store: WatchStore, _ pairing: Pairing) throws -> HomeLink {
+        if let link, link.store === store { return link.line }
+        let line = try HomeLink(store: store, pairing: pairing, now: { [now] in Int(now().timeIntervalSince1970) })
+        link = (store, line)
+        return line
     }
 
     private func note(_ outcome: Outcome) {

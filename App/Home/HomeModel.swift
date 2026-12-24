@@ -1,7 +1,9 @@
 import AppCore
+import Faces
 import Foundation
 import HomeLink
 import Observation
+import UIKit
 import UserNotifications
 
 /// Home Assistant as the screens see it.
@@ -91,6 +93,20 @@ final class HomeModel {
             }
             await refresh()
         }
+    }
+
+    /// The marked values of the home, for the watch face and its pictures. Nil when not paired, or while Home Assistant
+    /// does not answer. Their names and readings never go into the journal.
+    func faceValues() async -> [FaceHome]? {
+        guard let source = await LinkModel.shared.homeSource() else { return nil }
+        return await service.values(from: source)?.map { FaceHome(id: $0.id, name: $0.name, text: $0.text) }
+    }
+
+    /// LibreWatch's page in Home Assistant: in its app, else in the browser.
+    func openIntegration() async {
+        let page = "config/integrations/integration/librewatch"
+        if let link = URL(string: "homeassistant://navigate/\(page)"), await UIApplication.shared.open(link) { return }
+        if let web = await service.webAddress { await UIApplication.shared.open(web.appending(path: page)) }
     }
 
     private func refresh() async {

@@ -252,6 +252,19 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         work()
     }
 
+    /// On `filing`, because the calendar can take a moment.
+    private func answerFace(_ request: WebRequest, home: [FaceHome]) {
+        filing.async { [self, number = conversationNumber] in
+            let event = PhoneCalendar.next().map { FaceValues.Event(at: $0.minuteOfDay, name: $0.title) }
+            let answer = faces.answer(request, values: FaceValues(event: event, home: home))
+            queue.async { [self] in
+                guard number == conversationNumber else { return }
+                keeper.answerWeb(request, with: answer, now: Self.now)
+                work()
+            }
+        }
+    }
+
     private func answerFind(_ isRinging: Bool) {
         finding?.resume(returning: isRinging)
         finding = nil
@@ -326,15 +339,22 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                 }
             }
         case .web(let request) where URL(string: request.address)?.host() == FaceShelf.host:
-            // On `filing`, because the calendar can take a moment.
-            filing.async { [self, number = conversationNumber] in
-                let event = PhoneCalendar.next().map { FaceValues.Event(at: $0.minuteOfDay, name: $0.title) }
-                let answer = faces.answer(request, values: FaceValues(event: event))
-                queue.async { [self] in
-                    guard number == conversationNumber else { return }
-                    keeper.answerWeb(request, with: answer, now: Self.now)
-                    work()
+            // A face that shows a value of the home has it asked for first; the watch waits a few seconds.
+            if faces.holdsHome {
+                Task { [self, number = conversationNumber] in
+                    await withBackgroundTime("Watch face") { [self] in
+                        let start = Date.now
+                        let home = await HomeModel.shared.faceValues() ?? []
+                        let seconds = Date.now.timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))
+                        report(.note("Watch face: \(home.count) values of the home after \(seconds) s"))
+                        queue.async { [self] in
+                            guard number == conversationNumber else { return }
+                            answerFace(request, home: home)
+                        }
+                    }
                 }
+            } else {
+                answerFace(request, home: [])
             }
         case .web(let request):
             // Here and now, with no network: it has to work in a moment of background time.

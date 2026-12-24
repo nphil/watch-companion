@@ -41,6 +41,7 @@ open class UIImage: NSObject, @unchecked Sendable {
         withName name: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil
     ) -> UIBackgroundTaskIdentifier { .invalid }
     open func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {}
+    open func open(_ url: URL) async -> Bool { false }
 }
 
 public struct UIBackgroundTaskIdentifier: Equatable, Sendable {

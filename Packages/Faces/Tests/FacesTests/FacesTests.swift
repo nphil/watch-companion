@@ -77,10 +77,10 @@ private final class PretendWatch {
 
     /// Whether a face came.
     @discardableResult
-    func ask(_ shelf: FaceShelf, event: FaceValues.Event? = nil) -> Bool {
+    func ask(_ shelf: FaceShelf, event: FaceValues.Event? = nil, home: [FaceHome] = []) -> Bool {
         let request = WebRequest(id: 1, address: "https://face.invalid/1/now?face=\(face)&build=\(build)")
         values = nil
-        guard case .text(let text) = shelf.answer(request, values: FaceValues(event: event)), let data = Data(base64Encoded: text) else { return false }
+        guard case .text(let text) = shelf.answer(request, values: FaceValues(event: event, home: home)), let data = Data(base64Encoded: text) else { return false }
         var rest = [UInt8](data)[3...], hasFace = false
         while let kind = rest.popFirst() {
             let length = Int(rest.removeFirst()) << 8 | Int(rest.removeFirst()), body = Array(rest.prefix(length))
@@ -209,6 +209,35 @@ struct FaceShelfTests {
             #expect(!slot.name.isEmpty && !FaceShelf.values(of: slot).isEmpty)
             #expect(!FaceShelf.values(of: slot).contains { $0.hasPrefix("home") })
         }
+    }
+
+    @Test func aValueOfTheHomeIsKeptByItsIDAndToldUnderAWatchWord() throws {
+        let shelf = open()
+        let digits = try #require(shelf.designs.first { $0.id == "digits" })
+        let line = try #require(digits.slots.first { $0.takesHome })
+        shelf.set(FaceValue.home("garage"), in: line.id, of: "digits")
+        #expect(shelf.choices(for: digits).slots[line.id] == "home:garage")
+        #expect(!shelf.holdsHome)  // not the face for the watch yet
+        shelf.use("digits")
+        #expect(shelf.holdsHome)
+        let numbered = shelf.choices(for: digits).numbered(digits)
+        #expect(numbered.choices.slots[line.id] == "home1")
+        #expect(numbered.home == ["garage"])
+
+        let watch = PretendWatch()
+        let home = [FaceHome(id: "inside", name: "Inside", text: "68°"), FaceHome(id: "garage", name: "Garage", text: "Shut")]
+        watch.ask(shelf, home: home)
+        let garage: [UInt8] = [1, 40, 6, 6] + [UInt8]("Garage".utf8)
+        let shut: [UInt8] = [4] + [UInt8]("Shut".utf8)
+        #expect(watch.values == garage + shut)
+        watch.ask(shelf, home: [FaceHome(id: "garage", name: "Garage")])
+        let unknown: [UInt8] = [2] + [UInt8]("--".utf8)
+        #expect(watch.values?.suffix(3).elementsEqual(unknown) == true)
+        // Not offered any more, or no answer from the home: taken back.
+        watch.ask(shelf, home: [home[0]])
+        #expect(watch.values == [0])
+        watch.ask(shelf)
+        #expect(watch.values == nil)
     }
 
     @Test func otherAddressesAreNotAnswered() {

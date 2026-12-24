@@ -18,6 +18,12 @@ public struct FaceData: Codable, Equatable, Sendable {
         public init(_ city: FaceCity) { (name, offset) = (city.name, city.offset) }
     }
 
+    /// A value of the home, for `home1` and its like.
+    public struct Home: Codable, Hashable, Sendable {
+        public var name, value: String
+        public init(_ home: FaceHome) { (name, value) = (home.name, home.shown) }
+    }
+
     public struct Units: Codable, Equatable, Sendable {
         var elevation, temperature, distance: String
         public init(isImperial: Bool, isFahrenheit: Bool) {
@@ -67,7 +73,6 @@ public struct FaceData: Codable, Equatable, Sendable {
     public var event: Event? = Event(at: 630, name: "Dentist")
     public var messages = 2
     public var alarms = 1
-    public var home: [String] = []
     /// Minutes from UTC.
     public var utcOffset = 0
     public var zone: Zone?

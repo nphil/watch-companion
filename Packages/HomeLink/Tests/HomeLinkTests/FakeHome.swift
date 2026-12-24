@@ -57,9 +57,15 @@ actor FakeHome: Transport {
     /// The bodies it took, and all it was sent.
     var taken: [Data] = [], heard: [Data] = []
     var hosts: [String] = []
+    /// The marked values, nil for a LibreWatch from before there were any.
+    var values: [[String: Any]]? = []
+    var timeouts: [Double?] = []
 
     func set(mood: [Mood]) { self.mood = mood }
     func set(limit: Int) { self.limit = limit }
+    func mark(_ values: [(id: String, name: String, text: String?)]?) {
+        self.values = values?.map { ["id": $0.id, "name": $0.name, "text": $0.text ?? NSNull()] }
+    }
     func set(dead: Set<String>) { deadHosts = dead }
     func ask(_ id: String, expiresAt: Int) {
         commands.append(["id": id, "type": "message", "created_at": 0, "expires_at": expiresAt, "body": "hi"])
@@ -90,6 +96,7 @@ actor FakeHome: Transport {
     func send(_ outgoing: Outgoing) async throws -> Answer {
         let host = outgoing.url.host()!
         hosts.append(host)
+        timeouts.append(outgoing.timeout)
         guard !deadHosts.contains(host) else { throw URLError(.cannotConnectToHost) }
         heard.append(outgoing.body)
         let mood = self.mood.isEmpty ? .fine : self.mood.removeFirst()
@@ -101,6 +108,11 @@ actor FakeHome: Transport {
         let signature = outgoing.headers["X-LW-Sig"]!
         if outgoing.body.count > limit {
             return try reply(["status": "rejected", "reason": "too_large"], to: signature, time: time)
+        }
+        if body["type"] as? String == "values" {
+            guard let values else { return try reply(["status": "rejected", "reason": "bad_schema"], to: signature, time: time) }
+            taken.append(outgoing.body)
+            return try reply(["status": "ok", "values": values, "commands": commands], to: signature, time: time)
         }
         let finished = Set((body["command_results"] as? [[String: Any]] ?? []).map { $0["id"] as! String })
         var answer = try reply(["status": "ok", "commands": commands.filter { !finished.contains($0["id"] as! String) }],

@@ -65,6 +65,8 @@ public final class FaceShelf: Sendable {
         var choices: [String: FaceChoices] = [:]
         var city: FaceCity?
         var showsCity = false
+        /// The IDs behind `home1`, `home2` … of the chosen face, as it was last written.
+        var home: [String]?
         var wanted: Written?
         /// What the watch said it shows, while that is known byte by byte.
         var there: Written?
@@ -136,7 +138,7 @@ public final class FaceShelf: Sendable {
         var result = FaceChoices(isBlack: own.isBlack ?? design.isBlack)
         for slot in design.slots {
             let values = values(of: slot)
-            let word = own.slots[slot.id].flatMap { values.contains($0) ? $0 : nil }
+            let word = own.slots[slot.id].flatMap { values.contains($0) || slot.takesHome && FaceValue.homeID($0) != nil ? $0 : nil }
                 ?? values.first { !state.missing.contains($0) } ?? values.first
             if let word { result.slots[slot.id] = word }
         }
@@ -161,6 +163,9 @@ public final class FaceShelf: Sendable {
     }
 
     // MARK: The face for the watch
+
+    /// The chosen face shows values of the home: the answer to the watch should carry them.
+    public var holdsHome: Bool { state.withLock { $0.memory.chosen != nil && $0.memory.home?.isEmpty == false } }
 
     public var status: FaceStatus {
         state.withLock { state in
@@ -208,8 +213,9 @@ public final class FaceShelf: Sendable {
     /// The chosen face as bytes, with a new number when they are not what they were.
     private static func write(_ state: inout State) {
         guard let id = state.memory.chosen, let design = state.designs.first(where: { $0.id == id }) else { return }
-        let choices = choices(for: design, state)
+        let (choices, home) = choices(for: design, state).numbered(design)
         state.memory.showsCity = choices.slots.values.contains("zone")
+        state.memory.home = home
         guard let payload = try? Data(design.payload(choices, is12Hour: state.is12Hour)),
               state.memory.wanted?.payload != payload else { return }
         if let there = state.memory.there, there.payload == payload {
@@ -235,7 +241,8 @@ public final class FaceShelf: Sendable {
     // MARK: The watch
 
     /// Answers `https://face.invalid/1/now?face=<id>.<number>&build=<n>`: the chosen face if the watch shows another, and
-    /// what only the phone knows. 404 when there is nothing to say. Takes milliseconds and no network.
+    /// what only the phone knows. 404 when there is nothing to say. Takes milliseconds and no network: ask for the values
+    /// of the home before, where `holdsHome`.
     public func answer(_ request: WebRequest, values: FaceValues = FaceValues(), now: Date = .now) -> WebAnswer {
         guard let parts = URLComponents(string: request.address), parts.host?.lowercased() == Self.host,
               parts.path == "/1/now" else { return .status(404) }
@@ -247,10 +254,12 @@ public final class FaceShelf: Sendable {
             let face = Self.face(for: report, &state.memory)
             var values = values
             if state.memory.showsCity { values.city = state.memory.city ?? .usual }
-            let isTelling = !values.isEmpty || state.memory.hasValues
-            state.memory.hasValues = !values.isEmpty
+            let told = try? values.payload(home: state.memory.home ?? [])
+            let hasValues = told?.first.map { $0 > 0 } ?? false
+            let isTelling = hasValues || state.memory.hasValues
+            state.memory.hasValues = hasValues
             guard face != nil || isTelling else { return }
-            bytes = FaceAnswer.bytes(design: face, values: isTelling ? try? values.payload() : nil)
+            bytes = FaceAnswer.bytes(design: face, values: isTelling ? told : nil)
         }
         return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
     }

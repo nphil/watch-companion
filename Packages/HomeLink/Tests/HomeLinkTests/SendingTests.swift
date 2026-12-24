@@ -131,6 +131,37 @@ struct SendingTests {
 struct CommandTests {
     let now = unixMidnight
 
+    @Test func askingForValuesTakesNoCommandAndReportsNothing() async throws {
+        let scratch = try Scratch(), home = FakeHome(), time = now
+        let link = try HomeLink(store: scratch.store, pairing: pairing, now: { time })
+        _ = try await link.sync(device: device, over: home)
+        await home.ask("one", expiresAt: now + 60)
+        #expect(try await link.sync(device: device, over: home).commands.map(\.id) == ["one"])
+        try await link.finished("one", .done)
+        await home.ask("two", expiresAt: now + 60)
+
+        await home.mark([(id: "a", name: "Garage", text: "Closed"), (id: "b", name: "Outside", text: nil)])
+        #expect(try await link.values(over: home) == [HomeValue(id: "a", name: "Garage", text: "Closed"),
+                                                     HomeValue(id: "b", name: "Outside")])
+        #expect(await home.heard.last.map { String(decoding: $0, as: UTF8.self) } == #"{"v":1,"type":"values"}"#)
+        #expect(await home.timeouts.last == .some(HomeLink.valuesTryTime))
+
+        // The result still travels, and the new command is still handed out.
+        let verdict = try await link.sync(device: device, over: home)
+        #expect(verdict.commands.map(\.id) == ["two"])
+        let reports = json(await home.taken).last?["command_results"] as? [[String: Any]]
+        #expect(reports?.map { $0["id"] as? String } == ["one"])
+    }
+
+    @Test func anOlderLibreWatchHasNoValuesAndAHomeOutOfReachIsNoAnswer() async throws {
+        let scratch = try Scratch(), home = FakeHome(), time = now
+        let link = try HomeLink(store: scratch.store, pairing: pairing, now: { time })
+        await home.mark(nil)
+        #expect(try await link.values(over: home) == [])
+        await home.set(dead: ["outside.test", "inside.test"])
+        #expect(try await link.values(over: home) == nil)
+    }
+
     @Test func eachCommandIsDoneOnce() async throws {
         let scratch = try Scratch(), home = FakeHome(), time = now
         func link() throws -> HomeLink { try HomeLink(store: scratch.store, pairing: pairing, now: { time }) }

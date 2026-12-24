@@ -124,6 +124,17 @@ public struct Verdict: Equatable, Sendable {
     public var actionsChanged = false
 }
 
+/// A value of the home the person marked in LibreWatch, for the watch face.
+public struct HomeValue: Codable, Equatable, Sendable, Identifiable {
+    /// Stays when the entity is renamed.
+    public var id: String
+    public var name: String
+    /// As a person reads the state in Home Assistant, nil while it is unknown or unavailable.
+    public var text: String?
+
+    public init(id: String, name: String, text: String? = nil) { (self.id, self.name, self.text) = (id, name, text) }
+}
+
 struct Reply: Decodable {
     var status: String
     var reason: String?
@@ -132,11 +143,12 @@ struct Reply: Decodable {
     var commands: [Command]?
     var actionsRev: String?
     var items: [HomeAction]?
+    var values: [HomeValue]?
     var result: String?
     var item: HomeAction?
 
     enum CodingKeys: String, CodingKey {
-        case status, reason, detail, commands, items, result, item
+        case status, reason, detail, commands, items, values, result, item
         case replyTo = "reply_to"
         case actionsRev = "actions_rev"
     }
@@ -149,13 +161,15 @@ public struct Outgoing: Sendable {
     public var body: Data
     /// Whether it goes to the address inside the home network.
     public var isInternal: Bool { ticket.isInternal }
+    /// The seconds this try may wait for an answer, nil for the transport's usual.
+    public var timeout: Double?
     var ticket: Ticket
 }
 
 /// What is needed to judge the answer.
 struct Ticket: Sendable {
     /// `question` asks for the action list only to see who answers.
-    enum Kind: String { case hello, batch, ping, actions, action, question }
+    enum Kind: String { case hello, batch, ping, actions, action, values, question }
 
     var kind: Kind
     var signature: String

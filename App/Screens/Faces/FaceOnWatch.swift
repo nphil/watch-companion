@@ -100,12 +100,18 @@ struct FeedsFaces: ViewModifier {
         var isOn: Bool
         var hasCalendar: Bool
         var percent: Int?
+        var isPaired: Bool
+        /// Back from another app, where values of the home may have been marked.
+        var isFront: Bool
     }
 
     var book: Book
 
+    @Environment(\.scenePhase) private var phase
+
     func body(content: Content) -> some View {
-        let cue = Cue(edition: book.edition, isOn: book.takesFaces, hasCalendar: book.hasCalendar, percent: book.watch.battery)
+        let cue = Cue(edition: book.edition, isOn: book.takesFaces, hasCalendar: book.hasCalendar, percent: book.watch.battery,
+                      isPaired: book.watch.home != .notSetUp, isFront: phase == .active)
         let list: URL? = book.faceApp?.offer?.faces
         content
             .task(id: cue) { if cue.isOn { await book.readForFaces() } }
