@@ -1,0 +1,195 @@
+import AppCore
+import AppSources
+import Diagnostics
+import Faces
+import Foundation
+import Observation
+import ScreenData
+
+/// The watch faces as the screens show them. Choosing, writing and answering the watch is `FaceShelf`'s, for the real watch
+/// and the made-up one alike.
+@MainActor
+@Observable
+final class FacesModel {
+    /// Where one face stands, for its button.
+    enum Step: Equatable {
+        case ask
+        /// The watch's half is on its way.
+        case moving(Double)
+        case waitingForWatch
+        /// It goes over once the watch is there.
+        case away
+        /// The watch asks every five minutes.
+        case soon
+        /// The watch never asked: its owner has to pick the app's watch face there, once.
+        case choose
+        case onWatch
+        /// The watch got it several times and still shows another.
+        case refused
+        case failed(AppFailure)
+    }
+
+    /// The watch asks every five minutes. After two of them without a word it shows another watch face.
+    private static let silence: TimeInterval = 11 * 60
+    private static let listAge: TimeInterval = 6 * 3600
+
+    private(set) var designs: [FaceDesign] = []
+    private(set) var status: FaceStatus
+    /// Goes up with every choice: the cue to draw again.
+    private(set) var edition = 0
+    /// Goes up when the painter got new readings.
+    private(set) var dataEdition = 0
+    private(set) var data = FaceData()
+    private(set) var is12Hour = true
+    @ObservationIgnored let painter = FacePainter()
+
+    @ObservationIgnored let shelf: FaceShelf
+    @ObservationIgnored private let web: any Web
+    @ObservationIgnored private let note: (String, LogLevel) -> Void
+    /// Since when the watch is there. Nil while it is away.
+    private var connected: Date?
+    @ObservationIgnored private var loaded: (address: URL, at: Date)?
+
+    init(shelf: FaceShelf, web: any Web, note: @escaping (String, LogLevel) -> Void) {
+        (self.shelf, self.web, self.note) = (shelf, web, note)
+        status = shelf.status
+        let events = shelf.events()
+        take()
+        Task { [weak self] in
+            for await _ in events { self?.take() }
+        }
+    }
+
+    private func take() {
+        let (designs, status) = (shelf.designs, shelf.status)
+        if designs != self.designs { self.designs = designs }
+        if status != self.status {
+            if status.stage != self.status.stage {
+                note("Faces: \(status.stage)", status.stage == .refused ? .problem : .normal)
+            }
+            self.status = status
+        }
+    }
+
+    /// The designs the app came with.
+    static var builtIn: Data {
+        Bundle.main.url(forResource: "list", withExtension: "json").flatMap { try? Data(contentsOf: $0) } ?? Data()
+    }
+
+    // MARK: Reading
+
+    /// The groups in the order of the list, each with its designs.
+    var groups: [(name: String, designs: [FaceDesign])] {
+        var names: [String] = []
+        for design in designs where !names.contains(design.group) { names.append(design.group) }
+        return names.map { name in (name, designs.filter { $0.group == name }) }
+    }
+
+    func design(_ id: String?) -> FaceDesign? { designs.first { $0.id == id } }
+
+    /// The face the watch shows, nil when that is not known: the app's watch face may be gone from it.
+    func shown(_ app: ListedApp?) -> FaceDesign? {
+        if let app, app.onWatch == nil { return nil }
+        return design(status.shown)
+    }
+
+    func choices(for design: FaceDesign) -> FaceChoices {
+        _ = edition
+        return shelf.choices(for: design)
+    }
+
+    var city: FaceCity {
+        _ = edition
+        return shelf.city
+    }
+
+    func order(_ design: FaceDesign, minute: Double) -> FaceOrder {
+        FaceOrder(design: design, choices: choices(for: design), is12Hour: is12Hour, minute: Int(minute.rounded(.down)),
+                  data: dataEdition)
+    }
+
+    /// `app` is the watch's half, as the page Apps lists it; nil when only the watch tells of it.
+    func step(of id: String, app: ListedApp?, now: Date) -> Step {
+        guard status.chosen == id else { return .ask }
+        switch app?.button {
+        case .moving(let share): return .moving(share)
+        case .waiting: return .waitingForWatch
+        case .get: return .ask
+        case .failed(let failure) where app?.onWatch == nil: return .failed(failure)
+        default: break
+        }
+        switch status.stage {
+        case .none: return .ask
+        case .onWatch: return .onWatch
+        case .refused: return .refused
+        case .waiting: break
+        }
+        guard let connected else { return .away }
+        guard let asked = status.asked else { return .choose }
+        let isSilent = min(now.timeIntervalSince(asked), now.timeIntervalSince(connected)) > Self.silence
+        return isSilent ? .choose : .soon
+    }
+
+    // MARK: What the screens do
+
+    func use(_ id: String) {
+        note("Faces: \(id) chosen", .normal)
+        change { $0.use(id) }
+    }
+
+    func stop() { change { $0.use(nil) } }
+
+    /// The watch's half goes on the watch anew: what an earlier one said counts no more.
+    func startsOver() { change { $0.forgetWatch() } }
+
+    func set(_ word: String, in slot: String, of design: String) { change { $0.set(word, in: slot, of: design) } }
+    func set(isBlack: Bool, of design: String) { change { $0.set(isBlack: isBlack, of: design) } }
+
+    func set(city: FaceCity) {
+        change { $0.set(city: city) }
+        var data = data
+        data.zone = FaceData.Zone(city)
+        take(data)
+    }
+
+    private func change(_ body: (FaceShelf) -> Void) {
+        body(shelf)
+        edition += 1
+        take()
+    }
+
+    /// How the iPhone writes times, and whether it can name the next event.
+    func follow(is12Hour: Bool, hasCalendar: Bool) {
+        self.is12Hour = is12Hour
+        change { $0.set(is12Hour: is12Hour, missing: hasCalendar ? [] : ["event"]) }
+    }
+
+    func take(_ data: FaceData) {
+        var data = data
+        data.zone = data.zone ?? FaceData.Zone(shelf.city)
+        guard dataEdition == 0 || data != self.data else { return }
+        self.data = data
+        Task {
+            await painter.take(data)
+            dataEdition += 1
+        }
+    }
+
+    /// The source's designs, unless they were read a short while ago.
+    func load(_ address: URL?) async {
+        guard let address, loaded?.address != address || loaded.map({ Date.now.timeIntervalSince($0.at) > Self.listAge }) == true
+        else { return }
+        loaded = (address, .now)
+        do {
+            try await shelf.load(from: address, over: web)
+        } catch {
+            loaded = nil
+            note("Faces: designs not read", .problem)
+        }
+        take()
+    }
+
+    func watch(isThere: Bool) {
+        if isThere { connected = connected ?? .now } else { connected = nil }
+    }
+}

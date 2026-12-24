@@ -2,7 +2,6 @@
 import Foundation
 import UIKit
 
-public typealias CFData = NSData
 public typealias CFString = NSString
 public typealias CFDictionary = NSDictionary
 public final class CGImageSource {}

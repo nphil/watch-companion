@@ -263,6 +263,14 @@ final class AppsModel {
     // MARK: Maps
 
     static let outland = "outland"
+    /// The watch's half of the faces.
+    static let faces = "faces"
+
+    /// The app that works with a part of this one: the one on the watch, else the first a source offers.
+    func app(for feature: String) -> ListedApp? {
+        if let app = list.installed.first(where: { $0.offer?.feature == feature }) { return app }
+        return sources.lazy.flatMap(\.apps).first { $0.feature == feature }.flatMap { list.app($0.id) }
+    }
 
     func loadCatalog(_ address: URL) async {
         failedCatalogs.remove(address)

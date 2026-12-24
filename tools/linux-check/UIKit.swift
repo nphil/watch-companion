@@ -3,10 +3,18 @@
 public struct ImageResource: Hashable, Sendable {
     public static let pickerWatch = ImageResource()
 }
+public typealias CFData = NSData
+public final class CGDataProvider { public init?(data: CFData) {} }
+public final class CGColorSpace { public init?(name: String) {}; public static let sRGB = "sRGB" }
+public struct CGBitmapInfo: Sendable { public init(rawValue: UInt32) {} }
+public enum CGColorRenderingIntent: Sendable { case defaultIntent }
 public final class CGImage: Sendable {
+    public init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace,
+                 bitmapInfo: CGBitmapInfo, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool,
+                 intent: CGColorRenderingIntent) {}
     public var alphaInfo: CGImageAlphaInfo { .none }
 }
-public enum CGImageAlphaInfo: Sendable { case none, noneSkipFirst, noneSkipLast, last }
+public enum CGImageAlphaInfo: UInt32, Sendable { case none, premultipliedLast, noneSkipFirst, noneSkipLast, last }
 
 open class UIImage: NSObject, @unchecked Sendable {
     public convenience init(resource: ImageResource) { self.init() }

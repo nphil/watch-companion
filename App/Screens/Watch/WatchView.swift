@@ -1,9 +1,10 @@
 import AppCore
+import Faces
 import ScreenData
 import SwiftUI
 import WatchLink
 
-/// The watch itself: its battery, finding it, where its data goes, its settings, and what it runs.
+/// The watch itself: its face, its battery, finding it, where its data goes, its settings, and what it runs.
 struct WatchView: View {
     var book: Book
     var link: LinkModel
@@ -16,9 +17,13 @@ struct WatchView: View {
     @State private var answer: String?
     @State private var asksToRemove = false
     @State private var path: [Page] = []
+    /// The picture of the face is there.
+    @State private var isDrawn = false
+    @Namespace private var zoom
 
     enum Page: Hashable {
-        case battery, home, health, test, logs
+        case battery, home, health, test, logs, faces, city
+        case face(String)
         case settings(SettingsAddress, title: String)
         case choices(page: Int, row: Int)
     }
@@ -31,7 +36,8 @@ struct WatchView: View {
             .task { book.refreshCalendar() }
             .task(id: book.edition) { await load() }
             .task { await showAsked() }
-            .settles("watch", when: isRead)
+            .modifier(FeedsFaces(book: book))
+            .settles("watch", when: isRead && (isDrawn || !book.takesFaces))
     }
 
     // Cut small, with the types written out: in one piece Apple's compiler gives up on this page.
@@ -67,7 +73,12 @@ struct WatchView: View {
     private var head: some View {
         let watch: Book.Watch = book.watch
         PageTitle(watch.name).padding(.bottom, 18)
-        BatteryHead(watch: watch, battery: battery) { path.append(.battery) }
+        if book.takesFaces {
+            WatchHead(book: book, battery: battery, openFaces: { path.append(.faces) },
+                      openBattery: { path.append(.battery) }, drawn: { isDrawn = true })
+        } else {
+            BatteryHead(watch: watch, battery: battery) { path.append(.battery) }
+        }
         FindButton(isAway: !watch.isConnected, ringingUntil: watch.ringingUntil) { find() }
             .padding(.top, 22)
     }
@@ -124,6 +135,9 @@ struct WatchView: View {
     private func destination(_ page: Page) -> some View {
         switch page {
         case .battery: batteryPage
+        case .faces: FacesView(book: book, zoom: zoom)
+        case .face(let id): facePage(id)
+        case .city: CityList(book: book)
         case .home: HomeView(book: book, home: home)
         case .health: HealthView(book: book, health: health)
         case .test: TestView(link: link, trial: link.trial)
@@ -137,6 +151,14 @@ struct WatchView: View {
     private var batteryPage: some View {
         if let battery {
             BatteryView(page: battery, percent: book.watch.battery, words: book.words, today: book.today)
+        }
+    }
+
+    @ViewBuilder
+    private func facePage(_ id: String) -> some View {
+        if let design: FaceDesign = book.faces.design(id) {
+            FaceView(book: book, design: design) { path.append(.city) }
+                .navigationTransition(.zoom(sourceID: id, in: zoom))
         }
     }
 
@@ -189,6 +211,8 @@ struct WatchView: View {
         case "choices":
             book.settings.open(address)  // the page below never appears here, so it would not ask
             path = [system, .choices(page: address.page, row: SampleSettings.longChoice)]
+        case "faces": path = [.faces]
+        case "face", "facevalues", "facesending", "facefirst": path = [.faces, .face(SampleFaces.asked)]
         case "home": path = [.home]
         case "health": path = [.health]
         case "test": path = [.test]
@@ -240,53 +264,6 @@ private struct WatchSays: ViewModifier {
     @ViewBuilder
     private func words(_ message: SettingsMessage) -> some View {
         if let text: String = message.text { Text(text) }
-    }
-}
-
-/// The percentage in its ring, and beside it how long that lasts once the app knows.
-private struct BatteryHead: View {
-    var watch: Book.Watch
-    var battery: BatteryPage?
-    var open: () -> Void
-
-    var body: some View {
-        let fact = watch.isSyncing ? "Syncing" : watch.isConnecting ? "Connecting" : watch.isConnected ? nil : "Not connected"
-        if let battery {
-            Button(action: open) {
-                HStack(spacing: 24) {
-                    ring
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(battery.daysLeft == 1 ? "1 day left" : "\(battery.daysLeft) days left")
-                            .font(.head(29, like: .title)).foregroundStyle(Color.ink).titleSize()
-                        if let fact { Text(fact).foregroundStyle(Color.ink2) }
-                    }
-                    Spacer(minLength: 0)
-                    Chevron().padding(.trailing, 16)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(PressStyle())
-        } else {
-            VStack(spacing: 12) {
-                ring
-                if let fact { Text(fact).foregroundStyle(Color.ink2) }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private var ring: some View {
-        if let percent = watch.battery {
-            ZStack {
-                Circle().stroke(Color.raised, lineWidth: 12)
-                Circle().trim(from: 0, to: Double(percent) / 100)
-                    .stroke(Color.energy, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(percent)%").font(.figure(24, .semibold)).foregroundStyle(Color.ink)
-            }
-            .frame(width: 84, height: 84).padding(10)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Battery").accessibilityValue("\(percent)%")
-        }
     }
 }
 

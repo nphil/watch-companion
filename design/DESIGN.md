@@ -150,7 +150,8 @@ A failure stands on the button in two or three words with an arrow to try again:
 ## Watch
 One page, no segments: what you check first, then what you do now, then everything you can set, in one plain list where nothing is hidden.
 1. **Title**: the watch's own name, exactly as it reports it. With more than one watch it carries a small arrow and opens the list (see A second watch).
-2. **Battery**: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands alone in the middle and opens nothing.
+2. **The watch**, as a live picture with the face it shows and that face's name; it opens **Faces**. While the shown face is not known, "Faces" stands under it. A watch without our faces has no picture.
+   **Battery** beside it: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands without words and opens nothing.
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
 4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock.
 5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, below the name when both do not fit, and follows a change at once. **Notifications** says what comes through, in the watch's words: "Calls, Texts, Apps", or "Off". No row leads to a page with nothing to set. The rows are kept from last time; without the watch they are dimmed like Find watch.
@@ -162,6 +163,25 @@ A change is made at once on the phone and sent by itself. If the watch refuses o
 
 **Battery:** day by day from the last charge to the day it runs out, dotted after today, with gold bars under it for how much light the solar cell saw each day. The watch gives no charge for that light, so the bars carry no number. A finger shows any day. Then Daily use.
 **Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Numbers, durations, times, dates and heights are picked on wheels on a sheet, texts typed in a system dialog, an action may ask first with the watch's words; long choices have their own page. A page without rows shows only what the watch says ("No Settings"). A page the watch crashed on is never asked again until it has new software, and its row leaves. Alarms and Watch face get their own pages later; until then they open like the rest. Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it.
+
+### Faces
+**Faces:** every face as the watch would draw it now, two in a row, in the groups Evening, Outdoor, Digital, Classic. Under each its name, and "On watch" with a check, or "Waiting" with a gold clock. A touch opens it, growing out of its picture.
+
+**One face:** large at the top. Every value that can be changed has a soft outline; a touch opens a list over the lower half with what can stand there, each with its present reading. The list stays open, the picture above changes at once, and a touch on another outline changes the list. Under the picture black or white, then the one button **Use this face**, then the same places as rows (the way for VoiceOver), and **City** while a second city is on the face.
+
+| The button | When |
+|---|---|
+| Use this face | another face is chosen |
+| 40%, Waiting for watch, with a cross | the watch's half is being installed, the first time |
+| Sends when connected | the watch is away |
+| Within 5 minutes | the watch gets it when it next asks: it does so every five minutes |
+| Choose it on watch | it has not asked for eleven minutes, or never. Under the button stands how, once: "Hold MENU, then Watch Face, …" |
+| On watch | the watch said so |
+| Not accepted | it still shows another after several tries; a touch tries again |
+
+There is no spinner: nothing turns for five minutes. A change of the face on the watch goes there by itself.
+
+**The picture** is made by the watch's own drawing rules, 176 x 176 pixels, always a whole number of screen pixels for each, never smoothed. Paper `#D6DBCD`, ink `#141614`: the display reflects, so it is never pure white. Case `#0C0B12` with rim `#35324A` in both appearances. It is drawn again once a minute and when a choice changes, with a cross-fade of 0.15 s; the old picture stays until the new one is there. Readings are the real ones; what the phone does not know (weather, elevation) shows a likely value. The outlines take the accent that suits the face's ground, not the page's.
 
 ### Home Assistant
 1. **One line**: "Connected" with the time of the last delivery, or "Not connected, since 8:41 AM" with **Try again** under it, which says "Connecting" and then the new time.
@@ -227,6 +247,8 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Battery percentage | live | no ring until the first answer |
 | Days left, Empty, Daily use, the chart | computed from our own battery record | the ring stands alone and opens nothing |
 | Solar bars | watch file (light, not charge) | a lower chart without them |
+| The watch with its face, Faces | own app on the watch: on it, or offered by a source | the battery stands alone |
+| Next event on a face | the iPhone's calendar, switched on by choosing it | the value leaves the list while iOS refuses |
 | Find watch | live | the button leaves |
 | Ring this iPhone (asked on the watch) | own app: iOS's alarm, else a notification | always there |
 | Sync rows, Send | own app | always there |
@@ -317,6 +339,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
+| Faces | Evening, Outdoor, Digital, Classic; On watch, Waiting; Use this face, Within 5 minutes, Sends when connected, Choose it on watch, Not accepted; Hold MENU, then Watch Face, and the app's name; City; Black, White; the values: Heart rate, Energy, Steps, Moon, Next event, Second city, Nothing and so on |
 | Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
@@ -332,6 +355,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 |---|---|
 | Tab bar | system `TabView`, four or three tabs, badge on Apps |
 | Pages | `NavigationStack`, large titles; an activity opens with a zoom transition from its ring |
+| Watch face | `Image` without interpolation from `FacePainter`; lazy grid, zoom transition to one face; the values in a system sheet at half height that lets touches through to the picture |
 | Ring | own view as described; one observable time value that Today's parts read |
 | Activity ring | the same drawing code; the touch area is the outer ring only |
 | The rest of the day | own sheet over Today with two stops; a system sheet would cover the tab bar |

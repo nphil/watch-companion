@@ -87,3 +87,11 @@ add-map-large -sample normal -page addmap text=accessibility-large
 app-updating -sample normal -page app.60
 apps-away -sample away -page apps
 apps-fresh -sample fresh -page apps
+faces-dark -sample normal -page faces
+faces-light -sample normal -page faces look=light
+face-dark -sample normal -page face
+face-light -sample normal -page face look=light
+face-large -sample normal -page face text=accessibility-large
+face-values -sample normal -page facevalues
+face-sending -sample normal -page facesending
+face-first -sample normal -page facefirst

@@ -55,6 +55,8 @@ struct WatchKind: Sendable {
     let appStore: AppStoreAddresses?
     /// Nil for a brand whose watches take no routes.
     let routes: RouteFiles?
+    /// How to put a watch face on the watch by hand, in one line, for the app of this name.
+    let faceHint: @Sendable (String) -> String
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The
     /// ones the watch may take badly come last.
     let pagesForReport: [Int]

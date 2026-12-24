@@ -39,8 +39,8 @@ writes it from the owner's own apps.
 ```
 
 `kind`: `app`, `face`, `field`, `widget`, `audio`. `watches`: the makers' product numbers the file was built for.
-`feature` names a part of the phone's app that works with it (`outland`), `maps` its list of maps
-(`Packages/Outland`). The newest version comes first. Entries that make no sense are left out.
+`feature` names a part of the phone's app that works with it (`outland`, `faces`), `maps` its list of maps
+(`Packages/Outland`), `faces` its list of watch face designs (`Packages/Faces`). The newest version comes first. Entries that make no sense are left out.
 
 ```sh
 ~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/AppSources --scratch-path "$CODY_SCRATCH/as"

@@ -1,0 +1,37 @@
+# Faces
+
+The phone's half of the watch faces: which designs there are, what a person chose for each, and the bytes the watch draws
+from. Swift and Foundation; builds on Linux; names no brand of watch.
+
+What a design is and what goes over to the watch is described in `watch/face/FORMAT.md` of the notes repository. **Change
+it there first**, then here and in the watch app.
+
+```swift
+let shelf = FaceShelf(folder: folder, builtIn: list)      // one per app; `list` is Resources/Faces/list.json
+try await shelf.load(from: app.faces, over: web)          // OfferedApp.faces of AppSources; kept, replaces the built-in ones
+shelf.designs                                             // [FaceDesign], without those the watch's app is too old for
+shelf.choices(for: design); shelf.set("moon", in: "window", of: "opera"); shelf.set(isBlack: false, of: "opera")
+FaceShelf.values(of: slot); FaceValue.title("moon")       // what can stand there, and what it is called
+shelf.set(is12Hour: true, missing: ["event"])             // the iPhone's clock, and what the phone cannot give now
+shelf.use("opera"); shelf.status                          // waiting, onWatch, refused; what the watch shows; when it asked
+shelf.answer(request, values: FaceValues(event: next))    // the watch's question
+for await _ in shelf.events() { … }                       // read again
+```
+
+**Wiring it up:** put `FaceShelf.host` into `LinkOptions.webHosts` and answer each `WatchEvent.web(request)` for it. The
+watch asks about every five minutes, only while it shows this watch face, and names the design it shows with its number.
+Nothing can be pushed.
+
+- The number in a design's bytes is the phone's own (2 to 255): every change of a choice gives a new one, so "on the
+  watch" is exactly what the watch repeats. 1 belongs to the design built into the watch's app.
+- A design sent several times without the watch taking it counts as refused, and is not sent again until it is chosen anew.
+- `FaceBytes` writes the same bytes as `tools/face.mjs`: `Tests/FacesTests/Files/bytes.json` has every design with
+  several choices.
+- `FaceData` is what a picture shows, in the picture engine's words, with a likely value for all the phone does not know.
+
+`Resources/Faces` (engine, fonts, designs), the font's licence and the test file come from the notes repository and are
+never edited here: `node watch/face/tools/face.mjs app <this checkout>` writes them all.
+
+```sh
+~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Faces --scratch-path "$CODY_SCRATCH/f"
+```

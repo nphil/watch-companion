@@ -39,6 +39,8 @@ packages:
     path: Packages/Outland
   Diagnostics:
     path: Packages/Diagnostics
+  Faces:
+    path: Packages/Faces
 
 targets:
   App:
@@ -51,6 +53,9 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/AppIcon.icon
       - path: Resources/Fonts
+        buildPhase: resources
+      # Written by face.mjs of the notes repository, see Packages/Faces/README.md.
+      - path: Resources/Faces
         buildPhase: resources
       - path: Resources/Licences
         buildPhase: resources
@@ -66,6 +71,7 @@ targets:
       - package: AppSources
       - package: Outland
       - package: Diagnostics
+      - package: Faces
       - package: Garmin
         products: [GarminLink, GarminFiles]
     info:

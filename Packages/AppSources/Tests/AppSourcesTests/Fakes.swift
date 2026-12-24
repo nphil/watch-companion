@@ -84,7 +84,7 @@ final class Street: Sendable {
         web.put(Self.address, Data("""
             {"format":1,"name":"Mine","icon":"icon.png","apps":[
               {"id":"4F1D2C8A-9B7E-4E0D-8A6C-3B5F2E1D0C9B","name":"Outland","kind":"app","feature":"outland","about":"Maps",
-               "maps":"maps/list.json","pictures":["a.png","https://other.example/b.png"],"versions":[\(list)]},
+               "maps":"maps/list.json","faces":"faces/list.json","pictures":["a.png","https://other.example/b.png"],"versions":[\(list)]},
               {"id":"../../etc","name":"Nonsense","versions":[]}]}
             """.utf8))
     }

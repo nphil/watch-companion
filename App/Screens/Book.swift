@@ -1,4 +1,6 @@
 import AppCore
+import AppSources
+import Faces
 import Foundation
 import HomeLink
 import Observation
@@ -55,6 +57,7 @@ final class Book {
     private var sampleHasCalendar = false
     private var sampleApps: AppsModel?
     private var sampleRoutes: RoutesModel?
+    private var sampleFaces: FacesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
@@ -65,6 +68,13 @@ final class Book {
     var takesApps: Bool { isSample || link.kind.appFile != nil }
     var routes: RoutesModel { sampleRoutes ?? link.routes }
     var takesRoutes: Bool { isSample || link.kind.routes != nil }
+    var faces: FacesModel { sampleFaces ?? link.faces }
+    /// The watch's half of the faces: on the watch, or offered by a source.
+    var faceApp: ListedApp? { apps.app(for: AppsModel.faces) }
+    /// How to pick the app's watch face on the watch, once.
+    var faceHint: String? { faceApp.map { link.kind.faceHint($0.name) } }
+    /// Only for a watch that shows them, or can get what shows them.
+    var takesFaces: Bool { takesApps && (faceApp?.button != nil || faceApp?.onWatch != nil || faces.status.asked != nil) }
     var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : link.dataVersion) }
 
     /// Now, on the watch's clock.
@@ -124,6 +134,9 @@ final class Book {
             sampleApps = await SampleApps.model(state, held: held)
             let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
             sampleRoutes = await SampleRoutes.model(made.pages, state, held: share)
+            let faces = SampleFaces.model(state, apps: sampleApps)
+            faces.follow(is12Hour: words.hasHalves, hasCalendar: sampleHasCalendar)
+            sampleFaces = faces
         }
         sample = made
         preparing = nil
@@ -146,7 +159,7 @@ final class Book {
                                 maker: built.map { "\($0.timeIntervalSince1970)" })
     }
 
-    func stopLookingAround() { (sample, sampleApps, sampleRoutes) = (nil, nil, nil) }
+    func stopLookingAround() { (sample, sampleApps, sampleRoutes, sampleFaces) = (nil, nil, nil, nil) }
 
     // MARK: The watch's settings
 
@@ -158,10 +171,44 @@ final class Book {
 
     func setCalendar(_ isOn: Bool) {
         if isSample { sampleHasCalendar = isOn } else { PhoneCalendar.shared.set(isOn) }
+        faces.follow(is12Hour: words.hasHalves, hasCalendar: isOn)
     }
 
     func refreshCalendar() {
         if !isSample { PhoneCalendar.shared.refresh() }
+    }
+
+    // MARK: Faces
+
+    /// Puts a face on the watch, and before the first one the watch's half that shows it.
+    func use(face id: String) {
+        if let app = faceApp, app.onWatch == nil {
+            faces.startsOver()
+            apps.get(app, isWatchThere: watch.isConnected)
+        }
+        faces.use(id)
+    }
+
+    /// Takes the face back while the watch's half is still on its way.
+    func stopFace() {
+        if let app = faceApp { apps.stop(app.id) }
+        faces.stop()
+    }
+
+    /// New readings for the pictures of the faces.
+    func readForFaces() async {
+        let minute = now, hasCalendar = hasCalendar, isSample = isSample
+        faces.follow(is12Hour: words.hasHalves, hasCalendar: hasCalendar)
+        var data = await read { try FaceData($0, at: minute) } ?? FaceData()
+        data.units = FaceData.Units(isImperial: words.isImperial, isFahrenheit: words.locale.measurementSystem == .us)
+        data.utcOffset = TimeZone.current.secondsFromGMT() / 60
+        if let percent = watch.battery { data.battery = percent }
+        if hasCalendar, !isSample {
+            data.event = await Task.detached { PhoneCalendar.next() }.value.map {
+                FaceData.Event(at: $0.minuteOfDay, name: $0.title)
+            }
+        }
+        faces.take(data)
     }
 
     // MARK: Doing
