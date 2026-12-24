@@ -1,3 +1,4 @@
+import AppCore
 import SwiftUI
 import UserNotifications
 import WatchStore
@@ -30,7 +31,7 @@ struct TestView: View {
         .scrollContentBackground(.hidden).background(Color.ground)
         .task(id: link.dataVersion) {
             readings = await link.read { try Readings($0) }
-            files = await link.read { try $0.fileURLs() } ?? []
+            files = (await link.read { try $0.fileURLs() } ?? []) + WatchFaults(folder: .applicationSupportDirectory).files
         }
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)

@@ -77,6 +77,20 @@ struct FileSyncTests {
         #expect(run.watch.heard.last == Message(.systemEvent, [SystemEvent.syncComplete.rawValue, 0]))
     }
 
+    /// Its reports of apps that crashed and of forced restarts, but none of its other files.
+    @Test func offersWhatWentWrongFirst() {
+        let others: [PretendGarmin.File] = [
+            .init(index: 11, kind: .init(type: 255, subtype: 247), stamp: 110, bytes: Self.content(90, 5)),
+            .init(index: 12, kind: .appFault, stamp: 111, bytes: Self.content(5000, 6)),
+            .init(index: 13, kind: .restart, stamp: 112, bytes: Self.content(300, 7)),
+        ]
+        let run = run(watch(Self.files + others))
+        guard case .started(let pieces) = run.sync.first else { Issue.record("no list"); return }
+        #expect(pieces.map(\.isFault) == [true, true, false, false, false, false, false])
+        #expect(pieces.prefix(2).map(\.name) == ["255-244-111-11.log", "255-245-112-12.log"])
+        #expect(run.received[12] == others[1].bytes && run.received[13] == others[2].bytes && run.received[11] == nil)
+    }
+
     @Test func marksOnlyWhatIsSafelyStored() {
         let wish: @Sendable (WatchPiece) -> PieceWish = { $0.index == 4 ? .have : $0.index == 6 ? .ignore : .fetch }
         #expect(run(watch(), marks: true, wish: wish).marked == [4, 1, 5, 9])

@@ -22,6 +22,12 @@ public struct WatchFile: Hashable, Sendable {
         public static let sleep = fit(49)
         public static let device = fit(58)
         public static let heartRateVariability = fit(68)
+        /// What the watch wrote down about an app that ended with an error, and about a restart it was forced into.
+        public static let appFault = Kind(type: 255, subtype: 244)
+        public static let restart = Kind(type: 255, subtype: 245)
+
+        var isData: Bool { type == 128 }
+        var isFault: Bool { self == .appFault || self == .restart }
     }
 
     public var index: UInt16
@@ -44,8 +50,8 @@ public struct WatchFile: Hashable, Sendable {
 
     /// The file as the app knows it. The name stays while the file grows: that needs no index, which may move.
     public var piece: WatchPiece {
-        WatchPiece(name: "\(kind.type)-\(kind.subtype)-\(stamp)-\(number).fit", size: size, date: PhoneTime.date(stamp),
-                   isSynced: isSynced)
+        WatchPiece(name: "\(kind.type)-\(kind.subtype)-\(stamp)-\(number).\(kind.isData ? "fit" : "log")", size: size,
+                   date: PhoneTime.date(stamp), isSynced: isSynced, isFault: kind.isFault)
     }
 
     package static let list = WatchFile(index: 0, kind: Kind(type: 0, subtype: 0), number: 0, size: 0, stamp: 0)
@@ -178,7 +184,9 @@ package struct FileSync: Sendable {
             return [.report(.received(partial.file.piece, partial.bytes))]
         }
         var steps: [Step] = []
-        for file in WatchFile.files(in: partial.bytes) {
+        let files = WatchFile.files(in: partial.bytes)
+        // Faults first: they are small, and when asking for one ends badly it is clear which one it was.
+        for file in files.filter(\.kind.isFault) + files.filter({ !$0.kind.isFault }) {
             switch wish(file) {
             case .fetch: waiting.append(file)
             case .have where marksSynced && !file.isSynced: steps.append(.mark(file))

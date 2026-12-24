@@ -7,7 +7,9 @@ Linux.
   framing, the reliable channel, messages, control, structured exchange, file sync. No input or output, no clock.
   The channel ends the conversation after 31 seconds without a word from the watch. One that answers but misses
   packets gets them again every second, up to 30 times.
-  It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
+  It offers the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`, and before them what the watch
+  wrote down about faults (`WatchPiece.isFault`, `.log`): 255/244 an app that ended with an error, 255/245 a forced
+  restart. The watch names both kinds among those it hands out; what is in them is not known yet. It also makes the
   watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it. The other way round, the
   watch's "find my phone" (message 5039, one byte: seconds) and its cancel (5040) get the plain acknowledgement and
   come out as `WatchEvent.ringPhone` and `.stopRingingPhone`; ringing is the app's job.

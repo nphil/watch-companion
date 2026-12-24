@@ -44,6 +44,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private var store: WatchStore?
     /// The newest answer about each settings page, for the report.
     private let answers = SettingsAnswers(folder: .applicationSupportDirectory)
+    private let faults = WatchFaults(folder: .applicationSupportDirectory)
     /// Counts the conversations: an answer about a piece is only for the one that sent it.
     private var conversationNumber = 0
     private var lastAwake = -Double.infinity
@@ -273,8 +274,17 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Fetches everything that is not stored yet and leaves the watch as it is.
     private func sync() -> Bool {
         guard let store, keeper.phase == .ready else { return false }
-        keeper.startSync(marksSynced: false, wish: { [store] piece in store.wish(for: piece) }, now: Self.now)
+        keeper.startSync(marksSynced: false, wish: { [store, faults] piece in
+            piece.isFault ? faults.wish(for: piece) : store.wish(for: piece)
+        }, now: Self.now)
         return true
+    }
+
+    /// The journal gets what can be read of it: it is there to find the cause.
+    private func keep(fault piece: WatchPiece, _ bytes: [UInt8]) -> Bool {
+        report(.note("The watch reports a fault: \(piece.name), \(bytes.count) bytes", .problem))
+        for line in WatchFaults.words(bytes) { report(.note("| \(line)")) }
+        return faults.keep(piece, bytes)
     }
 
     /// Connects again and has iOS ask whether the watch may show this phone's notifications.
@@ -382,7 +392,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             }
         case .sync(.received(let piece, let bytes)):
             filing.async { [self, number = conversationNumber] in
-                let isSafe = filed?.keep(piece, bytes) ?? false
+                let isSafe = piece.isFault ? keep(fault: piece, bytes) : filed?.keep(piece, bytes) ?? false
                 if !isSafe { report(.note("Sync: could not store \(piece.name)", .problem)) }
                 queue.async { [self] in
                     guard number == conversationNumber else { return }

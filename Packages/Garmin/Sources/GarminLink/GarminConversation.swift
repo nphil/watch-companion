@@ -194,12 +194,14 @@ public struct GarminConversation: WatchConversation {
         ask(Fields().with(12, Fields().with(3, Fields())))
     }
 
-    /// Offers the watch's FIT files; its other files are of no use to the app.
+    /// Offers the watch's FIT files and its reports of faults; its other files are of no use to the app.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double) {
         guard stage == .ready, sync == nil else { return }
         guard !isSendingFiles else { return nextSync = (marksSynced, wish) }
         nextSync = nil
-        sync = FileSync(resuming: cutOff, marksSynced: marksSynced) { $0.kind.type == 128 ? wish($0.piece) : .ignore }
+        sync = FileSync(resuming: cutOff, marksSynced: marksSynced) {
+            $0.kind.isData || $0.kind.isFault ? wish($0.piece) : .ignore
+        }
         cutOff = nil
         perform(sync?.start(now: now) ?? [])
     }

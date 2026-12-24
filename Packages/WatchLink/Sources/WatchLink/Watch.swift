@@ -37,12 +37,15 @@ public struct WatchPiece: Hashable, Sendable {
     public var date: Date?
     /// Some app fetched it before.
     public var isSynced: Bool
+    /// No data: the watch's own words on something that went wrong there. Such pieces come first.
+    public var isFault: Bool
 
-    public init(name: String, size: Int, date: Date? = nil, isSynced: Bool = false) {
+    public init(name: String, size: Int, date: Date? = nil, isSynced: Bool = false, isFault: Bool = false) {
         self.name = name
         self.size = size
         self.date = date
         self.isSynced = isSynced
+        self.isFault = isFault
     }
 }
 
