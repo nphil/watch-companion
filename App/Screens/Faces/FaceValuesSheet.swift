@@ -16,7 +16,9 @@ struct FaceValuesSheet: View {
             ScrollView { content(chosen) }
                 // The picture of the values of the home shows the end of the list.
                 .defaultScrollAnchor(Show.asked.page == "facehome" ? .bottom : nil)
-                .onAppear { if Show.asked.page != "facehome" { reader.scrollTo(chosen, anchor: .center) } }
+                .onAppear {
+                    if let chosen, Show.asked.page != "facehome" { reader.scrollTo(chosen, anchor: .center) }
+                }
         }
         .background(Color.ground)
         .task { await book.readHomeValues() }
