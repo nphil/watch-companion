@@ -119,6 +119,17 @@ final class AppsModel {
 
     var hasMapsRoom: Bool { shelf != nil }
 
+    /// The apps on their way to the watch, and those that are there.
+    var underWay: [ListedApp] {
+        let installed = list.installed, others = progress.keys.filter { id in !installed.contains { $0.id == id } }
+        return others.sorted().compactMap { id in
+            var app = list.app(id)
+            // The watch's own list comes a moment later.
+            if progress[id] == .installed { app?.button = .installed }
+            return app
+        } + installed
+    }
+
     // MARK: The watch
 
     /// Which watch the list is about.

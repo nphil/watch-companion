@@ -51,10 +51,10 @@ def call(path: str, body: dict | None = None, method: str | None = None, **query
         raise SystemExit(f"{path}: {error.code} {error.read().decode()[:600]}")
 
 
-def app_id() -> str:
-    """Apple's record of the app's identifier, registered if it is missing."""
-    for item in call("bundleIds", **{"filter[identifier]": BUNDLE})["data"]:
-        if item["attributes"]["identifier"] == BUNDLE:
+def app_id(bundle: str = BUNDLE, name: str = "Watch Companion") -> str:
+    """Apple's record of an identifier, registered if it is missing."""
+    for item in call("bundleIds", **{"filter[identifier]": bundle})["data"]:
+        if item["attributes"]["identifier"] == bundle:
             return item["id"]
     return call("bundleIds", {"data": {"type": "bundleIds", "attributes": {
-        "identifier": BUNDLE, "name": "Watch Companion", "platform": "IOS"}}})["data"]["id"]
+        "identifier": bundle, "name": name, "platform": "IOS"}}})["data"]["id"]

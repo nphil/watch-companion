@@ -9,6 +9,8 @@ struct RootView: View {
     /// A watch was met before, and the person is past the connecting page.
     @State private var isIn: Bool
     @State private var place = Place.today
+    /// The page a widget was touched for.
+    @State private var goal: Goal?
 
     private enum Place { case today, activities, apps, watch }
 
@@ -19,26 +21,37 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if book.isSample || isIn {
-                places
-            } else if Show.asked.sample == nil || Show.asked.sample == .new {
-                ConnectView(book: book, link: link, done: enter)
-            } else {
-                Color.ground.ignoresSafeArea()
-            }
+            #if DEBUG
+            if Gallery.isAsked { Gallery(book: book) } else { front }
+            #else
+            front
+            #endif
         }
         .tint(.accent)
         .animation(.easeInOut(duration: 0.25), value: book.isSample || isIn)
         .onChange(of: link.watchID) { if $1 == nil { isIn = false } }
         .onChange(of: link.phase, initial: true) { book.noteConnection() }
         .task { await showAsked() }
-        // A file another app opens in this one, or shares to it. The app's own links are `HomeOffer`'s.
-        .onOpenURL { if $0.isFileURL { book.routes.open($0) } }
+        // A file another app opens in this one or shares to it, or a widget. Pairing links are `HomeOffer`'s.
+        .onOpenURL { url in
+            if url.isFileURL { book.routes.open(url) } else if let goal = Goal(url) { open(goal) }
+        }
+    }
+
+    @ViewBuilder
+    private var front: some View {
+        if book.isSample || isIn {
+            places
+        } else if Show.asked.sample == nil || Show.asked.sample == .new {
+            ConnectView(book: book, link: link, done: enter)
+        } else {
+            Color.ground.ignoresSafeArea()
+        }
     }
 
     private var places: some View {
         TabView(selection: $place) {
-            Tab(value: .today) { TodayView(book: book) } label: {
+            Tab(value: .today) { TodayView(book: book, goal: $goal) } label: {
                 Label("Today", image: "Clock")
             }
             Tab("Activities", image: "Route", value: .activities) { ActivitiesView(book: book) }
@@ -48,7 +61,7 @@ struct RootView: View {
             }
             Tab("Watch", image: "Watch", value: .watch) {
                 if isIn || Show.asked.sample != nil {
-                    WatchView(book: book, link: link, home: home, health: .shared)
+                    WatchView(book: book, link: link, home: home, health: .shared, goal: $goal)
                 } else {
                     ConnectView(book: book, link: link, done: enter)
                 }
@@ -57,6 +70,16 @@ struct RootView: View {
         .id(book.isSample)
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
+    }
+
+    private func open(_ goal: Goal) {
+        guard isIn else { return }
+        switch goal {
+        case .today, .sleep: (place, self.goal) = (.today, goal)
+        case .battery: (place, self.goal) = (.watch, goal)
+        case .apps: place = book.takesApps ? .apps : .today
+        case .routes: book.routes.request = .list
+        }
     }
 
     private func enter() {

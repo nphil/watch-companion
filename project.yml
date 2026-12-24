@@ -41,6 +41,8 @@ packages:
     path: Packages/Diagnostics
   Faces:
     path: Packages/Faces
+  Glance:
+    path: Packages/Glance
 
 targets:
   App:
@@ -50,6 +52,8 @@ targets:
       - path: App
         excludes:
           - Info.plist
+      # What the app and its widgets share.
+      - path: Widgets/Shared
       - path: Resources/Assets.xcassets
       - path: Resources/AppIcon.icon
       - path: Resources/Fonts
@@ -72,6 +76,8 @@ targets:
       - package: Outland
       - package: Diagnostics
       - package: Faces
+      - package: Glance
+      - target: Widgets
       - package: Garmin
         products: [GarminLink, GarminFiles]
     info:
@@ -82,6 +88,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LogServer: $(LOG_SERVER)
         LogTopic: $(LOG_TOPIC)
+        AppScheme: $(URL_SCHEME)
+        SharedKeychainGroup: $(DEVELOPMENT_TEAM_ID).$(APP_BUNDLE_ID).shared
+        # A map, an app or a route on its way to the watch, on the Lock Screen.
+        NSSupportsLiveActivities: true
         # The app uses no encryption of its own, only what iOS provides: exempt.
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
@@ -151,6 +161,10 @@ targets:
       path: App/App.entitlements
       properties:
         com.apple.developer.healthkit: true
+        # The app's own group stays first: new items go there, as before. The second is for the widgets.
+        keychain-access-groups:
+          - $(DEVELOPMENT_TEAM_ID).$(APP_BUNDLE_ID)
+          - $(DEVELOPMENT_TEAM_ID).$(APP_BUNDLE_ID).shared
     settings:
       base:
         PRODUCT_NAME: $(BRAND_NAME)
@@ -164,3 +178,55 @@ targets:
           CODE_SIGN_STYLE: Manual
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: $(STORE_PROFILE)
+
+  # Widgets, controls and the Live Activity. It only draws: readings come from the app through the Keychain.
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes:
+          - Info.plist
+      - path: App/Screens/Kit/Palette.swift
+      - path: App/Screens/Kit/Type.swift
+      - path: App/Screens/Kit/Glyphs.swift
+      - path: App/Screens/Kit/BatteryRing.swift
+      - path: App/Screens/Sleep/NightGraph.swift
+      - path: Resources/Assets.xcassets
+      - path: Resources/Fonts
+        buildPhase: resources
+    dependencies:
+      - package: Glance
+      - package: ScreenData
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: $(BRAND_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppScheme: $(URL_SCHEME)
+        SharedKeychainGroup: $(DEVELOPMENT_TEAM_ID).$(APP_BUNDLE_ID).shared
+        NSSupportsLiveActivities: true
+        UIAppFonts:
+          - Manrope-Medium.ttf
+          - Manrope-SemiBold.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        keychain-access-groups:
+          - $(DEVELOPMENT_TEAM_ID).$(APP_BUNDLE_ID).shared
+    settings:
+      base:
+        PRODUCT_NAME: Widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+      configs:
+        # Store builds only, as above.
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: $(WIDGETS_PROFILE)

@@ -115,8 +115,10 @@ final class LinkModel {
         Awakening.arrange()
         removeInterview()
         Ringer.shared.cleanUp()
+        WatchHands.arm()
         openRemembered()
         if watchID != nil { startRadio() }
+        Transfers.shared.start()
     }
 
     /// An earlier version left what it read from the watch here; it has been handed over.
@@ -159,6 +161,7 @@ final class LinkModel {
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
         UserDefaults.standard.removeObject(forKey: Key.serial)
+        Glances.shared.clear()
     }
 
     func readBattery() { radio.readBattery() }
@@ -286,8 +289,10 @@ final class LinkModel {
             lastSync = time
             HomeModel.shared.send(.synced)
             HealthModel.shared.send()
+            Glances.shared.refresh(isNew: true)
         case .awake:
             HomeModel.shared.send(.wake)
+            Glances.shared.refresh()
         case .event(.identified(let watch)):
             (name, software) = (watch.name, watch.firmware)
             settings.runs(software: watch.firmware)
@@ -297,6 +302,7 @@ final class LinkModel {
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
+            Glances.shared.heard(battery: battery.percent)
         case .event(.trace(let line, let live)):
             // A map takes thousands of messages, which would push everything else out of the journal.
             if Date.now.timeIntervalSince(lastWeb) > 2 { journal.note(line, .detail, live: live) }

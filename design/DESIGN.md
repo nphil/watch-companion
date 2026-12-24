@@ -236,6 +236,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Vitals, the pale usual range | HRV: watch file; the others computed after three weeks | only the value |
 | Recovery on Today, Activities, Training | watch file | the card leaves; the rows name the next value of Training, or leave |
 | Sleep: length, stages, score, lowest heart rate | watch file | "Not worn" and the hours; no score, no line for it |
+| Widgets and Siri | what the app stored last, handed over through the Keychain | "No watch"; a value that is missing leaves |
 | Sleep: usual length, last 7 nights | computed | no tick and no key; empty nights |
 | Activities: name, route, distance, climb, time, heart rate, calories, laps | watch file | the figure leaves; without a route the ring stands in the map's place |
 | Heart rate zones | watch file, else computed | the part leaves |
@@ -278,6 +279,32 @@ The app takes the watch the iPhone already holds, or finds one that waits to be 
 **Names.** A maker's name appears only inside the name a watch gives itself. The maker's own shop is "Store". Home Assistant and Apple Health are named because the person sends data there.
 
 **A new kind of watch needs** its list of abilities, its screen shape for the pictures, its help line, and how to find it. No page changes.
+
+## Outside the app
+Widgets, Lock Screen, Control Center, Siri. The same drawings and inks as the app, one number each, no titles: the drawing says what it is. Touching one opens its page.
+
+| Where | What it shows | Opens |
+|---|---|---|
+| Today, small | the ring standing still: twenty-one hours of energy behind the mark, last night and activities on the band, the number in the middle, its symbol in the round window | Today |
+| Today, medium | the same ring, and beside it heart rate, stress and steps | Today |
+| Today, one line | symbol, energy, steps | Today |
+| Sleep, small | length, score, the night as its line | Sleep |
+| Sleep, medium | the same, with when it began and ended | Sleep |
+| Sleep, Lock Screen | moon, length, the line | Sleep |
+| Watch, small | the battery ring, days left | Battery |
+| Watch battery, Energy, Lock Screen | iOS's round gauge | Battery, Today |
+| Heart rate, Lock Screen | heart and number | Today |
+
+- **Never a wrong "now".** Thirty minutes after a reading, its time ("9:41 AM", then "Mon", then "Dec 6") takes the place of the word under the number; the battery's after a day. A night gets its day in front of the score once the next one could be known. Never "2 hours ago": a widget stands still.
+- **Without energy** the number is the heart rate, then the steps. A value the watch does not give leaves. Without a watch: the mark and "No watch".
+- **No hour names, no daylight** on the small ring: too small to read. **No picture of the watch's face**: its clock would be wrong most of the time.
+- **iOS colours it** (tinted, clear, Lock Screen, StandBy at night): then everything is white and only its strength counts. Bars, line, gauge and symbols take the tint; numbers stay white; stages are told by depth alone.
+- **Locked iPhone:** health values, bars and the line are hidden where the person has iOS hide them. The watch's battery is not.
+- **Control Center, Lock Screen, Action button:** Find watch, Sync. They work without opening the app.
+- **Siri and Shortcuts:** find the watch, sync, one of five values as a short sentence with its number for the shortcut, use a face by name.
+- **On its way to the watch** (app, map or route with more than 20 seconds to go): sign, name, time left, share, a bar; then "On watch" with a tick for ten minutes. In the Dynamic Island the sign and a small ring; held, the same as on the Lock Screen. One at a time, no sound.
+
+The pictures `widgets-*` and `activity-*` show all of it at real size.
 
 ## Days that are not normal
 A value that does not exist is left out together with its label. No empty chart, no dash, no zero that means "unknown".
@@ -349,6 +376,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Test, Logs | Test, Journal, Read settings, Send report, Share report, Packing, Sent, Server not reached, Too large, Could not pack, Logs, Server, Topic, Token, None, Send logs, Detailed, Status, Send test, Reset, and Logs' states above |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
+| Outside the app | energy, bpm, stress, steps; Score 86; 21 days left; No watch, No sleep yet, Not worn, No reading yet; Find watch, Sync; 12 min left, Sending, Waiting for watch, On watch, Not sent |
+| Siri | Energy is 64. Energy was 64 at 9:41 AM. 7 hours 12 minutes. Score 81. 49 percent, 21 days left. Your watch is ringing. Syncing. |
 | Short answers | Up to date, Watch not connected, No connection, Waiting for watch, Open Outland on watch, Source added, Source removed, Outland deleted, Not deleted |
 
 "Energy" is our word for the watch's body energy score, whose usual name is a maker's trademark.
@@ -366,6 +395,9 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Alarm time, switches, share | system wheel, `Toggle`, share sheet |
 | Abilities | one set per watch, a union for the person's day; views take the set, never the model |
 | Connecting | own page, Core Bluetooth behind it; iOS asks for permission and shows the code |
+| Widgets | WidgetKit, one extension; small and wide ones are drawn by us, round ones are iOS's `Gauge`; still pictures made ahead |
+| Buttons outside | `ControlWidget` with App Intents that run in the app |
+| On its way | ActivityKit, updated by the app |
 | Haptics | `Clicker` (Core Haptics) for the ring and the night, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
 
 ## Icon

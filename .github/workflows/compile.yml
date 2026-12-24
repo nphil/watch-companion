@@ -9,6 +9,7 @@ on:
       - Config/**
       - Packages/**
       - Resources/**
+      - Widgets/**
       - project.yml
       - .github/workflows/compile.yml
   workflow_dispatch:

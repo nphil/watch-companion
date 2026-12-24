@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles the app's code that has no screens in it, on Linux, against stand-ins for Apple's frameworks
+# Compiles the app's code that has no screens and no App Intents in it, on Linux, against stand-ins for Apple's frameworks
 # (tools/linux-check: only what the app uses, extend them with it). -emit-sil also runs the setup-order and data race
 # checks. It finds most mistakes before they cost Mac minutes. BUILD names a folder that keeps the packages' build for the
 # next run, which then takes seconds.
@@ -14,7 +14,7 @@ cd "$out"
 module() { name=$1; shift; "$swiftc" -emit-module -module-name "$name" -parse-as-library -I . "$@"; }
 module UIKit "$root/tools/linux-check/UIKit.swift"
 module ImageIO -I . "$root/tools/linux-check/ImageIO.swift"
-for framework in SwiftUI AlarmKit BackgroundTasks CoreBluetooth CoreHaptics CoreLocation EventKit HealthKit JavaScriptCore Security UserNotifications; do
+for framework in SwiftUI ActivityKit AlarmKit BackgroundTasks CoreBluetooth CoreHaptics CoreLocation EventKit HealthKit JavaScriptCore Security UserNotifications WidgetKit; do
     module $framework "$root/tools/linux-check/$framework.swift"
 done
 # The neutral packages, built as they are (with their database and crypto libraries).
@@ -30,6 +30,7 @@ modules=$*
 source() { name=$1; dir=$2; shift 2; module "$name" -swift-version 6 $modules "$@" $(find "$root/Packages/$dir/Sources/$name" -name '*.swift'); }
 source Diagnostics Diagnostics
 source ScreenData ScreenData
+source Glance Glance
 source Faces Faces
 source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
@@ -40,5 +41,5 @@ extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tm
     func stopAccessingSecurityScopedResource() {} }' > linux.swift
 # shellcheck disable=SC2086
 "$swiftc" -emit-sil -wmo -o /dev/null -module-name App -swift-version 6 -strict-concurrency=complete $modules linux.swift \
-    $(grep -rL '^import SwiftUI' "$root/App" --include='*.swift')
+    $(grep -rLE '^import (SwiftUI|AppIntents)' "$root/App" "$root/Widgets/Shared" --include='*.swift')
 echo "linux_check: ok"

@@ -1,7 +1,7 @@
 name: App Store Connect
 
 # Registers the app's ID and its one tester with Apple if needed and lists the newest builds. Started by hand, needs no Mac.
-# With `signing` it also shows whether a store build could be signed: it makes the profile a build would use.
+# With `signing` it also shows whether a store build could be signed: it makes the profiles a build would use.
 on:
   workflow_dispatch:
     inputs:

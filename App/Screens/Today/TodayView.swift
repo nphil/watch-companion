@@ -4,6 +4,8 @@ import SwiftUI
 /// The first page: the day as a ring, its three measures, and the rest of the day in a sheet.
 struct TodayView: View {
     var book: Book
+    /// A widget asked for the ring or for last night.
+    @Binding var goal: Goal?
     @State private var model = TodayModel(clock: DisplayClock())
     @State private var lift = SheetLift()
     @State private var opened: DayPage?
@@ -28,6 +30,22 @@ struct TodayView: View {
         .task(id: book.edition) { await model.load(book) }
         .task(id: Clock.day(of: model.time.told)) { await model.reachBack(book) }
         .task { await open() }
+        .task(id: goal) { await follow() }
+    }
+
+    private func follow() async {
+        guard let goal, goal == .today || goal == .sleep else { return }
+        while !model.isRead {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+        }
+        // Both mean now, wherever the ring was left.
+        if !model.time.isLive {
+            model.time.go(to: book.now)
+            while !model.time.isResting { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        opened = goal == .sleep ? .sleep : nil
+        self.goal = nil
     }
 
     private func board(size: CGSize, top: CGFloat, bottom: CGFloat) -> some View {

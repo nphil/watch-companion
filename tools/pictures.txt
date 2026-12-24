@@ -100,3 +100,9 @@ face-home -sample normal -page facehome
 face-home-none -sample normal -page facehome.1
 face-sending -sample normal -page facesending
 face-first -sample normal -page facefirst
+widgets-dark -sample normal -page widgets
+widgets-light -sample normal -page widgets look=light
+widgets-tinted -sample normal -page widgetstinted
+widgets-lock -sample normal -page widgetslock
+activity-dark -sample normal -page transfer
+activity-light -sample normal -page transfer look=light

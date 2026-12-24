@@ -10,6 +10,7 @@ on:
       - Config/**
       - Packages/**
       - Resources/**
+      - Widgets/**
       - project.yml
       - tools/pictures.*
       - .github/workflows/screens.yml

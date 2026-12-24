@@ -21,7 +21,12 @@ struct AppMain: App {
                 if LinkModel.shared.phase == .ready { Task { await LinkModel.shared.syncNow() } }
             }
             LinkModel.shared.journal.note("App is \(phase)")
-            if phase == .background { Logs.shared.leaving() }
+            // The last moment in which something may appear on the Lock Screen.
+            if phase == .inactive { Transfers.shared.leaves() }
+            if phase == .background {
+                Glances.shared.refresh(isNew: true)
+                Logs.shared.leaving()
+            }
         }
     }
 }
@@ -32,6 +37,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Has to be in place before the launch ends.
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
         LinkModel.shared.launch()
+        // Teaches Siri the names of the faces.
+        Phrases.updateAppShortcutParameters()
         return true
     }
 }

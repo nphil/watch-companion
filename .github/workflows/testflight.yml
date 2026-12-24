@@ -2,7 +2,7 @@ name: TestFlight
 
 # Only in the public GitHub copy, started by hand (see AGENTS.md for when to upload). Logs can be read by anyone:
 # print no names or keys, and never keep the signed app as an artifact.
-# Signs with the Apple Distribution certificate and a store profile that tools/signing.py makes. Secrets: DIST_CERT_P12
+# Signs with the Apple Distribution certificate and store profiles that tools/signing.py makes. Secrets: DIST_CERT_P12
 # (base64), DIST_CERT_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
 on:
   workflow_dispatch:
@@ -60,7 +60,7 @@ jobs:
           echo "KEYCHAIN_PATH=$KC" >> "$GITHUB_ENV"
           echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/asc" >> "$GITHUB_ENV"
 
-      - name: Make the profile
+      - name: Make the profiles
         env:
           DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
@@ -73,7 +73,7 @@ jobs:
           TEAM=$(sed -nE 's/^DEVELOPMENT_TEAM_ID *= *([^ ]+).*/\1/p' Config/Brand.xcconfig)
           xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/App.xcarchive -derivedDataPath build/DD \
-            DEVELOPMENT_TEAM="$TEAM" STORE_PROFILE="$STORE_PROFILE" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            DEVELOPMENT_TEAM="$TEAM" STORE_PROFILE="$STORE_PROFILE" WIDGETS_PROFILE="$WIDGETS_PROFILE" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             | tee archive.log | xcbeautify --quiet
 
       - name: Export and check
@@ -84,6 +84,11 @@ jobs:
           unzip -q build/export/*.ipa -d build/verify
           codesign --verify --deep --strict --verbose=2 build/verify/Payload/*.app
           codesign -d --entitlements :- build/verify/Payload/*.app
+          codesign -d --entitlements :- build/verify/Payload/*.app/PlugIns/*.appex
+          # Without the shared group in both, the widgets stay empty.
+          for part in build/verify/Payload/*.app build/verify/Payload/*.app/PlugIns/*.appex; do
+            codesign -d --entitlements :- "$part" 2>/dev/null | grep -q '\.shared</string>'
+          done
 
       - name: Upload to TestFlight
         if: ${{ inputs.upload }}

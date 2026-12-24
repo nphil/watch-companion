@@ -10,6 +10,8 @@ struct WatchView: View {
     var link: LinkModel
     var home: HomeModel
     var health: HealthModel
+    /// A widget asked for the battery.
+    @Binding var goal: Goal?
 
     @State private var battery: BatteryPage?
     /// The battery's history was asked for once, with or without an answer.
@@ -36,6 +38,7 @@ struct WatchView: View {
             .task { book.refreshCalendar() }
             .task(id: book.edition) { await load() }
             .task { await showAsked() }
+            .task(id: goal) { await follow() }
             .modifier(FeedsFaces(book: book))
             .settles("watch", when: isRead && (isDrawn || !book.takesFaces))
     }
@@ -175,6 +178,16 @@ struct WatchView: View {
     private func pull() async {
         let result: Book.SyncResult = await book.sync()
         answer = result.words
+    }
+
+    private func follow() async {
+        guard goal == .battery else { return }
+        while !isRead {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+        }
+        path = battery == nil ? [] : [.battery]
+        goal = nil
     }
 
     private func openSettings() {

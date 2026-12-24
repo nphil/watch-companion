@@ -86,6 +86,10 @@ public enum NightOfDay: Equatable, Sendable {
         public var asleep: Double
         public var score: Int?
 
+        public init(start: Double, end: Double, stages: [Stretch<SleepStage>], asleep: Double, score: Int?) {
+            (self.start, self.end, self.stages, self.asleep, self.score) = (start, end, stages, asleep, score)
+        }
+
         public func minutes(_ stage: SleepStage) -> Double {
             stages.reduce(0) { $1.kind == stage ? $0 + $1.length : $0 }
         }
@@ -161,6 +165,23 @@ public struct Ring: Equatable, Sendable {
         guard let (week, index) = slot(minute) else { return nil }
         let value = week.values(measure)[index]
         return value.isNaN ? nil : value
+    }
+
+    /// The newest reading of a measure and when it was made, to five minutes.
+    public func last(_ measure: Measure, after earliest: Double) -> (value: Float, minute: Double)? {
+        guard let range, let value = newest[measure] else { return nil }
+        var minute = range.upperBound
+        while minute > earliest {
+            if let (week, index) = slot(minute), !week.values(measure)[index].isNaN { return (value, minute) }
+            minute -= Double(RingWeek.step)
+        }
+        return nil
+    }
+
+    /// What was done between two moments, whole.
+    public func doing(from: Double, to: Double) -> [Stretch<Doing>] {
+        Set([from, to].map { Self.week(Clock.day(of: $0)) }).sorted().flatMap { weeks[$0]?.doing ?? [] }
+            .filter { $0.end > from && $0.start < to }
     }
 
     /// Whether the watch was on the wrist: it read something within these ten minutes.

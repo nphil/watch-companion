@@ -101,23 +101,6 @@ struct BatteryHead: View {
     }
 }
 
-private struct BatteryRing: View {
-    var percent: Int?
-
-    var body: some View {
-        if let percent {
-            ZStack {
-                Circle().stroke(Color.raised, lineWidth: 12)
-                Circle().trim(from: 0, to: Double(percent) / 100)
-                    .stroke(Color.energy, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(percent)%").font(.figure(24, .semibold)).foregroundStyle(Color.ink)
-            }
-            .frame(width: 84, height: 84).padding(10)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Battery").accessibilityValue("\(percent)%")
-        }
-    }
-}
-
 private extension BatteryPage {
     var left: String { daysLeft == 1 ? "1 day left" : "\(daysLeft) days left" }
 }

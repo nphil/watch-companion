@@ -1,0 +1,25 @@
+import AppIntents
+import Glance
+
+/// What Siri understands without any setup, and what Shortcuts and the Action button offer.
+struct Phrases: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: FindWatch(),
+            phrases: ["Find my watch with \(.applicationName)", "Find my \(.applicationName) watch"],
+            shortTitle: "Find watch", systemImageName: "bell")
+        AppShortcut(
+            intent: SyncWatch(),
+            phrases: ["Sync \(.applicationName)", "Sync my watch with \(.applicationName)"],
+            shortTitle: "Sync", systemImageName: "arrow.triangle.2.circlepath")
+        AppShortcut(
+            intent: AskWatch(),
+            phrases: ["\(\.$value) in \(.applicationName)", "What is my \(\.$value) in \(.applicationName)",
+                      "Ask \(.applicationName) for my \(\.$value)"],
+            shortTitle: "Ask", systemImageName: "bolt")
+        AppShortcut(
+            intent: UseFace(),
+            phrases: ["Use \(\.$face) in \(.applicationName)", "Use the \(.applicationName) face \(\.$face)"],
+            shortTitle: "Use face", systemImageName: "applewatch.watchface")
+    }
+}

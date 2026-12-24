@@ -9,6 +9,8 @@ struct NightGraph: View {
     var night: NightOfDay.Slept
     var size = Size.row
     var held: Double?
+    /// One colour for the whole line, where iOS colours a widget.
+    var tone: Color?
 
     @State private var last = LastDrawing()
     @Environment(\.colorSchemeContrast) private var contrast
@@ -21,7 +23,7 @@ struct NightGraph: View {
             let dimmed = contrast == .increased ? 0.6 : 0.42
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    NightLine(drawing: drawing, stage: nil).equatable().opacity(held == nil ? 1 : dimmed)
+                    NightLine(drawing: drawing, stage: nil, tone: tone).equatable().opacity(held == nil ? 1 : dimmed)
                     if let stretch {
                         NightLine(drawing: drawing, stage: stretch.kind).equatable()
                             .mask(alignment: .topLeading) { window(on: stretch, drawing) }
@@ -110,6 +112,7 @@ private final class LastDrawing {
 private struct NightLine: View, Equatable {
     var drawing: NightDrawing
     var stage: SleepStage?
+    var tone: Color?
 
     var body: some View {
         Canvas { context, size in
@@ -118,11 +121,12 @@ private struct NightLine: View, Equatable {
             air.addLine(to: CGPoint(x: size.width, y: 0))
             air.addLine(to: .zero)
             air.closeSubpath()
-            let tone = stage?.color ?? SleepStage.light.color
+            let fill: Color = tone ?? stage?.color ?? SleepStage.light.color
             context.fill(air, with: .linearGradient(
-                Self.air(tone, stage == nil ? 0.16 : 0.5), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                Self.air(fill, stage == nil ? 0.16 : 0.5), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
             let style = StrokeStyle(lineWidth: drawing.width, lineJoin: .round)
-            let colors = stage.map { Gradient(colors: [$0.color, $0.color]) } ?? drawing.colors
+            let single: Color? = tone ?? stage?.color
+            let colors: Gradient = single.map { Gradient(colors: [$0, $0]) } ?? drawing.colors
             context.stroke(line, with: .linearGradient(
                 colors, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)), style: style)
         }
