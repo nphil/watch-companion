@@ -325,6 +325,10 @@ public struct PretendGarmin: Sendable {
         (hasCrashed, channel, control) = (true, nil, [])
     }
 
+    /// Its wearer looks for the phone, and finds it.
+    package mutating func findPhone(seconds: UInt8) { say(.findPhone, [seconds]) }
+    package mutating func stopFindingPhone() { say(.findPhoneCancel) }
+
     /// It says its settings changed.
     package mutating func sayValuesChanged() {
         ask(Fields().with(42, Fields().with(7, Fields())))

@@ -54,6 +54,12 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        guard response.notification.request.identifier == Ringer.notification else { return }
+        await Ringer.shared.stop(by: .person)
+    }
 }
 
 /// Secrets in the Keychain: readable in the background once the phone was unlocked, and never leaving this phone.

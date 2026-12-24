@@ -78,6 +78,10 @@ public enum WatchEvent: Equatable, Sendable {
     case ready
     case battery(Battery)
     case find(FindResult)
+    /// The watch looks for its phone: ring for this many seconds. Another one while it rings starts the time again.
+    case ringPhone(seconds: Int)
+    /// The watch has found it, or has given up.
+    case stopRingingPhone
     /// The watch asks for its data to be fetched.
     case syncWanted
     case sync(SyncEvent)

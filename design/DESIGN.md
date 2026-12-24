@@ -216,6 +216,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Days left, Empty, Daily use, the chart | computed from our own battery record | the ring stands alone and opens nothing |
 | Solar bars | watch file (light, not charge) | a lower chart without them |
 | Find watch | live | the button leaves |
+| Ring this iPhone (asked on the watch) | own app: iOS's alarm, else a notification | always there |
 | Sync rows, Send | own app | always there |
 | Receive: Messages | live | the row leaves; without both, Receive leaves |
 | Receive: Home actions | own app on the watch, **comes later** | the row leaves |
@@ -302,6 +303,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
+| Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |

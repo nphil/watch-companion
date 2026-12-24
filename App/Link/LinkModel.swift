@@ -102,6 +102,7 @@ final class LinkModel {
         trial.launched()
         Awakening.arrange()
         removeInterview()
+        Ringer.shared.cleanUp()
         openRemembered()
         if watchID != nil { startRadio() }
     }
@@ -285,6 +286,10 @@ final class LinkModel {
             journal.note("Conversation ended: \(failure)")
         case .event(.find(let result)):
             ringingUntil = result == .ringing ? .now.addingTimeInterval(Double(Self.ringSeconds)) : nil
+        case .event(.ringPhone(let seconds)):
+            Ringer.shared.ring(seconds: seconds, as: name ?? "Watch")
+        case .event(.stopRingingPhone):
+            Ringer.shared.stop(by: .watch)
         case .event(.ready):
             isFirstPairing = false
             apps.watchIsReady()

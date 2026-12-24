@@ -53,6 +53,8 @@ public struct Message: Equatable, Sendable {
         public static let fileTypes = Kind(rawValue: 5031)
         public static let notificationSubscription = Kind(rawValue: 5036)
         public static let synchronization = Kind(rawValue: 5037)
+        public static let findPhone = Kind(rawValue: 5039)
+        public static let findPhoneCancel = Kind(rawValue: 5040)
         public static let musicCapabilities = Kind(rawValue: 5042)
         public static let structuredRequest = Kind(rawValue: 5043)
         public static let structuredReply = Kind(rawValue: 5044)
@@ -66,7 +68,7 @@ public struct Message: Equatable, Sendable {
             .fileAvailable: "file available", .deviceInformation: "device information",
             .deviceSettings: "device settings", .systemEvent: "system event", .fileTypes: "file types",
             .notificationSubscription: "notification subscription", .synchronization: "synchronization",
-            .musicCapabilities: "music capabilities", .structuredRequest: "structured request",
+            .musicCapabilities: "music capabilities", .findPhone: "find phone", .findPhoneCancel: "find phone cancel", .structuredRequest: "structured request",
             .structuredReply: "structured reply", .configuration: "configuration", .currentTime: "current time",
             .authNegotiation: "auth negotiation",
         ]

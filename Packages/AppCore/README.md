@@ -11,6 +11,8 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   each opened page in `settings-answers.json`, for Share report.
 - `AppList`: the page Apps: what the watch lists put together with what the sources offer, and what each app's one
   button says.
+- `PhoneRing`: how the iPhone rings when the watch looks for it (alarm or notification), for how long, and when the
+  person is asked to allow alarms.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command
   does (`CommandHands`). Cancel the task of `send` when time runs out; what did not arrive goes next time.
 - `HealthService`: which kinds (`HealthKind`) are switched on and what Apple Health lacks, as neutral `HealthItem`s

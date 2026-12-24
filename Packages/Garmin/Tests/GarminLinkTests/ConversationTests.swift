@@ -99,6 +99,52 @@ struct ConversationTests {
         #expect(refused.events.last == .find(.failed))
     }
 
+    @Test func ringsThePhoneWhenTheWatchLooksForIt() {
+        let (events, watch, _) = meet { _, watch in watch.findPhone(seconds: 30) }
+        #expect(events.last == .ringPhone(seconds: 30))
+        #expect(watch.heard.last?.kind == .answer)
+        #expect(watch.heard.last?.payload == [0xAF, 0x13, 0], "the plain acknowledgement")
+    }
+
+    @Test func stopsRingingThePhoneWhenTheWatchCancels() {
+        let (events, watch, _) = meet { phone, watch in
+            watch.findPhone(seconds: 30)
+            var wire = Wire()
+            _ = wire.run(&phone, &watch, seconds: 5)
+            watch.stopFindingPhone()
+        }
+        #expect(events.last == .stopRingingPhone)
+        #expect(watch.heard.last?.payload == [0xB0, 0x13, 0])
+    }
+
+    @Test func passesOnASecondRequestWhileTheFirstRuns() {
+        let (events, _, _) = meet { _, watch in
+            watch.findPhone(seconds: 20)
+            watch.findPhone(seconds: 30)
+        }
+        #expect(events.suffix(2) == [.ringPhone(seconds: 20), .ringPhone(seconds: 30)])
+    }
+
+    /// Nothing says stop when the link goes: the phone's own time limit ends the ringing.
+    @Test func leavesThePhoneRingingWhenTheLinkIsLost() {
+        let (events, _, _) = meet { phone, watch in
+            watch.findPhone(seconds: 30)
+            var wire = Wire()
+            _ = wire.run(&phone, &watch, seconds: 5)
+            watch.closeConversation()
+        }
+        #expect(events.last == .failed(.closedByWatch))
+        #expect(!events.contains(.stopRingingPhone))
+    }
+
+    @Test(arguments: 1...20)
+    func ringsOnceOverABadLink(seed: UInt64) {
+        let (events, _, _) = meet(wire: Wire(lost: 0.1, doubled: 0.2, seed: seed), seconds: 300) { _, watch in
+            watch.findPhone(seconds: 30)
+        }
+        #expect(events.filter { $0 == .ringPhone(seconds: 30) }.count == 1)
+    }
+
     @Test func reportsWhenTheWatchEndsIt() {
         let (events, _, phone) = meet { _, watch in watch.closeConversation() }
         #expect(events.last == .failed(.closedByWatch))

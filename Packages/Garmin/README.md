@@ -8,7 +8,9 @@ Linux.
   The channel ends the conversation after 31 seconds without a word from the watch. One that answers but misses
   packets gets them again every second, up to 30 times.
   It offers only the watch's data files (kind 128/x), named `type-subtype-stamp-number.fit`. It also makes the
-  watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it.
+  watch ring ("find my watch", structured exchange field 12) with a time limit, and stops it. The other way round, the
+  watch's "find my phone" (message 5039, one byte: seconds) and its cancel (5040) get the plain acknowledgement and
+  come out as `WatchEvent.ringPhone` and `.stopRingingPhone`; ringing is the app's job.
   - **Watch settings** (structured exchange, service 42): `SettingsPages` turns a page and its values into
     `WatchLink`'s rows and changes back into the watch's fields; `SettingsExchange` asks one question at a time (6 s
     each, after a running sync). Left out: hidden rows, rows for Android or the watch only, gaps, explanations,
@@ -119,6 +121,8 @@ Seen in real files and **not** read:
 
 Sleep stages of the real watch reach the screen (2026-12-23), but were not compared with the watch's own numbers.
 No HRV or activity file has been read yet.
+Find my phone from the watch has not been seen in a recording: how long it asks for, and what the watch shows while
+it waits, are unknown.
 Settings pages of the real watch parse without unknown row kinds, and the app has changed a value on it. Untried
 there: menu actions, lists to put in order (none seen yet: the pages behind "Edit" and "Add" have not been read, and
 which items may be moved or removed is a guess), action rows, choice confirmations and the calendar answer. Those
