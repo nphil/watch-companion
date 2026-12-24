@@ -28,9 +28,13 @@ Linux.
     a page of kind 142. `SettingsPages.press` makes the only such question.
   - **Lists to put in order** (row kind 15): a move sends the item's number and its new place counted within that list
     (change field 11: 1 place), a removal field 11: 2. Removal only when the list's button says delete (3 = 1) and the
-    item's field 5 does not say no. After every answer the page is read again (the order is not in the values); moves
-    still waiting are shown meanwhile, and a move the watch did not take drops those behind it.
+    item's field 5 does not say no. After every answer the page is read again (the order is not in the values); changes
+    still waiting are shown meanwhile, and a change the watch did not take drops the moves and removals behind it.
     A list whose button says add shows no button.
+  - **What can join a list** (the Controls page, 3): a bare row (kind 18, no link, no action) on a page with a list
+    whose button says delete. A tap sends the bare row (message 5: page, row) and the page is read again; meanwhile the
+    thing stands at the list's end. The row's number is 1000 above the item it becomes. Items (field 6) and rows
+    (field 18) name their picture by number; `ControlSymbols` gives the system's symbol for each control.
   - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.
   - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
     `LinkOptions.webHosts`; everything else is refused as unknown. Headers and text travel as `WatchObject`, the watch
@@ -136,8 +140,9 @@ it waits, are unknown.
 No route has been sent to the real watch: whether it takes kind 128/6 this way, lists the course and needs anything
 more in the file is unknown. The journal line "Route: …" says which.
 Settings pages of the real watch parse without unknown row kinds, and the app has changed a value on it. Untried
-there: menu actions, lists to put in order (none seen yet: the pages behind "Edit" and "Add" have not been read, and
-which items may be moved or removed is a guess), action rows, choice confirmations and the calendar answer. Those
+there: menu actions, changes of a list (the Controls page is read and understood, but nothing was added, moved or
+removed on the watch; the page behind the glances' "Edit", 165, has not been read), action rows, choice
+confirmations and the calendar answer. Those
 parts follow the published profile and pass tests with built
 files (activity also reads Garmin's SDK sample files). Confirm with real files: sleep start and end events and
 stage timing, the solar scale, climb totals, the training values.

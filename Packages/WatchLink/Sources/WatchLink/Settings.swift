@@ -49,7 +49,24 @@ public struct SettingsPage: Codable, Equatable, Sendable {
     /// The page as it should look the moment a row is changed, before the watch answered.
     public func applying(_ change: SettingsChange, to row: Int) -> SettingsPage {
         var page = self
-        if let i = rows.firstIndex(where: { $0.id == row }) { page.rows[i].apply(change) }
+        guard let i = rows.firstIndex(where: { $0.id == row }) else { return page }
+        if change == .add { return page.adding(i) }
+        page.rows[i].apply(change)
+        return page
+    }
+
+    /// The thing of an addable row moves up to the list above it, at its end.
+    private func adding(_ i: Int) -> SettingsPage {
+        var page = self
+        guard case .addable(let item) = rows[i].control else { return page }
+        for above in rows.indices[..<i].reversed() {
+            if case .list(var list) = rows[above].control {
+                list.items.append(item)
+                page.rows[above].control = .list(list)
+                page.rows.remove(at: i)
+                return page.withoutEmptyHeaders()
+            }
+        }
         return page
     }
 }
@@ -123,11 +140,14 @@ public struct SettingsListItem: Codable, Equatable, Identifiable, Sendable {
     public var id: Int
     public var title: String
     public var isRemovable: Bool
+    /// A symbol of the system that stands for it, when there is a fitting one.
+    public var symbol: String?
 
-    public init(id: Int, title: String, isRemovable: Bool = false) {
+    public init(id: Int, title: String, isRemovable: Bool = false, symbol: String? = nil) {
         self.id = id
         self.title = title
         self.isRemovable = isRemovable
+        self.symbol = symbol
     }
 }
 
@@ -135,6 +155,8 @@ public enum SettingsControl: Codable, Equatable, Sendable {
     case header
     /// The row's title is the list's, and may be empty.
     case list(SettingsList)
+    /// Something that can join the list above with a tap: the item it becomes there.
+    case addable(SettingsListItem)
     /// Some switches ask before they are moved.
     case toggle(isOn: Bool, confirmation: SettingsConfirmation?)
     case choice(SettingsChoices)
@@ -314,6 +336,8 @@ public enum SettingsChange: Equatable, Sendable {
     /// An item of a list to a new place, from 0, counted within that list.
     case move(item: Int, to: Int)
     case delete(item: Int)
+    /// The thing of an addable row joins the list.
+    case add
     /// A menu item of the page: its number stands where a row's does.
     case menu
 
@@ -324,6 +348,9 @@ public enum SettingsChange: Equatable, Sendable {
         default: nil
         }
     }
+
+    /// Whether it changes what stands in a list, and in which order.
+    public var changesList: Bool { item != nil || self == .add }
 }
 
 /// What the watch answered about its settings.

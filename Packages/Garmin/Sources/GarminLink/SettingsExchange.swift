@@ -32,7 +32,7 @@ struct SettingsExchange: Sendable {
         var values: [Int: Fields] = [:]
         let address: SettingsAddress
         let isHome: Bool
-        /// Moves and removals the watch took that the definition at hand does not show yet.
+        /// Changes of a list the watch took that the definition at hand does not show yet.
         var taken: [(row: Int, change: SettingsChange)] = []
     }
 
@@ -186,14 +186,13 @@ struct SettingsExchange: Sendable {
     private mutating func changed(_ reply: Fields, page: Int, row: Int, _ change: SettingsChange) {
         merge(reply[3], into: page)
         // The order of a list is in the page, not in its values: it is read again after every answer.
-        let isOfList = change.item != nil
-        if isOfList {
+        if change.changesList {
             if reply.number(1) ?? 0 == 0 { pages[page]?.taken.append((row, change)) } else { dropMoves(of: page) }
         }
         guard let loaded = pages[page] else { return }
         events.append(.changed(shown(loaded, page), isHome: loaded.isHome,
                                message: SettingsPages.message(reply[2]), leaves: reply.number(5) == 1))
-        if isOfList || reply.number(4) == 1 { readAgain(loaded) }
+        if change.changesList || reply.number(4) == 1 { readAgain(loaded) }
     }
 
     /// The answer to a menu item: 1 status, 2 message, 3 read again, 4 leave.
@@ -248,10 +247,10 @@ struct SettingsExchange: Sendable {
                 events.append(.unavailable(loaded.isHome ? nil : loaded.address))
             }
         case .change(let page, _, let change):
-            if change.item != nil { dropMoves(of: page) }
+            if change.changesList { dropMoves(of: page) }
             if let loaded = pages[page] {
                 events.append(.changed(shown(loaded, page), isHome: loaded.isHome, message: nil, leaves: false))
-                if change.item != nil { readAgain(loaded) }
+                if change.changesList { readAgain(loaded) }
             } else {
                 events.append(.unavailable(SettingsAddress(page: page)))
             }

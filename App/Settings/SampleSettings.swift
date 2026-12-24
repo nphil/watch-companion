@@ -8,6 +8,8 @@ final class SampleSettings: SettingsSource {
     static let system = 26
     /// The list of activities, the one to put it in order, and two activities.
     static let activities = 1, order = 146, run = 0x1_0012, bike = 0x2_0012
+    /// What the watch's control menu holds, and the first of what it could.
+    static let controls = 30, addable = 3
     /// The row of the system page whose choices have a page of their own, and the one that opens a wheel.
     static let longChoice = 4, duration = 8
 
@@ -74,6 +76,31 @@ final class SampleSettings: SettingsSource {
         return page
     }
 
+    private static func control(_ id: Int, _ title: String, _ symbol: String,
+                                isRemovable: Bool = true) -> SettingsListItem {
+        SettingsListItem(id: id, title: title, isRemovable: isRemovable, symbol: symbol)
+    }
+
+    private static func offer(_ id: Int, _ title: String, _ symbol: String) -> SettingsRow {
+        SettingsRow(id: id, title: title, control: .addable(control(id, title, symbol)))
+    }
+
+    private static let held = SettingsList([
+        control(11, "Do Not Disturb", "moon"),
+        control(12, "Power Off", "power", isRemovable: false),
+        control(13, "Torch", "flashlight.on.fill"),
+        control(14, "Music Controls", "music.note"),
+        control(15, "Timers", "timer"),
+    ])
+
+    private static let controlPage = SettingsPage(number: controls, title: "Controls", rows: [
+        SettingsRow(id: 1, title: "Controls", control: .list(held)),
+        SettingsRow(id: 2, title: "Available", control: .header),
+        offer(addable, "Stopwatch", "stopwatch"),
+        offer(4, "Compass", "safari"),
+        offer(5, "Wallet", "creditcard"),
+    ])
+
     private static let favorites = SettingsList([
         SettingsListItem(id: 1, title: "Run", isRemovable: true),
         SettingsListItem(id: 2, title: "Bike", isRemovable: true),
@@ -93,7 +120,9 @@ final class SampleSettings: SettingsSource {
             SettingsRow(id: 5, title: "Gadgets", control: .header),
             link(6, "Power Manager", 19),
             link(8, "Activities & Apps", activities),
+            link(9, "Controls", controls),
         ]),
+        controlPage,
         activityList,
         activity(run, "Run"),
         activity(bike, "Bike"),

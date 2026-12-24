@@ -39,9 +39,12 @@ struct SettingsListPage: View {
 
     private var parts: [Part] {
         var parts: [Part] = []
+        // One list needs no title of its own: the page's says what it holds.
+        var lists: Int = 0
+        for row in page.rows { if case .list = row.control { lists += 1 } }
         for row in page.rows {
             switch row.control {
-            case .list(let list): parts.append(Part(id: row.id, title: row.title, list: list))
+            case .list(let list): parts.append(Part(id: row.id, title: lists > 1 ? row.title : "", list: list))
             case .header: parts.append(Part(id: row.id, title: row.title))
             default:
                 if let last = parts.last, last.list == nil {
@@ -84,6 +87,7 @@ struct SettingsListPage: View {
             ForEach(parts) { part in section(part) }
             if !page.actions.isEmpty { removals }
         }
+        .buttonStyle(PressStyle())  // a row in a list being edited is pressed by its own button only
         .environment(\.editMode, .constant(.active))
         .scrollContentBackground(.hidden)
     }
@@ -125,8 +129,9 @@ struct SettingsListPage: View {
         let isRemovable: Bool = list.items.contains { $0.isRemovable }
         var onDelete: ((IndexSet) -> Void)?
         if isRemovable { onDelete = { offsets in ask(offsets, of: list, row: row) } }
+        let hasSymbols: Bool = list.items.contains { $0.symbol != nil }
         return ForEach(list.items) { item in
-            Text(item.title).foregroundStyle(Color.ink)
+            SettingsThing(item: item, isInColumn: hasSymbols)
                 .deleteDisabled(isAway || !item.isRemovable)
                 .moveDisabled(isAway)
         }

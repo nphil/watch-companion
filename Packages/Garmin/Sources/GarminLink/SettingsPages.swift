@@ -47,6 +47,8 @@ enum SettingsPages {
         var rows: [SettingsRow] = []
         var emptyText: String?
         var explanation: String?
+        // A bare row on a page whose list can lose things is one that can join it.
+        let adds = definition.list(5).contains { $0.integer(2) == Kind.list.rawValue && $0[12]?.number(3) == 1 }
         for row in definition.list(5) {
             let id = row.integer(1) ?? 0
             let value = values[id]
@@ -60,7 +62,11 @@ enum SettingsPages {
             if kind == .text, row[6]?.number(1) == 2 { explanation = explanation ?? title }
             var made = SettingsRow(id: id, title: title, value: value.flatMap { text($0[4], 1) },
                                    isDisabled: value?.number(2) == 2)
-            guard complete(&made, kind: kind, row: row, value: value) else { continue }
+            if adds, kind == .titleWithAction, !row.has(9), !row.has(10) {
+                made.control = .addable(addable(id, title, picture: row[18]))
+            } else {
+                guard complete(&made, kind: kind, row: row, value: value) else { continue }
+            }
             rows.append(made)
         }
         var page = SettingsPage(number: definition.integer(1) ?? 0, title: text(definition, 4) ?? "", rows: rows)
@@ -162,13 +168,18 @@ enum SettingsPages {
         return true
     }
 
+    /// Rows that can join a list are numbered 1000 above the items they become.
+    private static func addable(_ row: Int, _ title: String, picture: Fields?) -> SettingsListItem {
+        SettingsListItem(id: row - 1000, title: title, isRemovable: true, symbol: ControlSymbols.symbol(picture))
+    }
+
     private static func list(_ fields: Fields) -> SettingsList {
         // unknown: what a list whose button says "add" (0) wants sent, so it gets no button. Nor whether an item's
         // field 5 is the switch for removing it: an item it says no about is not removed.
         let removes = fields.number(3) == 1
         let items = fields.list(5).enumerated().map { index, item in
             SettingsListItem(id: item.integer(1) ?? 0, title: text(item, 2) ?? "\(index + 1)",
-                             isRemovable: removes && item.number(5) != 0)
+                             isRemovable: removes && item.number(5) != 0, symbol: ControlSymbols.symbol(item[6]))
         }
         return SettingsList(items, confirmation: confirmation(fields[4]))
     }
@@ -263,7 +274,7 @@ enum SettingsPages {
         case (.list(let list), .delete(let item))
             where list.items.contains(where: { $0.id == item && $0.isRemovable }):
             return question.with(11, Fields().with(2, 1))
-        case (.action, .press):
+        case (.addable, .add), (.action, .press):
             return question
         default:
             return nil
