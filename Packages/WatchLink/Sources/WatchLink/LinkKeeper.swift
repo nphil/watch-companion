@@ -33,8 +33,8 @@ public struct LinkKeeper: Sendable {
     /// A conversation that lasted this long was a good one.
     private static let goodTime = 30.0
     private static let delays = [0, 1, 3, 10, 30, 120, 600.0]
-    /// The most failures whose pause the app stays awake for. A bad signal never counts for more.
-    private static let fewFailures = 4
+    /// The most failures whose pause the app stays awake for, and the most that a bad signal counts for: ten seconds.
+    private static let fewFailures = 4, mostForSignal = 3
     /// Seconds between two looks at a radio without room, and how many it gets: ten seconds of the app being awake.
     private static let look = 0.25, mostLooks = 40
 
@@ -214,7 +214,7 @@ public struct LinkKeeper: Sendable {
         let isWish = loss == .refused && !isPlain
         if wasGood {
             failures = 0
-        } else if !isWish, loss != .signal || failures < Self.fewFailures {
+        } else if !isWish, loss != .signal || failures < Self.mostForSignal {
             failures += 1
         }
         if isRadioOn, !isRestarting, let page = conversation?.settingsPageAtRisk(now: now) {

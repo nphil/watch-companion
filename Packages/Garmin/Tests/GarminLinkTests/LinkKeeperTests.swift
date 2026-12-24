@@ -183,8 +183,8 @@ struct LinkKeeperTests {
             radio.passBy(3)
         }
         radio.isInRange = true
-        radio.run(35)
-        #expect(radio.keeper.phase == .ready)
+        radio.run(12)
+        #expect(radio.keeper.phase == .ready, "ten seconds at most after a bad signal")
     }
 
     /// A few conversations that go wrong are not the end of it either, with the phone in a pocket.
