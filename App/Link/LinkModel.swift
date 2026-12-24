@@ -303,6 +303,7 @@ final class LinkModel {
             adopt(store, known)
         case .synced(let time):
             lastSync = time
+            Task { await lookForGap() }
             HomeModel.shared.send(.synced)
             HealthModel.shared.send()
             Glances.shared.refresh(isNew: true)
@@ -357,6 +358,14 @@ final class LinkModel {
             // Answered by the radio; its address can hold a position.
             if request.format != .raw { lastWeb = .now }
         }
+    }
+
+    /// A sync can end well and bring nothing: for a day in December 2026 the watch held its health data back, and every
+    /// sync said "finished".
+    private func lookForGap() async {
+        guard let newest = await read({ try $0.latest(.heartRate)?.time }) ?? nil else { return }
+        let hours = (Int(Date.now.timeIntervalSince1970) - Int(newest)) / 3600
+        if hours >= 3 { journal.note("No new heart rate for \(hours) h, although the watch was read", .problem) }
     }
 
     /// The journal gets page numbers and sizes, never what a page holds.
