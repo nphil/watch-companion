@@ -6,6 +6,8 @@ import WatchLink
 @MainActor
 final class SampleSettings: SettingsSource {
     static let system = 26
+    /// The list of activities, the one to put it in order, and two activities.
+    static let activities = 1, order = 146, run = 0x1_0012, bike = 0x2_0012
     /// The row of the system page whose choices have a page of their own, and the one that opens a wheel.
     static let longChoice = 4, duration = 8
 
@@ -28,7 +30,15 @@ final class SampleSettings: SettingsSource {
     func refresh(page: Int) {}
 
     func change(page: Int, row: Int, to change: SettingsChange) {
-        pages[page] = pages[page]?.applying(change, to: row)
+        guard change == .menu else {
+            pages[page] = pages[page]?.applying(change, to: row)
+            return
+        }
+        // The activity goes off the list, and its page is left.
+        pages[Self.activities]?.rows.removeAll { $0.control == .link(SettingsAddress(page: page)) }
+        if let gone = pages[page] {
+            model.receive(.changed(gone, isHome: false, message: nil, leaves: true))
+        }
     }
 
     func keep(_ memory: SettingsMemory) {}
@@ -47,6 +57,31 @@ final class SampleSettings: SettingsSource {
                                                      closes: closes)))
     }
 
+    private static func activity(_ number: Int, _ name: String) -> SettingsPage {
+        var page = SettingsPage(number: number, title: name, rows: [
+            SettingsRow(id: 1, title: "Auto Pause", control: .toggle(isOn: false, confirmation: nil)),
+            choice(2, "GPS", ["Off", "GPS Only", "All Systems"], 1),
+        ])
+        page.menu = [SettingsMenuItem(id: 0, title: "Remove from List", does: .act(nil))]
+        return page
+    }
+
+    private static var activityList: SettingsPage {
+        var page = SettingsPage(number: activities, title: "Activities & Apps", rows: [
+            link(1, "Run", run), link(2, "Bike", bike),
+        ])
+        page.menu = [SettingsMenuItem(id: 0, title: "Edit", does: .open(SettingsAddress(page: order)))]
+        return page
+    }
+
+    private static let favorites = SettingsList([
+        SettingsListItem(id: 1, title: "Run", isRemovable: true),
+        SettingsListItem(id: 2, title: "Bike", isRemovable: true),
+        SettingsListItem(id: 3, title: "Pool Swim", isRemovable: true),
+        SettingsListItem(id: 4, title: "Hike", isRemovable: true),
+        SettingsListItem(id: 5, title: "Strength", isRemovable: true),
+    ])
+
     private static let made: [SettingsPage] = [
         SettingsPage(number: 36352, title: "Watch Settings", rows: [
             link(1, "Sounds", 11, value: "Tones"),
@@ -57,6 +92,13 @@ final class SampleSettings: SettingsSource {
             SettingsRow(id: 4, title: "Watch Face", value: "Analog"),
             SettingsRow(id: 5, title: "Gadgets", control: .header),
             link(6, "Power Manager", 19),
+            link(8, "Activities & Apps", activities),
+        ]),
+        activityList,
+        activity(run, "Run"),
+        activity(bike, "Bike"),
+        SettingsPage(number: order, title: "Reorder", rows: [
+            SettingsRow(id: 1, title: "Favorites", control: .list(favorites)),
         ]),
         SettingsPage(number: system, title: "System", rows: [
             SettingsRow(id: 1, title: "Auto Lock", control: .toggle(isOn: false, confirmation: nil)),

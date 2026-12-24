@@ -68,7 +68,8 @@ struct RootView: View {
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
         case "apps", "app", "source", "addsource", "maps", "addmap": place = .apps
-        case "watch", "battery", "home", "health", "test", "settings", "choices", "wheel": place = .watch
+        case "watch", "battery", "home", "health", "test", "settings", "choices", "wheel", "reorder",
+             "activity": place = .watch
         default: break
         }
     }

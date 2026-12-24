@@ -22,6 +22,9 @@ home-light -sample normal -page home look=light
 settings-dark -sample normal -page settings
 settings-light -sample normal -page settings look=light
 settings-large -sample normal -page settings text=accessibility-large
+reorder-dark -sample normal -page reorder
+reorder-large -sample normal -page reorder text=accessibility-large
+activity-light -sample normal -page activity look=light
 choices-dark -sample normal -page choices
 wheel-dark -sample normal -page wheel
 wheel-light -sample normal -page wheel look=light

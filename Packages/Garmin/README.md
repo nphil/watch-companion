@@ -18,6 +18,17 @@ Linux.
     for with the first page: what comes through in general use, or "Off". A page is asked without
     its linked pages (depth 0), and **never** one whose lower 16 bits are 142 (it crashes the watch). Traces of
     settings and calendar messages hold byte counts only.
+  - **Menus of a page** (page field 6): offered are an item that leads to a page (kind 4, link 0 or 9, not to a
+    forbidden or bare page) and, on an activity's page (kinds 18 and 147), the page's own action (kind 7, no link, not
+    marked destructive), sent with message 10 (page, item number) and answered by 11 (status, message, read again,
+    leave). When it leaves, the loaded pages that led to it are read again. **Never offered and never sent:** sync,
+    remove this device and device priority (kinds 1, 2, 8), any item whose number one of those shares, and anything on
+    a page of kind 142. `SettingsPages.press` makes the only such question.
+  - **Lists to put in order** (row kind 15): a move sends the item's number and its new place counted within that list
+    (change field 11: 1 place), a removal field 11: 2. Removal only when the list's button says delete (3 = 1) and the
+    item's field 5 does not say no. After every answer the page is read again (the order is not in the values); moves
+    still waiting are shown meanwhile, and a move the watch did not take drops those behind it.
+    A list whose button says add shows no button.
   - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.
   - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
     `LinkOptions.webHosts`; everything else is refused as unknown. Headers and text travel as `WatchObject`, the watch
@@ -47,8 +58,8 @@ Linux.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings. `PretendSettings`
-  serves made-up settings pages with every kind of row, refusals, and the page that crashes it; it also asks for the
-  calendar.
+  serves made-up settings pages with every kind of row, menus, lists to put in order, refusals, and the page that
+  crashes it; it also asks for the calendar.
 
 ```swift
 let file = try GarminFile(bytes, defaultUTCOffset: phoneOffset)  // throws only if this is not a FIT file
@@ -108,9 +119,10 @@ Seen in real files and **not** read:
 
 Sleep stages of the real watch reach the screen (2026-12-23), but were not compared with the watch's own numbers.
 No HRV or activity file has been read yet.
-Settings pages of the real watch (read by an earlier test build) parse without unknown row kinds, but the app has not
-yet asked for a page itself (with depth 0) nor changed a value on it; action rows, choice confirmations and the
-calendar answer are untried. Those parts follow the published profile and pass tests with built
+Settings pages of the real watch parse without unknown row kinds, and the app has changed a value on it. Untried
+there: menu actions, lists to put in order (none seen yet: the pages behind "Edit" and "Add" have not been read, and
+which items may be moved or removed is a guess), action rows, choice confirmations and the calendar answer. Those
+parts follow the published profile and pass tests with built
 files (activity also reads Garmin's SDK sample files). Confirm with real files: sleep start and end events and
 stage timing, the solar scale, climb totals, the training values.
 

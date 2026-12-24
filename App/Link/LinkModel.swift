@@ -348,6 +348,13 @@ extension LinkModel: SettingsSource {
     func refresh(page: Int) { radio.refreshSettings(page: page) }
 
     func change(page: Int, row: Int, to change: SettingsChange) {
+        // Numbers only: what a list or a menu holds is the owner's.
+        switch change {
+        case .move(let item, let place): journal.note("Settings: page \(page), item \(item) to place \(place)")
+        case .delete(let item): journal.note("Settings: page \(page), item \(item) removed")
+        case .menu: journal.note("Settings: page \(page), menu item \(row)")
+        default: break
+        }
         radio.changeSetting(page: page, row: row, to: change)
     }
 

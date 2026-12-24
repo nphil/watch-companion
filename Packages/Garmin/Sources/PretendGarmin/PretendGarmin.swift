@@ -312,6 +312,8 @@ public struct PretendGarmin: Sendable {
             }
         } else if let change = asked[5] {
             answer = settings.change(change).map { (6, $0) }
+        } else if let chosen = asked[10] {
+            answer = settings.press(chosen).map { (11, $0) }
         } else {
             answer = nil  // the language
         }

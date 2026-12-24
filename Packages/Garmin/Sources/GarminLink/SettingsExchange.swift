@@ -32,6 +32,8 @@ struct SettingsExchange: Sendable {
         var values: [Int: Fields] = [:]
         let address: SettingsAddress
         let isHome: Bool
+        /// Moves and removals the watch took that the definition at hand does not show yet.
+        var taken: [(row: Int, change: SettingsChange)] = []
     }
 
     private let locale: String
@@ -124,11 +126,15 @@ struct SettingsExchange: Sendable {
             var ask = Fields().with(1, UInt64(page)).with(2, locale)
             if let token = loaded.address.token { ask = ask.with(3, data: token) }
             return Fields().with(42, Fields().with(3, ask))
+        case .change(let page, let item, .menu):
+            guard !SettingsPages.isForbidden(page), let loaded = pages[page] else { return nil }
+            return SettingsPages.press(item, of: loaded.definition).map { Fields().with(42, $0) }
         case .change(let page, let row, let change):
             guard !SettingsPages.isForbidden(page), let loaded = pages[page],
                   let shown = SettingsPages.page(loaded.definition, values: loaded.values).row(row),
                   !shown.isDisabled else { return nil }
-            var ask = Fields().with(1, UInt64(page)).with(2, UInt64(truncatingIfNeeded: row))
+            // A change of a list names the item, not the row that holds the list.
+            var ask = Fields().with(1, UInt64(page)).with(2, UInt64(truncatingIfNeeded: change.item ?? row))
             if let token = loaded.address.token { ask = ask.with(10, data: token) }
             return SettingsPages.change(change, of: shown, to: ask).map { Fields().with(42, Fields().with(5, $0)) }
         }
@@ -160,18 +166,65 @@ struct SettingsExchange: Sendable {
             merge(reply[2], into: page)
             events.append(.answer(page: page, isValues: true, bytes: bytes))
             if let loaded = pages[page] { events.append(.page(shown(loaded, page), isHome: loaded.isHome)) }
-        case .change(let page, _, _):
+        case .change(let page, _, .menu):
+            guard let reply = settings[11] else {
+                fail(job)
+                return true
+            }
+            pressed(reply, on: page)
+        case .change(let page, let row, let change):
             guard let reply = settings[6] else {
                 fail(job)
                 return true
             }
-            merge(reply[3], into: page)
-            guard let loaded = pages[page] else { return true }
-            events.append(.changed(shown(loaded, page), isHome: loaded.isHome,
-                                   message: SettingsPages.message(reply[2]), leaves: reply.number(5) == 1))
-            if reply.number(4) == 1 { queue.insert(.page(loaded.address, isHome: loaded.isHome), at: 0) }
+            changed(reply, page: page, row: row, change)
         }
         return true
+    }
+
+    /// The answer to a change: 1 status, 2 message, 3 values, 4 read again, 5 leave.
+    private mutating func changed(_ reply: Fields, page: Int, row: Int, _ change: SettingsChange) {
+        merge(reply[3], into: page)
+        // The order of a list is in the page, not in its values: it is read again after every answer.
+        let isOfList = change.item != nil
+        if isOfList {
+            if reply.number(1) ?? 0 == 0 { pages[page]?.taken.append((row, change)) } else { dropMoves(of: page) }
+        }
+        guard let loaded = pages[page] else { return }
+        events.append(.changed(shown(loaded, page), isHome: loaded.isHome,
+                               message: SettingsPages.message(reply[2]), leaves: reply.number(5) == 1))
+        if isOfList || reply.number(4) == 1 { readAgain(loaded) }
+    }
+
+    /// The answer to a menu item: 1 status, 2 message, 3 read again, 4 leave.
+    private mutating func pressed(_ reply: Fields, on page: Int) {
+        guard let loaded = pages[page] else { return }
+        let leaves = reply.number(4) == 1
+        events.append(.changed(shown(loaded, page), isHome: loaded.isHome,
+                               message: SettingsPages.message(reply[2]), leaves: leaves))
+        if leaves {
+            // What the page was about is gone: the list that led to it is read again.
+            pages[page] = nil
+            for above in pages.values where above.definition.list(5).contains(where: { $0[9]?.integer(2) == page }) {
+                readAgain(above)
+            }
+        } else if reply.number(3) == 1 {
+            readAgain(loaded)
+        }
+    }
+
+    /// Next, before whatever else waits.
+    private mutating func readAgain(_ loaded: Loaded) {
+        let job = Job.page(loaded.address, isHome: loaded.isHome)
+        queue.removeAll { $0 == job }
+        queue.insert(job, at: 0)
+    }
+
+    /// After a move the watch did not take, those that waited would put other things in other places.
+    private mutating func dropMoves(of page: Int) {
+        queue.removeAll { job in
+            if case .change(page, _, let change) = job { change.item != nil } else { false }
+        }
     }
 
     private mutating func merge(_ values: Fields?, into page: Int) {
@@ -181,6 +234,7 @@ struct SettingsExchange: Sendable {
     /// The page as it stands, with the changes still waiting to be sent already made.
     private func shown(_ loaded: Loaded, _ number: Int) -> SettingsPage {
         var page = SettingsPages.page(loaded.definition, values: loaded.values)
+        for (row, change) in loaded.taken { page = page.applying(change, to: row) }
         for case .change(number, let row, let change) in queue { page = page.applying(change, to: row) }
         return page
     }
@@ -193,9 +247,11 @@ struct SettingsExchange: Sendable {
             if isNew, let loaded = pages.removeValue(forKey: page) {
                 events.append(.unavailable(loaded.isHome ? nil : loaded.address))
             }
-        case .change(let page, _, _):
+        case .change(let page, _, let change):
+            if change.item != nil { dropMoves(of: page) }
             if let loaded = pages[page] {
                 events.append(.changed(shown(loaded, page), isHome: loaded.isHome, message: nil, leaves: false))
+                if change.item != nil { readAgain(loaded) }
             } else {
                 events.append(.unavailable(SettingsAddress(page: page)))
             }

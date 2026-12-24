@@ -10,6 +10,8 @@ public struct SettingsPage: Codable, Equatable, Sendable {
     public var emptyText: String?
     /// The page in a few words of the watch, for the rows elsewhere whose `valuePage` it is.
     public var summary: String?
+    /// What the watch offers for the page as a whole. Optional, so a page kept without it still reads.
+    public var menu: [SettingsMenuItem]?
 
     public init(number: Int, title: String, rows: [SettingsRow], emptyText: String? = nil, summary: String? = nil) {
         self.number = number
@@ -85,8 +87,54 @@ public struct SettingsRow: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Something the watch offers for a whole page, in its words.
+public struct SettingsMenuItem: Codable, Equatable, Sendable {
+    public enum Does: Codable, Equatable, Sendable {
+        /// Opens a page, like a row.
+        case open(SettingsAddress)
+        /// Does something with what the page is about, asked about first: with the watch's question when it has one.
+        case act(SettingsConfirmation?)
+    }
+
+    public var id: Int
+    public var title: String
+    public var does: Does
+
+    public init(id: Int, title: String, does: Does) {
+        self.id = id
+        self.title = title
+        self.does = does
+    }
+}
+
+/// Things to put in order, and perhaps to remove.
+public struct SettingsList: Codable, Equatable, Sendable {
+    public var items: [SettingsListItem]
+    /// Asked before one is removed.
+    public var confirmation: SettingsConfirmation?
+
+    public init(_ items: [SettingsListItem], confirmation: SettingsConfirmation? = nil) {
+        self.items = items
+        self.confirmation = confirmation
+    }
+}
+
+public struct SettingsListItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: Int
+    public var title: String
+    public var isRemovable: Bool
+
+    public init(id: Int, title: String, isRemovable: Bool = false) {
+        self.id = id
+        self.title = title
+        self.isRemovable = isRemovable
+    }
+}
+
 public enum SettingsControl: Codable, Equatable, Sendable {
     case header
+    /// The row's title is the list's, and may be empty.
+    case list(SettingsList)
     /// Some switches ask before they are moved.
     case toggle(isOn: Bool, confirmation: SettingsConfirmation?)
     case choice(SettingsChoices)
@@ -263,6 +311,19 @@ public enum SettingsChange: Equatable, Sendable {
     case height(Int)
     case text(String)
     case press
+    /// An item of a list to a new place, from 0, counted within that list.
+    case move(item: Int, to: Int)
+    case delete(item: Int)
+    /// A menu item of the page: its number stands where a row's does.
+    case menu
+
+    /// The item of a list this change is about.
+    public var item: Int? {
+        switch self {
+        case .move(let item, _), .delete(let item): item
+        default: nil
+        }
+    }
 }
 
 /// What the watch answered about its settings.
@@ -314,6 +375,14 @@ extension SettingsRow {
         case (.text(var field), .text(let new)):
             field.text = new
             (control, value) = (.text(field), new)
+        case (.list(var list), .move(let item, let place)):
+            guard let from = list.items.firstIndex(where: { $0.id == item }) else { return }
+            let moved = list.items.remove(at: from)
+            list.items.insert(moved, at: min(max(place, 0), list.items.count))
+            control = .list(list)
+        case (.list(var list), .delete(let item)):
+            list.items.removeAll { $0.id == item }
+            control = .list(list)
         default:
             break
         }

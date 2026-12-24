@@ -169,6 +169,163 @@ struct SettingsTests {
         #expect(try run.change(25, .press).leaves)
     }
 
+    // MARK: Menus
+
+    private static let sure = SettingsConfirmation(title: "Are you sure?", text: "This cannot be undone.", yes: "Yes",
+                                                   no: "No", isDestructive: true)
+
+    @Test func aMenuLinkOpensItsPage() throws {
+        var run = Run()
+        let activities = try run.page(PretendSettings.activities)
+        let order = SettingsAddress(page: PretendSettings.order)
+        #expect(activities.menu == [SettingsMenuItem(id: 0, title: "Edit", does: .open(order))])
+        #expect(try run.page(order.page).rows.count == 3)
+    }
+
+    @Test func anActivityOffersOnlyItsRemoval() throws {
+        var run = Run()
+        let menu = try run.page(PretendSettings.run).menu
+        #expect(menu == [SettingsMenuItem(id: 0, title: "Remove from List", does: .act(Self.sure))],
+                "no pairing item, nothing destructive, no number a pairing item shares")
+        #expect(try run.page(PretendSettings.bike).menu?.first?.does == .act(nil))
+    }
+
+    @Test func removingAnActivityLeavesItsPageAndReadsTheListAgain() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.activities)
+        _ = try run.page(PretendSettings.run)
+        _ = run.take()
+        run.phone.changeSetting(page: PretendSettings.run, row: 0, to: .menu, now: run.wire.now)
+        run.run()
+        let events = run.take()
+        #expect(events.contains { if case .changed(_, _, nil, leaves: true) = $0 { true } else { false } })
+        #expect(events.pages.map(\.number) == [PretendSettings.activities])
+        #expect(events.pages.last?.rows.map(\.title) == ["Bike"])
+        let chosen = run.watch.settingsAsked.compactMap { $0[10] }
+        #expect(chosen.map { [$0.integer(1), $0.integer(2)] } == [[PretendSettings.run, 0]])
+    }
+
+    @Test func aRefusedRemovalStaysWithTheWatchsWords() throws {
+        var run = Run()
+        run.watch.settings.menuFate = .refused
+        _ = try run.page(PretendSettings.run)
+        let refused = try run.change(0, .menu, page: PretendSettings.run)
+        #expect(!refused.leaves)
+        #expect(refused.message == SettingsMessage(title: "Not Now"))
+    }
+
+    @Test func pairingAndDestructiveItemsAreNeverSent() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.run)
+        for item in [3, 4, 5, 6, 7, 99] {
+            run.phone.changeSetting(page: PretendSettings.run, row: item, to: .menu, now: run.wire.now)
+        }
+        run.run(5)
+        #expect(!run.watch.settingsAsked.contains { $0.has(10) })
+    }
+
+    @Test func noMenuItemIsChosenOnAnAppsPageOrOutsideAnActivity() throws {
+        var watch = PretendSettings()
+        for number in [PretendSettings.appPage, 87] {
+            watch.pages[number] = PretendSettings.Page("Page", [], menu: [PretendSettings.MenuItem(1, 7, "Delete")])
+            let definition = try #require(watch.definition(of: number))
+            #expect(SettingsPages.press(1, of: definition) == nil)
+            #expect(SettingsPages.page(definition, values: [:]).menu == nil)
+        }
+    }
+
+    // MARK: Lists to put in order
+
+    private static func order(_ events: [SettingsEvent]) -> [[Int]] {
+        events.compactMap { event in
+            let page: SettingsPage? = switch event {
+            case .page(let page, _), .changed(let page, _, _, _): page
+            default: nil
+            }
+            if case .list(let list)? = page?.row(1)?.control { return list.items.map(\.id) }
+            return nil
+        }
+    }
+
+    @Test func aListShowsWhatMayBeRemoved() throws {
+        var run = Run()
+        let page = try run.page(PretendSettings.order)
+        #expect(page.rows.map(\.title) == ["Favorites", "", "More"])
+        let lists = page.rows.compactMap { if case .list(let list) = $0.control { list } else { nil } }
+        #expect(lists.map { $0.items.map(\.isRemovable) } == [[true, true, true], [true, false], [false]])
+        #expect(lists.map(\.confirmation) == [Self.sure, nil, nil])
+    }
+
+    @Test func anItemGoesToTheEndAndBack() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.order)
+        _ = run.take()
+        for (place, order) in [(2, [12, 13, 11]), (0, [11, 12, 13])] {
+            run.phone.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 11, to: place),
+                                    now: run.wire.now)
+            run.run()
+            #expect(run.watch.settings.order(1, of: PretendSettings.order) == order)
+            let shown = Self.order(run.take())
+            #expect(shown.count == 2 && shown.allSatisfy { $0 == order }, "after the answer and read again")
+        }
+    }
+
+    @Test func twoQuickMovesNeverJumpBack() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.order)
+        _ = run.take()
+        run.phone.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 11, to: 2), now: run.wire.now)
+        run.phone.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 13, to: 0), now: run.wire.now)
+        run.run(5)
+        #expect(run.watch.settings.order(1, of: PretendSettings.order) == [13, 12, 11])
+        let shown = Self.order(run.take())
+        #expect(!shown.isEmpty && shown.allSatisfy { $0 == [13, 12, 11] })
+    }
+
+    @Test(arguments: [PretendSettings.Fate.refused, .silent])
+    func aMoveNotTakenGoesBackAndDropsTheNext(fate: PretendSettings.Fate) throws {
+        var run = Run()
+        run.watch.settings.fates[11] = fate
+        _ = try run.page(PretendSettings.order)
+        _ = run.take()
+        run.phone.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 11, to: 2), now: run.wire.now)
+        run.phone.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 13, to: 0), now: run.wire.now)
+        run.run(10)
+        let shown = Self.order(run.take())
+        #expect(!shown.isEmpty && shown.allSatisfy { $0 == [11, 12, 13] })
+        #expect(run.watch.settingsAsked.compactMap { $0[5] }.count == 1)
+    }
+
+    @Test func onlyWhatMayBeRemovedIsRemoved() throws {
+        var run = Run()
+        _ = try run.page(PretendSettings.order)
+        for (row, item) in [(2, 22), (3, 31), (1, 99), (1, 12)] {
+            run.phone.changeSetting(page: PretendSettings.order, row: row, to: .delete(item: item), now: run.wire.now)
+            run.run()
+        }
+        #expect(run.watch.settingsAsked.compactMap { $0[5]?.integer(2) } == [12])
+        #expect(run.watch.settings.order(1, of: PretendSettings.order) == [11, 13])
+        #expect(Self.order(run.take()).last == [11, 13])
+    }
+
+    @Test func aLinkLostBetweenMovesSendsNoneAgain() {
+        var watch = PretendGarmin()
+        watch.settings.fates[11] = .silent
+        var (keeper, now) = connected(&watch)
+        _ = keeper.askSettings(SettingsAddress(page: PretendSettings.order), now: now)
+        now = run(&keeper, &watch, from: now, seconds: 2)
+        _ = keeper.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 11, to: 2), now: now)
+        _ = keeper.changeSetting(page: PretendSettings.order, row: 1, to: .move(item: 13, to: 0), now: now)
+        now = run(&keeper, &watch, from: now, seconds: 2)
+        keeper.dropped(now: now)
+        (keeper, now) = connected(&watch)
+        _ = keeper.askSettings(SettingsAddress(page: PretendSettings.order), now: now)
+        _ = run(&keeper, &watch, from: now, seconds: 8)
+        #expect(watch.settingsAsked.compactMap { $0[5] }.count == 1)
+        let events = keeper.takeEvents().compactMap { if case .settings(let event) = $0 { event } else { nil } }
+        #expect(Self.order(events).last == [11, 12, 13])
+    }
+
     @Test func changedValuesAreReported() throws {
         var run = Run()
         _ = try run.page(PretendSettings.system)
