@@ -131,7 +131,9 @@ struct SettingsListPage: View {
         if isRemovable { onDelete = { offsets in ask(offsets, of: list, row: row) } }
         let hasSymbols: Bool = list.items.contains { $0.symbol != nil }
         return ForEach(list.items) { item in
+            // The system gives a row without a minus no room for one, which would put it out of line.
             SettingsThing(item: item, isInColumn: hasSymbols)
+                .padding(.leading, isRemovable && !isAway && !item.isRemovable ? 40 : 0)
                 .deleteDisabled(isAway || !item.isRemovable)
                 .moveDisabled(isAway)
         }
