@@ -28,7 +28,7 @@
   const STYLES = ['line', 'bars', 'area'], HANDS = ['line', 'baton', 'taper', 'open', 'outline'], MARKS = ['line', 'dot'];
   const ICONS = ['heart', 'bolt', 'steps', 'stairs', 'flame', 'sun', 'moon', 'calendar', 'mail', 'bell', 'mountain', 'thermometer', 'wave', 'drop', 'wind', 'house', 'storm'];
   const SYMBOL = { pulse: 'heart', energy: 'bolt', steps: 'steps', floors: 'stairs', calories: 'flame', event: 'calendar', messages: 'mail', alarms: 'bell',
-    altitude: 'mountain', climb: 'mountain', temperature: 'thermometer', stress: 'wave', rain: 'drop', wind: 'wind', sunrise: 'sun', sunset: 'sun', sun: 'sun', weather: 'sun' };
+    altitude: 'mountain', climb: 'mountain', temperature: 'thermometer', stress: 'wave', rain: 'drop', wind: 'wind', sunrise: 'sun', sunset: 'sun', sun: 'sun', light: 'sun', moon: 'moon', weather: 'sun' };
   for (let i = 1; i <= 8; i++) SYMBOL['home' + i] = 'house';
   const RANGE = { pulse: [45, 135], energy: [0, 100], stress: [0, 100], battery: [0, 100], steps: [0, 8000], pressure: [980, 1040] };
   const GRAPH_RANGE = { pulse: [40, 170], energy: [0, 100], stress: [0, 100], pressure: null };
@@ -143,7 +143,7 @@
     const sunEvent = (rising) => {
       const at = rising ? D.sunrise : D.sunset, name = rising ? 'sunrise' : 'sunset';
       const t = has(at) ? clock(at, ctx.h12) : '--';
-      return out((rising ? 'Sunrise ' : 'Sunset ') + t, t, name, t, name);
+      return out((rising ? 'Sunrise ' : 'Sunset ') + t, t, name, t, name, [t, rising ? 'rise' : 'set']);
     };
     const climb = () => {
       if (!has(D.climb)) return '';
@@ -161,8 +161,8 @@
         const mi = !(D.units && D.units.distance === 'km'), v = has(D.distance) ? (D.distance / (mi ? 1609.344 : 1000)).toFixed(1) : '--';
         return out(v + (mi ? ' mi' : ' km'), v, mi ? 'mi' : 'km');
       }
-      case 'recovery': { const b = has(n) ? n + 'h' : '--'; return out(b + ' recovery', b, 'recovery', b, 'recovery'); }
-      case 'battery': return num(n, '%', '', 'battery');
+      case 'recovery': { const b = has(n) ? n + 'h' : '--'; return out(b + ' recovery', b, 'recovery', b, 'recovery', [b, 'rest']); }
+      case 'battery': { const b = has(n) ? n + '%' : '--'; return out(b, b, 'battery', b, 'battery'); }
       case 'solar': { const b = has(n) ? n + '%' : '--'; return out(b + ' solar', b, 'solar', b, 'solar'); }
       case 'days': {
         const b = has(n) ? String(n) : '--', unit = n === 1 ? 'day' : 'days';
@@ -170,12 +170,12 @@
       }
       case 'altitude': {
         const b = has(D.altitude) ? comma(height(D.altitude)) : '--', unit = feet ? 'ft' : 'm';
-        return out(b + ' ' + unit, b, unit, undefined, climb());
+        return out(b + ' ' + unit, b, unit, undefined, climb(), [has(D.altitude) ? String(height(D.altitude)) : '--', unit]);
       }
       case 'climb': { const c = has(D.climb) ? comma(Math.abs(height(D.climb))) : '--'; return out(climb() || '--', c, feet ? 'ft/h' : 'm/h'); }
       case 'pressure': {
         const b = has(n) ? String(n) : '--', t = D.pressureTrend;
-        return out(b + ' hPa', b, 'hPa', undefined, (t > 0 ? '▲' : t < 0 ? '▼' : '') + 'hPa');
+        return out(b + ' hPa', b, 'hPa', undefined, has(t) ? (t > 0 ? 'rising' : t < 0 ? 'falling' : 'steady') : '');
       }
       case 'date': { const wd = WEEKDAYS[M.weekday], d = String(M.day); return out(wd + ' ' + d, wd, d, undefined, '', [d, wd]); }
       case 'weekday': { const v = WEEKDAYS[M.weekday]; return out(v, v, ''); }
@@ -395,8 +395,7 @@
       if (e.hub) { cv.circle(x, y, e.hub, c); cv.circle(x, y, 1, c === INK ? PAPER : INK); }
     },
     icon(cv, e, ctx, c, grow, r) {
-      const name = e.icon || SYMBOL[r.refs[0]];
-      if (!name) return;
+      const name = e.icon || SYMBOL[r.refs[0]] || 'sun';         // the sun for a value without a symbol, as in the bytes
       const [x, y] = e.at;
       r.box = [x - 4, y - 4, 9, 9];
       if (grow) cv.rect(x - 4 - (grow >> 1), y - 4 - (grow >> 1), 9 + grow, 9 + grow, c === INK ? PAPER : INK);
@@ -427,11 +426,15 @@
         return;
       }
       const [big, small] = value(word, ctx).window;
+      // the largest font that fits; b30 has digits and a few signs only. A long word of the house is cut in m
       const narrow = [...big].every((ch) => F.b30.glyphs[ch]) && textWidth(F.b30, big) <= 54;
-      centred(cv, narrow ? F.b30 : F.l, 144, 26, big, c);
-      if (word === 'pulse') {
+      const font = narrow ? F.b30 : textWidth(F.l, big) <= 56 ? F.l : F.m;
+      centred(cv, font, 144, 26, font === F.m ? fitted(F.m, big, 58) : big, c);
+      const icon = word === 'pulse' ? 'heart' : ['sun', 'sunrise', 'sunset'].includes(word) ? 'sun' : null;
+      if (word === 'battery') battery(cv, 144, 46, has(ctx.data.battery) ? Math.round(ctx.data.battery) : 0, c);
+      else if (icon) {
         const w = textWidth(F.s, small) + 10;
-        drawText(cv, F.icons, Math.floor(144 - w / 2 + 3.5) - 4, 47 - 4, 'a', c);
+        drawText(cv, F.icons, Math.floor(144 - w / 2 + 3.5) - 4, 47 - 4, String.fromCharCode(97 + ICONS.indexOf(icon)), c);
         drawText(cv, F.s, Math.floor(144 - w / 2 + 10.5), 46 - Math.floor(F.s.lineHeight / 2), small, c);
       } else centred(cv, F.s, 144, 46, fitted(F.s, small, 50), c);
     },
@@ -447,7 +450,7 @@
       r.box = [x - e.radius, y - e.radius, 2 * e.radius, 2 * e.radius];
     },
     ring(cv, e, ctx, c, grow, r) {
-      const [cx, cy] = e.at, now = ctx.moment.minute, past = 1440 - 4 * e.ahead, what = measure(r.refs[0]), [lo, hi] = RANGE[what];
+      const [cx, cy] = e.at, now = ctx.moment.minute, past = 1440 - 4 * e.ahead, what = ['energy', 'stress'].includes(r.refs[0]) ? r.refs[0] : 'pulse', [lo, hi] = RANGE[what];   // the watch keeps a day of these
       for (let t = (Math.floor((now - past) / e.every) + 1) * e.every; t <= now + 4 * e.ahead; t += e.every) {
         const mid = t - (e.every >> 1), a = (mid - now) / 4;
         let sum = 0, n = 0;
@@ -847,7 +850,9 @@
 
   globalThis.FaceEngine = {
     render, encode, values, answer, check, resolve, value,
-    VALUES, ICONS,
+    VALUES, ICONS, textWidth,
+    /** the icon a value brings with it, if it has one */
+    symbol: (word) => SYMBOL[word],
     /** true where the glass hides the pixel */
     hidden: (x, y) => !VISIBLE[y * W + x],
   };
