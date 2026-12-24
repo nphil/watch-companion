@@ -37,6 +37,13 @@ extension MapShelf {
         return RouteLand(maps: along.map(\.map), missing: Self.closing(gaps))
     }
 
+    /// Puts maps before all others, in this order: they go to the watch, and what finds no room there are others.
+    public func bringFirst(_ ids: [String]) {
+        change { state in
+            for id in ids.reversed() where state.files[id] != nil { Self.bring(id, &state) }
+        }
+    }
+
     private static func rank(_ state: ShelfMap.State) -> Int {
         switch state {
         case .onWatch: 0

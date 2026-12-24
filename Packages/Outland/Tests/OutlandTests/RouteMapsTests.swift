@@ -93,6 +93,26 @@ struct RouteMapsTests {
         #expect(desk.shelf.routes.map(\.state) == [.onWatch] && !desk.shelf.isWaitingForWatch)
     }
 
+    /// Without room for all maps on the watch, those of the route get it.
+    @Test func bringsTheMapsOfARouteFirst() throws {
+        let files = try [("West", 0.0), ("East", 6), ("Farther", 40)].map { name, east in
+            try Self.map(name, from: (east - 2, -2), to: (east + 2, 2))
+        }
+        let bytes = try files.map { try MapFile($0) }.map { file in
+            file.rectangles.indices.reduce(0) { $0 + file.size(ofLevel: $1) }
+        }
+        let desk = try Desk(room: bytes[0] + bytes[1])
+        for file in files.reversed() { try desk.shelf.add(file) }
+        let way = Self.route([(0, 0), (6, 0)])
+        #expect(desk.shelf.land(along: way).maps.map(\.state).contains(.onPhone))
+        desk.shelf.bringFirst(desk.shelf.land(along: way).maps.map(\.id))
+        #expect(desk.shelf.maps.map(\.info.name) == ["West", "East", "Farther"])
+        #expect(desk.shelf.land(along: way).maps.map(\.state) == [.waiting, .waiting])
+        desk.shelf.setForWatch(desk.shelf.maps[0].id, false)
+        desk.shelf.bringFirst([desk.shelf.maps[0].id, "unknown"])
+        #expect(desk.shelf.maps[0].isForWatch && desk.shelf.maps.count == 3)
+    }
+
     /// The first ones along the way, so that the maps begin where the way does.
     @Test func beginsAtTheStartOfAWayAcrossACountry() throws {
         let desk = try Desk(), corners = (0...300).map { (Double($0) * 10, $0 % 2 == 0 ? 0.0 : 4) }

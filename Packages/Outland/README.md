@@ -17,6 +17,9 @@ shelf.making                                  // how far that is, 0 to 1, whethe
 shelf.maps                                    // [ShelfMap]: info, state (onPhone, waiting, sending(share), onWatch), isWhole
 shelf.setForWatch(id, false); shelf.remove(id)
 shelf.isWaitingForWatch                       // something to load or delete: a good moment to open Outland there
+shelf.land(along: route)                      // RouteLand: the maps a route runs through, and around which places one is missing
+shelf.bringFirst(ids)                         // these go to the watch before all others
+shelf.pretendLoaded()                         // for made-up data: the watch has loaded everything
 for await event in shelf.events() { … }       // .changed: read `maps` again; .note(text): for the journal
 ```
 

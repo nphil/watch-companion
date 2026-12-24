@@ -516,7 +516,7 @@ public final class MapShelf: Sendable {
     }
 
     /// To the watch, before all others: what does not fit is something else then.
-    private static func bring(_ id: String, _ state: inout State) {
+    static func bring(_ id: String, _ state: inout State) {
         state.memory.maps.removeAll { $0.id == id }
         state.memory.maps.insert(.init(id: id, isForWatch: true), at: 0)
         state.memory.leaving.remove(id)

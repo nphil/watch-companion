@@ -73,10 +73,16 @@ struct RouteMapsRow: View {
         default: break
         }
         let states: [ShelfMap.State] = land.maps.map(\.state)
-        if !land.missing.isEmpty || states.contains(.onPhone) { return .ask("Get") }
+        if !land.missing.isEmpty { return .ask("Get") }
+        // Before all others and still without room: then the iPhone hands over what the watch needs on the way.
+        if states.contains(.onPhone) { return isFirst ? .done("On iPhone") : .ask("Get") }
         if states.allSatisfy({ $0 == .onWatch }) { return .done("On watch") }
         let shares: [Double] = states.map(Self.share)
         return states.allSatisfy { $0 == .waiting } ? .waiting : .moving(shares.reduce(0, +) / Double(shares.count))
+    }
+
+    private var isFirst: Bool {
+        Set(book.apps.maps.prefix(land.maps.count).map(\.id)) == Set(land.maps.map(\.id)) && land.maps.allSatisfy(\.isForWatch)
     }
 
     private static func share(_ state: ShelfMap.State) -> Double {

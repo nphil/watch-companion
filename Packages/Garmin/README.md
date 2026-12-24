@@ -74,7 +74,8 @@ Linux.
     apart by the step: asked for a place, the start, or a piece, with the watch's number. **Not yet proven on the real
     watch.**
 - **`GarminFiles`** also writes a route as a FIT course (`CourseFile`): file type 6, course with name and sport, one
-  lap, timer start and stop, records with position, distance and height, waypoints near the line as course points.
+  lap, timer start and stop, records with position, distance and height, waypoints near the line as course points with
+  their kind (turns, water, summit; numbers from the FIT SDK's profile), a turn on the pass that follows the turn before.
   Distances are of the whole line; the line is then thinned to at most 2,000 points that stay within 3 m of it
   (more only for a line too long for that). Names are cut to 31 bytes of Latin letters.
 - **`GarminFiles`** also writes and reads workouts (`WorkoutFile`): file type 5, one workout (sport, capability 32,

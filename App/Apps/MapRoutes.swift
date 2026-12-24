@@ -89,6 +89,7 @@ final class MapRoutes {
     /// Off the watch. The route stays in the library, and the maps stay where they are.
     func remove(_ id: String) {
         adding.remove(id)
+        ways[id] = nil
         stopMaps(id)
         apps.shelf?.removeRoute(id)
         routes = apps.shelf?.routes ?? []
@@ -122,7 +123,10 @@ final class MapRoutes {
     private func open(until: Date) async {
         if isAppTooOld {
             await apps.refresh(olderThan: 60)  // a newer one may be out since
-            if let app, app.button == .update { return apps.get(app, isWatchThere: true) }
+            switch app?.button {
+            case .update, .failed: if let app { return apps.get(app, isWatchThere: true) }
+            default: break
+            }
         }
         if let app { apps.fetch(app.id, until: until) }
     }
@@ -130,7 +134,8 @@ final class MapRoutes {
     private func makeMaps(_ id: String, _ around: MapAround) async {
         var failure: AroundFailure?
         if !Task.isCancelled, let land = await land(id) {
-            for map in land.maps where !map.isForWatch { apps.setForWatch(map.id, true) }
+            // Taken off the watch, or without room there so far.
+            if land.maps.contains(where: { $0.state == .onPhone }) { apps.shelf?.bringFirst(land.maps.map(\.id)) }
             let places = land.missing.prefix(Self.mostMaps)
             do {
                 for (i, place) in places.enumerated() {
@@ -138,7 +143,7 @@ final class MapRoutes {
                         Task { @MainActor in self.made(id, (Double(i) + share) / Double(places.count)) }
                     }
                 }
-                if !places.isEmpty { apps.note("Outland: \(places.count) maps made along a route") }
+                if !places.isEmpty { apps.note("Outland: maps made along a route: \(places.count)") }
             } catch {
                 failure = AroundFailure(error)
             }
