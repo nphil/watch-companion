@@ -61,15 +61,6 @@ struct SendButton<Item: Shelved>: View {
     }
 }
 
-extension ShelfFailure {
-    var words: String {
-        switch self {
-        case .refused: "Not accepted"
-        case .silent: "No answer"
-        }
-    }
-}
-
 /// In the menu of a page once the watch has it.
 struct SendAgain<Item: Shelved>: View {
     var model: ShelfModel<Item>

@@ -17,6 +17,16 @@ struct MadeFile: Sendable {
     var holds: String
 }
 
+extension ShelfFailure {
+    /// What the pages say.
+    var words: String {
+        switch self {
+        case .refused: "Not accepted"
+        case .silent: "No answer"
+        }
+    }
+}
+
 /// Routes or workouts as the screens show them: what is kept on this iPhone and what is on its way to the watch.
 @MainActor
 @Observable
