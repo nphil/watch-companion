@@ -46,10 +46,11 @@ struct RouteView: View {
             map(size)
             naming.padding(.top, 18)
             figures(route).padding(.top, 20)
+            // Before the profile, so that it is on screen without scrolling.
+            if book.takesRoutes { button(route).padding(.top, 22) }
             if let shape, shape.heights.count > 1 {
                 HeightProfile(heights: shape.heights, words: book.words).padding(.top, 24)
             }
-            if book.takesRoutes { button(route).padding(.top, 24) }
         }
         .padding(.horizontal, 16).padding(.bottom, 24)
     }

@@ -130,7 +130,7 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 ### Routes
 Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come in as GPX or course files opened in the app or shared to it, picked with **Add route** (+), or from an activity.
 - **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent. Swipe to delete. Empty: "No routes". A file that cannot be read answers "Not a route file".
-- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, the height profile with its lowest and highest height where the file has heights, and one button. A route without heights has neither ascent nor profile.
+- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, one button, on screen without scrolling, and below it the height profile with its lowest and highest height where the file has heights. A route without heights has neither ascent nor profile.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app it says "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once on the watch, the bar has a menu with **Send again**. A new name makes it "Send to watch" again. A brand whose watches take no routes shows no button.
 - On the watch the route is listed under its courses (not yet proven on the real watch).
 
