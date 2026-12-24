@@ -52,6 +52,9 @@ public struct PretendGarmin: Sendable {
     package var refuses: Set<UInt16> = []
     package var damages: Set<UInt16> = []
     package var stallsOn: UInt16?
+    /// It lists only so many health files that are not marked, the oldest, as the real watch does.
+    package var mostUnmarked = Int.max
+    package var ignoresMarks = false
     /// Whether it rings when asked to, and for how many seconds it is ringing now.
     package var canRing = true
     package private(set) var ringing: Int?
@@ -191,6 +194,8 @@ public struct PretendGarmin: Sendable {
             open(ByteReader(message.payload))
         case .createFile, .upload, .fileData:
             if let extra = apps.receive(message) { answer(message.kind, extra) }
+        case .fileFlags where ignoresMarks:
+            break
         case .fileFlags:
             let index = UInt16(message.payload[0]) | UInt16(message.payload[1]) << 8
             if let i = files.firstIndex(where: { $0.file.index == index }) { files[i].file.isSynced = true }
@@ -231,8 +236,11 @@ public struct PretendGarmin: Sendable {
     private static let pieceSize = 3969
 
     private var list: [UInt8] {
-        files.reduce(into: [0, 0x50, 1] + Array(repeating: 0, count: 13)) { list, entry in
+        var unmarked = 0
+        return files.reduce(into: [0, 0x50, 1] + Array(repeating: 0, count: 13)) { list, entry in
             let file = entry.file
+            if file.kind == .monitoring, !file.isSynced { unmarked += 1 }
+            if file.kind == .monitoring, unmarked > mostUnmarked { return }
             list.append(little: file.index)
             list += [file.kind.type, file.kind.subtype]
             list.append(little: file.number)

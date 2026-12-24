@@ -280,10 +280,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         finding = nil
     }
 
-    /// Fetches everything that is not stored yet and leaves the watch as it is.
+    /// Fetches everything that is not stored yet, and tells the watch what is: without that it hides new health data.
     private func sync() -> Bool {
         guard let store, keeper.phase == .ready else { return false }
-        keeper.startSync(marksSynced: false, wish: { [store, faults] piece in
+        keeper.startSync(marksSynced: true, wish: { [store, faults] piece in
             piece.isFault ? faults.wish(for: piece) : store.wish(for: piece)
         }, now: Self.now)
         return true

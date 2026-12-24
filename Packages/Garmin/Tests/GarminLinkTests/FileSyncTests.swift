@@ -91,12 +91,45 @@ struct FileSyncTests {
         #expect(run.received[12] == others[1].bytes && run.received[13] == others[2].bytes && run.received[11] == nil)
     }
 
+    /// Those fetched, then the one stored before. The activity stays as it is, for the maker's app.
     @Test func marksOnlyWhatIsSafelyStored() {
         let wish: @Sendable (WatchPiece) -> PieceWish = { $0.index == 4 ? .have : $0.index == 6 ? .ignore : .fetch }
-        #expect(run(watch(), marks: true, wish: wish).marked == [4, 1, 5, 9])
+        #expect(run(watch(), marks: true, wish: wish).marked == [1, 5, 4])
         #expect(run(watch(), marks: true, isSafe: false, wish: wish).marked == [4])
         let again = run(run(watch(), marks: true, wish: wish).watch, marks: true, wish: { $0.isSynced ? .have : .ignore })
-        #expect(again.marked == [4, 1, 5, 9], "nothing is marked twice")
+        #expect(again.marked == [1, 5, 4], "nothing is marked twice")
+    }
+
+    /// The watch hides new health files behind 75 that nobody marked: on 23 December 2026 the day's heart rate ended there.
+    @Test func bringsBackWhatTheWatchHid() {
+        let files: [PretendGarmin.File] = (1...130).map { (i: Int) -> PretendGarmin.File in
+            let kind: WatchFile.Kind = i % 10 == 0 ? .device : .monitoring
+            return PretendGarmin.File(index: UInt16(i), kind: kind, stamp: UInt32(1000 + i), bytes: Self.content(300, i))
+        }
+        var full = watch(files)
+        full.mostUnmarked = 75
+        let health = files.filter { $0.file.kind == .monitoring }.map(\.file)
+        let stored = Set((health.prefix(75) + files.map(\.file).filter { $0.kind == .device }).map(\.piece.name))
+        let wish: @Sendable (WatchPiece) -> PieceWish = { stored.contains($0.name) ? .have : .fetch }
+        #expect(run(full, wish: wish).received.isEmpty, "without marking they never come")
+
+        let first = run(full, marks: true, wish: wish)
+        #expect(first.received.keys.sorted() == health.dropFirst(75).map(\.index))
+        #expect(first.marked.count == FileSync.mostOld + health.count - 75)
+        #expect(first.marked.prefix(3) == [1, 2, 3] && !first.marked.contains(10))
+        #expect(first.sync.contains(.marked(FileSync.mostOld)) && first.sync.last == .finished)
+        #expect(first.sync.filter { $0 == .finished }.count == 1 && !first.phone.isSyncing)
+        // The next sync marks the rest, and then there is nothing left to do.
+        let second = run(first.watch, marks: true, wish: { $0.isSynced ? .ignore : .have })
+        #expect(second.received.isEmpty && second.watch.files.allSatisfy(\.file.isSynced))
+    }
+
+    /// Everything is fetched by then, so a watch that says nothing to a mark does not spoil the sync.
+    @Test func finishesWhenAMarkIsNotAnswered() {
+        var deaf = watch()
+        deaf.ignoresMarks = true
+        let done = run(deaf, marks: true, wish: { $0.index == 4 ? .have : .fetch })
+        #expect(done.received.count == 4 && done.sync.last == .finished && !done.phone.isSyncing)
     }
 
     /// A long hike takes minutes to fetch; a lost link must not start it again.

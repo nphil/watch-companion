@@ -387,6 +387,8 @@ final class LinkModel {
         case .skipped(let piece):
             fetching?.done += 1
             journal.note("Sync: the watch kept \(piece.name)", .detail)
+        case .marked(let count):
+            journal.note("Sync: \(count) files stored before are marked as fetched")
         case .finished:
             fetching = nil
             journal.note("Sync: finished")

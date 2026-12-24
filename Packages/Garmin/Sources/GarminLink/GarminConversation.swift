@@ -88,7 +88,7 @@ public struct GarminConversation: WatchConversation {
 
     public mutating func nextPacket(now: Double) -> Packet? {
         guard stage != .closed else { return nil }
-        if let end = sync?.deadline, end <= now { perform(FileSync.failure) }
+        if let end = sync?.deadline, end <= now { perform(sync?.expired(now: now) ?? []) }
         settings.expire(now: now)
         apps.expire(now: now)
         files.expire(now: now)
@@ -466,6 +466,7 @@ public struct GarminConversation: WatchConversation {
             guard files.isSending else { return try apps.answered(kind, raw, &reader, now: now) }
             return try files.answered(kind, raw, &reader, now: now)
         }
+        if kind == .fileFlags { return perform(sync?.answeredMark(now: now) ?? []) }
         guard Verdict(rawValue: raw) == .ok else {
             if kind == .download, sync != nil { perform(FileSync.failure) }
             return

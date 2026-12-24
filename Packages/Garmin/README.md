@@ -69,6 +69,9 @@ Linux.
     the list.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
   - `AppStore` is the maker's store asked by an app's ID, without a login, for the address of its picture.
+  - **Its files** (`FileSync`): the list, then each wanted file with its running checksum. Those of the kinds that pile up
+    (health, metrics, device) are marked as fetched once the app has stored them, and up to 60 stored earlier, one after
+    the other; then the list is read again. The watch lists only 75 unmarked health files and hides newer ones.
   - **Routes and workouts** (`SendExchange`, the same `FileUpload`): a course file of kind 128/6 or a workout file of
     kind 128/5 (the line to change for another try), one at a time, after a sync and after an app. A refusal is told
     apart by the step: asked for a place, the start, or a piece, with the watch's number. **Not yet proven on the real

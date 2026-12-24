@@ -65,6 +65,8 @@ public enum SyncEvent: Equatable, Sendable {
     case received(WatchPiece, [UInt8])
     /// The watch would not hand it over; the rest goes on.
     case skipped(WatchPiece)
+    /// So many pieces stored in earlier syncs are marked as fetched. `started` follows once more, with what they had hidden.
+    case marked(Int)
     case finished
     /// The watch stopped answering. What was received is safe, the next sync does the rest.
     case failed

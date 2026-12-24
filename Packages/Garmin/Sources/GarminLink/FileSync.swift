@@ -26,6 +26,10 @@ public struct WatchFile: Hashable, Sendable {
         public static let appFault = Kind(type: 255, subtype: 244)
         public static let restart = Kind(type: 255, subtype: 245)
 
+        /// The watch begins one with nearly every sync, and lists only so many health files that nobody has marked as
+        /// fetched: 75 on the real watch, on 23 December 2026. It goes on writing newer ones, but hides them. The other
+        /// kinds, activities above all, stay unmarked: the maker's own app would still get those.
+        var pilesUp: Bool { self == .monitoring || self == .device || self == .metrics }
         var isData: Bool { type == 128 }
         var isFault: Bool { self == .appFault || self == .restart }
     }
@@ -73,7 +77,8 @@ public struct WatchFile: Hashable, Sendable {
     }
 }
 
-/// Fetches files one after the other: the list first, then each wanted file, piece by piece.
+/// Fetches files one after the other: the list first, then each wanted file, piece by piece. Where it marks files, it then
+/// marks those stored before that nobody has marked yet, and looks at the list once more for what they had hidden.
 ///
 /// Every piece carries the checksum of everything up to its end, so a complete file is a correct file.
 package struct FileSync: Sendable {
@@ -94,12 +99,19 @@ package struct FileSync: Sendable {
     }
 
     private static let patience = 30.0
+    /// So many files stored before are marked in one sync, one after the other: about five seconds.
+    package static let mostOld = 60
     private static let offsetMismatch: UInt8 = 4
     private static let abort: UInt8 = 2
 
     private let wish: @Sendable (WatchFile) -> PieceWish
     private let marksSynced: Bool
     private var waiting: [WatchFile] = []
+    /// Stored before and not marked, and how many of them were marked in this sync.
+    private var old: [WatchFile] = []
+    private var marked = 0
+    private var isMarking = false
+    private var hasLookedAgain = false
     private var isStoring = false
     private var current: Partial?
     private var resumable: Partial?
@@ -133,6 +145,20 @@ package struct FileSync: Sendable {
 
     package static let failure: [Step] = [.report(.failed), .done(isComplete: false)]
 
+    /// The watch said nothing for too long.
+    package mutating func expired(now: Double) -> [Step] {
+        guard isMarking else { return Self.failure }
+        old = []  // everything is fetched, and marking has time
+        return next(now: now)
+    }
+
+    /// The watch's answer to a mark, whatever it says: the next one.
+    package mutating func answeredMark(now: Double) -> [Step] {
+        guard isMarking else { return [] }
+        marked += 1
+        return next(now: now)
+    }
+
     package mutating func piece(_ reader: inout ByteReader, now: Double) throws(ByteReader.Truncated) -> [Step] {
         _ = try reader.read(UInt8.self)
         let checksum = try reader.read(UInt16.self), offset = Int(try reader.read(UInt32.self))
@@ -159,10 +185,12 @@ package struct FileSync: Sendable {
     package mutating func stored(_ isSafe: Bool, now: Double) -> [Step] {
         guard isStoring, let file = current?.file else { return [] }
         isStoring = false
-        return (isSafe && marksSynced ? [.mark(file)] : []) + next(now: now)
+        return (isSafe && marks(file) ? [.mark(file)] : []) + next(now: now)
     }
 
     // MARK: Inside
+
+    private func marks(_ file: WatchFile) -> Bool { marksSynced && file.kind.pilesUp && !file.isSynced }
 
     private mutating func begin(_ partial: Partial, now: Double) -> Step {
         current = partial
@@ -183,22 +211,32 @@ package struct FileSync: Sendable {
             (isStoring, deadline) = (true, nil)
             return [.report(.received(partial.file.piece, partial.bytes))]
         }
-        var steps: [Step] = []
         let files = WatchFile.files(in: partial.bytes)
         // Faults first: they are small, and when asking for one ends badly it is clear which one it was.
         for file in files.filter(\.kind.isFault) + files.filter({ !$0.kind.isFault }) {
             switch wish(file) {
             case .fetch: waiting.append(file)
-            case .have where marksSynced && !file.isSynced: steps.append(.mark(file))
+            case .have where marks(file) && !hasLookedAgain: old.append(file)
             case .have, .ignore: break
             }
         }
-        return steps + [.report(.started(waiting.map(\.piece)))] + next(now: now)
+        // The oldest health files first: those stand in the way.
+        func rank(_ file: WatchFile) -> (Int, UInt32) { (file.kind == .monitoring ? 0 : 1, file.stamp) }
+        old = Array(old.sorted { rank($0) < rank($1) }.prefix(Self.mostOld))
+        return [.report(.started(waiting.map(\.piece)))] + next(now: now)
     }
 
     private mutating func next(now: Double) -> [Step] {
-        (current, deadline) = (nil, nil)
-        guard !waiting.isEmpty else { return [.report(.finished), .done(isComplete: true)] }
+        (current, deadline, isMarking) = (nil, nil, false)
+        guard !waiting.isEmpty else {
+            if !old.isEmpty {
+                (isMarking, deadline) = (true, now + Self.patience)
+                return [.mark(old.removeFirst())]
+            }
+            guard marked > 0, !hasLookedAgain else { return [.report(.finished), .done(isComplete: true)] }
+            hasLookedAgain = true
+            return [.report(.marked(marked)), begin(Partial(file: .list), now: now)]
+        }
         var partial = Partial(file: waiting.removeFirst())
         if let resumable, resumable.file == partial.file {
             (partial.bytes, partial.checksum) = (resumable.bytes, resumable.checksum)
