@@ -92,19 +92,22 @@ public final class MapShelf: Sendable {
     private let web: any Web
     /// What the maps may take on the watch.
     private let room: Int
+    private let triesPacking: Bool
     private let state: Mutex<State>
 
     /// Opens the shelf. A map whose file is gone or damaged is left out.
     ///
     /// The watch gives an app 10 MB: 9 for maps, the rest for pieces fetched on the way. `web` is where maps are made from.
-    public init(folder: URL, room: Int = 9_000_000, web: (any Web)? = nil) throws {
+    /// `triesPacking` lets it find out on the real watch whether that reads packed answers (`PackingTrial`): only when its
+    /// owner has said yes.
+    public init(folder: URL, room: Int = 9_000_000, web: (any Web)? = nil, triesPacking: Bool = false) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var state = State()
         if let saved = try? Data(contentsOf: Self.memory(in: folder)),
            let memory = try? JSONDecoder().decode(Memory.self, from: saved) { state.memory = memory }
         for entry in state.memory.maps { state.files[entry.id] = try? MapFile(Self.file(entry.id, in: folder)) }
         state.memory.maps.removeAll { state.files[$0.id] == nil }
-        (self.folder, self.room, self.web) = (folder, room, web ?? OpenSources.web)
+        (self.folder, self.room, self.web, self.triesPacking) = (folder, room, web ?? OpenSources.web, triesPacking)
         self.state = Mutex(state)
     }
 
@@ -253,6 +256,8 @@ public final class MapShelf: Sendable {
 
     /// The answer to a note. Now and then it is packed, to find out whether the watch can read that.
     private func done(with note: String, _ request: WebRequest) -> WebAnswer {
+        let plain = WebAnswer.text(Data(Message.done).base64EncodedString())
+        guard triesPacking else { return plain }
         var news: [String] = [], way: Packing?
         change { state in
             if !state.hasToldWish {
@@ -270,7 +275,7 @@ public final class MapShelf: Sendable {
             state.memory.trial = trial
         }
         news.forEach { tell(.note($0)) }
-        guard let way else { return .text(Data(Message.done).base64EncodedString()) }
+        guard let way else { return plain }
         return .packed(Data(Message.done + [PackingTrial.number(of: way)]).base64EncodedString(), way)
     }
 

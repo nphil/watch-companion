@@ -8,10 +8,14 @@ import WatchLink
 final class Desk {
     let folder = FileManager.default.temporaryDirectory.appending(path: "shelf-\(UUID().uuidString)")
     private(set) var shelf: MapShelf
+    private let triesPacking: Bool
 
-    init(room: Int = 9_000_000) throws { shelf = try MapShelf(folder: folder, room: room) }
+    init(room: Int = 9_000_000, triesPacking: Bool = false) throws {
+        shelf = try MapShelf(folder: folder, room: room, triesPacking: triesPacking)
+        self.triesPacking = triesPacking
+    }
 
-    func reopen() throws { shelf = try MapShelf(folder: folder) }
+    func reopen() throws { shelf = try MapShelf(folder: folder, triesPacking: triesPacking) }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 }
@@ -273,9 +277,15 @@ struct PackingTests {
     }
 
     private func desk() throws -> Desk {
-        let desk = try Desk()
+        let desk = try Desk(triesPacking: true)
         try desk.shelf.add(try MadeUpMap().write())
         return desk
+    }
+
+    @Test func packsNothingUnlessTold() throws {
+        let desk = try Desk(), watch = Watch(shelf: desk.shelf, reads: Set(Packing.allCases))
+        watch.plan()
+        #expect(watch.ask("note?text=gps+34s+all") == .text(Data([0x4E, 1]).base64EncodedString()))
     }
 
     /// What is tried, from one start of the phone's app to the next.
@@ -300,6 +310,7 @@ struct PackingTests {
     /// Perhaps it was too much for the watch.
     @Test func neverTriesAgainWithoutWordFromTheWatch() throws {
         #expect(try tries(3, refusal: nil) == [.zlib, nil, nil])
+        #expect(try tries(3, refusal: "ended+early+8") == [.zlib, nil, nil])
     }
 
     @Test func triesAgainWhatDidNotArrive() throws {

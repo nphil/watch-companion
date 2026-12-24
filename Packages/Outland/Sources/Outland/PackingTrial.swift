@@ -2,7 +2,8 @@ import WatchLink
 
 /// Whether the watch can read packed answers, and packed in which way: nobody has written that down. So it is tried on an
 /// answer that does not matter, that of a `note`, and Outland's next note says what became of it: `unpacked+N`, or
-/// `error+CODE`. What comes out is for the journal; pieces of maps are never packed.
+/// `error+CODE`, or `ended+early+N` when it had no proper end. What comes out is for the journal; pieces of maps are never
+/// packed.
 struct PackingTrial: Codable, Equatable {
     /// What is still to be tried, in this order.
     private var left = Packing.allCases
@@ -29,6 +30,10 @@ struct PackingTrial: Codable, Equatable {
         if words[0] == "unpacked", let way = Packing.allCases.first(where: { String(Self.number(of: $0)) == words[1] }) {
             (left, isOpen) = ([], false)
             return "The watch reads packed answers (\(way.rawValue))"
+        }
+        if words[0] == "ended", isOpen {
+            (left, isOpen) = ([], false)
+            return "Outland ended early after the packed answer: not tried again"
         }
         guard words[0] == "error", isOpen, let tried = left.first else { return nil }
         isOpen = false
