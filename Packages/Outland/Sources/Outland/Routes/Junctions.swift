@@ -16,9 +16,13 @@ struct Junctions {
 
     /// Metres. A junction this near to the line belongs to it: a recorded track is up to 10 m off the map's line.
     private static let near = 12.0
+    /// Metres. Points where ways meet that lie this close are one junction: paths often join a few metres apart.
+    private static let joined = 15.0
     /// Metres. Where the directions of the line and of the ways are taken; a way that ends before is no branch.
     private static let radius = 25.0
-    /// Degrees. A way that leaves this much off the line's way in and way out branches off it.
+    /// Degrees. The line comes or goes on a way of the junction that points at most this far from its own direction.
+    private static let follows = 35.0
+    /// Degrees. A way that leaves this much off the way the line comes by and the one it goes on by branches off.
     private static let branching = 35.0
     /// Degrees. A branch this close to the way on looks right as well.
     private static let alike = 60.0
@@ -192,12 +196,19 @@ struct Junctions {
     // MARK: The turns
 
     private func turns() -> [Turn] {
-        var found: [(turn: Turn, off: Double)] = []
-        for (at, from) in places.enumerated() where ways[at].count > 2 {
-            let passes = line.passes(near: from, within: Self.near)
+        var found: [(turn: Turn, off: Double)] = [], done: Set<Int> = []
+        for at in places.indices where ways[at].count > 2 && !done.contains(at) {
+            let junction = junction(at, without: done)
+            done.formUnion(junction.points)
+            let unit = RouteLine.unit(at: junction.centre.y)
+            let passes = line.passes(near: junction.centre, within: Self.near + junction.spread * unit)
             if passes.isEmpty { continue }
-            let radius = Self.radius / RouteLine.unit(at: from.y)
-            let arms = ways[at].compactMap { direction(from: at, over: $0, radius: radius) }
+            let radius = Self.radius / unit
+            let arms = junction.points.sorted().flatMap { from in
+                ways[from].filter { !junction.points.contains($0) }.compactMap {
+                    direction(from: from, over: $0, of: junction.points, radius: radius)
+                }
+            }
             // Ends of the route are no turns.
             for pass in passes where pass.at >= 15 && line.length - pass.at >= 15 {
                 if let turn = turn(at: pass.at, arms, radius: radius) { found.append((turn, pass.off)) }
@@ -219,9 +230,30 @@ struct Junctions {
         return turns
     }
 
-    /// The direction a way out of a junction has where it leaves the circle around it, going on as straight as it can
-    /// where it meets others. Nil when it ends before.
-    private func direction(from junction: Int, over first: Int, radius: Double) -> Double? {
+    /// The junction at a point where ways meet: with the others close by and what lies between them. `spread`: units from
+    /// its middle to the farthest of the points where ways meet.
+    private func junction(_ first: Int, without done: Set<Int>) -> (points: Set<Int>, centre: Point, spread: Double) {
+        let reach = Self.joined / RouteLine.unit(at: places[first].y)
+        var from = [first: first], open = [first]
+        while let here = open.popLast() {
+            for next in ways[here] where from[next] == nil && (places[next] - places[first]).length <= reach {
+                from[next] = here
+                open.append(next)
+            }
+        }
+        let meetings = from.keys.filter { ways[$0].count > 2 && !done.contains($0) }.sorted()
+        var points: Set<Int> = [first]
+        for meeting in meetings {
+            var at = meeting
+            while points.insert(at).inserted, let back = from[at] { at = back }
+        }
+        let centre = meetings.reduce(Point.zero) { $0 + places[$1] } / Double(meetings.count)
+        return (points, centre, meetings.map { (places[$0] - centre).length }.max() ?? 0)
+    }
+
+    /// The direction a way out of a junction has where it leaves the circle around its own start, going on as straight as
+    /// it can where it meets others. Nil when it ends before.
+    private func direction(from junction: Int, over first: Int, of points: Set<Int>, radius: Double) -> Double? {
         let centre = places[junction]
         var before = junction, here = first
         for _ in 0..<200 {
@@ -230,7 +262,7 @@ struct Junctions {
             }
             let heading = Self.bearing(places[before], places[here])
             var best: (way: Int, off: Double)?
-            for next in ways[here] where next != before {
+            for next in ways[here] where next != before && !points.contains(next) {
                 let off = abs(Self.difference(Self.bearing(places[here], places[next]), heading))
                 if off < best?.off ?? .infinity { best = (next, off) }
             }
@@ -240,23 +272,25 @@ struct Junctions {
         return nil
     }
 
+    /// The line says which ways of the junction it takes; the angles are those of the map's ways, which do not wobble as a
+    /// recorded line does.
     private func turn(at distance: Double, _ arms: [Double], radius: Double) -> Turn? {
         let here = line.point(at: distance)
-        let back = Self.bearing(here, line.leaving(at: distance, radius: radius, forward: false))
-        let on = Self.bearing(here, line.leaving(at: distance, radius: radius, forward: true))
-        var (comes, goes, branches) = (false, false, [Double]())
-        for arm in arms {
-            let fromBack = abs(Self.difference(arm, back)), fromOn = abs(Self.difference(arm, on))
-            if fromBack <= Self.branching { comes = true }
-            if fromOn <= Self.branching { goes = true }
-            if fromBack > Self.branching, fromOn > Self.branching { branches.append(arm) }
+        /// The way that goes on where the line does; nil when none does, and then the line only passes by.
+        func taken(forward: Bool) -> Double? {
+            let heading = Self.bearing(here, line.leaving(at: distance, radius: radius, forward: forward))
+            func off(_ arm: Double) -> Double { abs(Self.difference(arm, heading)) }
+            return arms.min { off($0) < off($1) }.flatMap { off($0) <= Self.follows ? $0 : nil }
         }
-        // The line has to come and go on ways of this junction, else it only passes by.
-        guard comes, goes, !branches.isEmpty else { return nil }
-        let angle = Self.difference(on, back + 180), size = abs(angle)
+        guard let comes = taken(forward: false), let goes = taken(forward: true) else { return nil }
+        let branches = arms.filter {
+            abs(Self.difference($0, comes)) > Self.branching && abs(Self.difference($0, goes)) > Self.branching
+        }
+        guard !branches.isEmpty else { return nil }
+        let angle = Self.difference(goes, comes + 180), size = abs(angle)
         let kind: Cue.Kind
         if size < Self.straight {
-            let sides = branches.map { Self.difference($0, on) }.filter { abs($0) <= Self.alike }
+            let sides = branches.map { Self.difference($0, goes) }.filter { abs($0) <= Self.alike }
             if sides.isEmpty { return nil }
             kind = sides.allSatisfy { $0 > 0 } ? .slightLeft : sides.allSatisfy { $0 < 0 } ? .slightRight : .straight
         } else if size < 60 {

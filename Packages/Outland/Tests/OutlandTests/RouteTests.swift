@@ -389,6 +389,23 @@ struct TurnTests {
         #expect(found.map(\.kind) == [6, 6])
     }
 
+    /// Paths often join a few metres apart: that is one junction.
+    @Test func turnsOnceWhereTheWaysJoinApart() async throws {
+        let ways: [[(Double, Double)]] = [[(0, -300), (0, 300)], [(-300, -5), (0, -5)], [(0, 5), (300, 5)]]
+        #expect(try await cues(Ground.route([(0, -300), (0, -5), (-300, -5)]), on: ways).map(\.kind) == [3])
+        #expect(try await cues(Ground.route([(0, -300), (0, 300)]), on: ways).isEmpty)
+    }
+
+    /// A recording wobbles; the angle of the turn is the map's.
+    @Test func turnsTheSameForAWobblingTrack() async throws {
+        var points = Ground.line([(0, -300), (0, 0), (-300, 0)])
+        for index in points.indices {
+            points[index].latitude += 4 * sin(Double(index) * 2.1) / Ground.degree
+            points[index].longitude += 4 * cos(Double(index) * 3.7) / Ground.degree
+        }
+        #expect(try await cues(Route(name: "Way", points: points), on: cross).map(\.kind) == [3])
+    }
+
     @Test func keepsTheTurnsOfTheFile() async throws {
         var route = Ground.route([(0, -300), (0, 0), (-300, 0)])
         route.waypoints = [Ground.waypoint("Home", -200, 0, .sharpRight)]

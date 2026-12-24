@@ -16,6 +16,10 @@ try await shelf.make(around: MapPlace(latitude: …, longitude: …)) { share in
 shelf.making                                  // how far that is, 0 to 1, whether the phone or the watch asked for it
 shelf.maps                                    // [ShelfMap]: info, state (onPhone, waiting, sending(share), onWatch), isWhole
 shelf.setForWatch(id, false); shelf.remove(id)
+await shelf.addRoute(route, id: "…")          // a `WatchLink.Route` for the watch; the same id again replaces it, see below
+shelf.removeRoute("…")                        // gone from the watch when it next asks
+shelf.routes                                  // [ShelfRoute], newest first: id, name, added, state (waiting, sending(share), onWatch)
+shelf.takesRoutes                             // nil: the watch has not asked yet; else whether Outland there is build 11 or newer
 shelf.isWaitingForWatch                       // something to load or delete: a good moment to open Outland there
 shelf.land(along: route)                      // RouteLand: the maps a route runs through, and around which places one is missing
 shelf.bringFirst(ids)                         // these go to the watch before all others
@@ -47,7 +51,25 @@ no network, so it works while iOS has the app awake for a moment only.
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
   north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.
 - `PretendPhone` (with `WEB`, a folder that keeps what came from the web, and `-make`; without `WEB` it has no web at all) is not part of the app: it lets the watch simulator talk to this code
-  (`watch/tools/phone_server.py` of the notes repository).
+  (`watch/tools/phone_server.py` of the notes repository). `-route <file>` (a `Route` as JSON; its id is the file's name),
+  `-routes` and `-unroute <id>` handle routes.
+
+## Routes
+
+`MapShelf.addRoute` puts a route on the watch beside the maps (`Sources/Outland/Routes`). The words `plan` and `route` of
+`PHONE.md` say what the watch gets, byte by byte.
+
+- The line is thinned to 3 m and cut into at most 64 pieces of at most 250 points; a longer one is thinned less closely.
+  A route that crosses the 180th meridian is cut there and keeps its longest part.
+- Turns of the file (waypoints with a direction) are the turns. Without any, they are found in the maps on the phone:
+  where another path or road branches off within 12 m of the line. The line's own direction only says which ways of the
+  junction it takes (within 35°); angles and branches are those of the map's ways, so a wobbling recording does not
+  change them. A bend without a junction says nothing, and going straight says something only where another way within
+  60° looks right as well.
+- When a map is added, removed or replaced, the turns of the routes in it are found again, in the background. A changed
+  route is another content: the watch loads it and drops the old one.
+- A route stays in the shelf folder (`<key>.route`, as it came, and `<key>.pieces`, what the watch gets) until it is
+  removed.
 
 ## Making a map of a place
 
