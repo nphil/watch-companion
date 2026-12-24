@@ -6,6 +6,7 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `WatchStore.wish(for:)` / `keep(_:_:)`: what the watch's conversation is told about a piece; `keep` is true only
   once the piece is stored. `knownWatch` / `remember`: the watch's name, battery and last sync, kept with the data
   so that a launch without the watch can still send.
+- `SyncPace`: when to read a watch that keeps quiet about new data: once an hour, while it has the app awake anyway.
 - `WatchFaults`: what the watch wrote down about apps that crashed on it and forced restarts, kept as files for the report,
   its words for the journal. A report is asked for twice at most, should asking be what breaks the link.
 - `SettingsMemory` (kept with the watch's data): the first page of the watch's settings as last read, and the pages

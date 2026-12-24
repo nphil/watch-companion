@@ -53,6 +53,7 @@ final class LinkModel {
     @ObservationIgnored private var isFirstPairing = false
     /// When an app on the watch last asked for something.
     @ObservationIgnored private var lastWeb = Date.distantPast
+    @ObservationIgnored private var pace = SyncPace()
     @ObservationIgnored private let stores: Stores
     @ObservationIgnored private var store: WatchStore?
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -293,6 +294,10 @@ final class LinkModel {
             HealthModel.shared.send()
             Glances.shared.refresh(isNew: true)
         case .awake:
+            if phase == .ready, pace.isDue(last: lastSync, now: .now) {
+                journal.note("Sync: over an hour since the last one")
+                Task { await syncNow() }
+            }
             HomeModel.shared.send(.wake)
             Glances.shared.refresh()
         case .event(.identified(let watch)):
