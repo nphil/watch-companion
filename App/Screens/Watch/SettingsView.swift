@@ -31,7 +31,7 @@ struct SettingsView: View {
             .onAppear { model.appeared(address.page) }
             .onDisappear { model.disappeared(address.page) }
             .onChange(of: model.leaving, initial: true) { leave() }
-            .settles("settings", "reorder", "activity", when: page != nil)
+            .settles("settings", "reorder", "remove", when: page != nil)
     }
 
     /// A page with things to put in order is a list of the system's; all others are cards.

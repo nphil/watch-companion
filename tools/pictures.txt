@@ -1,12 +1,15 @@
-# One picture per line: file name, then the launch arguments. `look=light` and `text=accessibility-large` switch the
-# simulator. A picture is taken when the app says its page stands still; `wait=20` is how long to wait for that at most,
-# where 10 seconds are too few.
+# One picture per line: file name, then the launch arguments. `look=light`, `text=accessibility-large` and `contrast=high`
+# switch the simulator. A picture is taken when the app says its page stands still; `wait=20` is how long to wait for that
+# at most, where 10 seconds are too few.
 today-dark -sample normal -page today
 today-light -sample normal -page today look=light
+today-contrast -sample normal -page today contrast=high
 up-dark -sample normal -page up
 up-light -sample normal -page up look=light
 sleep-dark -sample normal -page sleep
 sleep-light -sample normal -page sleep look=light
+sleep-held -sample normal -page sleep.200
+sleep-contrast -sample normal -page sleep look=light contrast=high
 activities-dark -sample normal -page acts
 activities-light -sample normal -page acts look=light
 hike-dark -sample normal -page hike
@@ -24,7 +27,7 @@ settings-light -sample normal -page settings look=light
 settings-large -sample normal -page settings text=accessibility-large
 reorder-dark -sample normal -page reorder
 reorder-large -sample normal -page reorder text=accessibility-large
-activity-light -sample normal -page activity look=light
+remove-dark -sample normal -page remove
 choices-dark -sample normal -page choices
 wheel-dark -sample normal -page wheel
 wheel-light -sample normal -page wheel look=light

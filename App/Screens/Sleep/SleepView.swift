@@ -64,6 +64,9 @@ struct SleepView: View {
         let day = min(day, book.today)
         page = await book.read { try $0.sleep(upTo: day, ring: $0.ring(around: Double(day) * 1440, keeping: Ring(), isNew: true)) }
         if chosen == nil { chosen = day }
+        if Show.asked.page == "sleep", let value = Show.asked.value {
+            held = page?.days.first { $0.day == chosen }?.night.map { $0.slept.start + value }
+        }
     }
 
     private func head(_ day: SleepPage.Day) -> some View {

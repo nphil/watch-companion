@@ -184,7 +184,7 @@ struct WatchView: View {
         switch Show.asked.page {
         case "settings", "wheel": path = [system]
         case "reorder": path = [.settings(SettingsAddress(page: SampleSettings.order), title: "Reorder")]
-        case "activity": path = [.settings(SettingsAddress(page: SampleSettings.run), title: "Run")]
+        case "remove": path = [.settings(SettingsAddress(page: SampleSettings.run), title: "Run")]
         case "choices":
             book.settings.open(address)  // the page below never appears here, so it would not ask
             path = [system, .choices(page: address.page, row: SampleSettings.longChoice)]
