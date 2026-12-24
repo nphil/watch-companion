@@ -12,6 +12,7 @@ public struct Sport: RawRepresentable, Hashable, Codable, Sendable {
     public static let swimming = Sport(rawValue: 5)
     public static let training = Sport(rawValue: 10)
     public static let walking = Sport(rawValue: 11)
+    public static let rowing = Sport(rawValue: 15)
     public static let mountaineering = Sport(rawValue: 16)
     public static let hiking = Sport(rawValue: 17)
     public static let multisport = Sport(rawValue: 18)

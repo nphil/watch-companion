@@ -75,33 +75,3 @@ public struct Route: Codable, Equatable, Sendable {
         return low == nil ? nil : sum
     }
 }
-
-/// A route as the file a watch takes.
-public struct RouteFile: Equatable, Sendable {
-    public var id: String
-    public var bytes: [UInt8]
-
-    public init(id: String, bytes: [UInt8]) {
-        (self.id, self.bytes) = (id, bytes)
-    }
-}
-
-public enum RouteFailure: Error, Equatable, Sendable {
-    /// The step of sending at which something went wrong.
-    public enum Step: Sendable { case place, start, piece }
-
-    /// The watch said no. `code` is its status; `isOutright` when it turned the message itself down.
-    case refused(Step, code: Int, isOutright: Bool)
-    /// The watch is there and does not answer.
-    case silent(Step)
-    /// The link was lost. Worth another try.
-    case interrupted
-}
-
-public enum RouteEvent: Equatable, Sendable {
-    /// The share that arrived, 0 to 1. It never falls.
-    case sending(id: String, Double)
-    /// The whole file is on the watch.
-    case sent(id: String)
-    case failed(id: String, RouteFailure)
-}

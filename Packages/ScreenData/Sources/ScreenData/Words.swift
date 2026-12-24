@@ -90,6 +90,22 @@ public struct Words: Sendable {
         "\(number(metres / (isImperial ? 1609.344 : 1000), places: 1)) \(isImperial ? "mi" : "km")"
     }
 
+    /// How far a step goes, with as many places as it takes up to two: "0.25 mi", "1 km".
+    public func stepDistance(_ metres: Double) -> String {
+        let value = metres / (isImperial ? 1609.344 : 1000)
+        let number = value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+        return "\(number) \(isImperial ? "mi" : "km")"
+    }
+
+    /// How long a step lasts: "10 min", "1:30".
+    public func stepTime(_ seconds: Int) -> String {
+        seconds % 60 == 0 ? length(Double(seconds / 60)) : minutes(seconds)
+    }
+
+    private func minutes(_ seconds: Int) -> String {
+        "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)"
+    }
+
     public func height(_ metres: Double) -> String {
         "\(number(isImperial ? metres / 0.3048 : metres)) \(isImperial ? "ft" : "m")"
     }
@@ -101,7 +117,15 @@ public struct Words: Sendable {
 
     /// "10:00 /mi".
     public func pace(_ speed: Double) -> String {
-        let seconds = Int(((isImperial ? 1609.344 : 1000) / max(speed, 0.1)).rounded())
-        return "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60) /\(isImperial ? "mi" : "km")"
+        "\(minutes(paceSeconds(speed))) /\(isImperial ? "mi" : "km")"
+    }
+
+    /// "9:00 to 8:00 /mi".
+    public func paces(slow: Double, fast: Double) -> String {
+        "\(minutes(paceSeconds(slow))) to \(pace(fast))"
+    }
+
+    private func paceSeconds(_ speed: Double) -> Int {
+        Int(((isImperial ? 1609.344 : 1000) / max(speed, 0.1)).rounded())
     }
 }

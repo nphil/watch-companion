@@ -578,19 +578,19 @@ extension WatchRadio: AppsLink {
     }
 }
 
-extension WatchRadio: RoutesLink {
-    func sendRoute(_ file: RouteFile) async -> Bool {
+extension WatchRadio: SendingLink {
+    func sendFile(_ file: OutgoingFile) async -> Bool {
         await withCheckedContinuation { done in
             queue.async { [self] in
-                done.resume(returning: keeper.sendRoute(file, now: Self.now))
+                done.resume(returning: keeper.sendFile(file, now: Self.now))
                 work()
             }
         }
     }
 
-    func cancelRoute(id: String) async {
+    func cancelFile(id: String) async {
         queue.async { [self] in
-            keeper.cancelRoute(id: id, now: Self.now)
+            keeper.cancelFile(id: id, now: Self.now)
             work()
         }
     }

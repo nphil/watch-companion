@@ -115,10 +115,10 @@ targets:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
-        # GPX and FIT course files opened in the app or shared to it from other apps come in as routes. A file from
-        # another app is read once, so it may come as a copy.
+        # GPX and FIT course files opened in the app or shared to it from other apps come in as routes, FIT workout
+        # files as workouts. A file from another app is read once, so it may come as a copy.
         CFBundleDocumentTypes:
-          - CFBundleTypeName: Route
+          - CFBundleTypeName: Route or workout
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:

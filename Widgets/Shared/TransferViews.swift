@@ -3,7 +3,13 @@ import ScreenData
 import SwiftUI
 
 extension Transfer.Kind {
-    var goal: Goal { self == .route ? .routes : .apps }
+    var goal: Goal {
+        switch self {
+        case .app, .map: .apps
+        case .route: .routes
+        case .workout: .workouts
+        }
+    }
 }
 
 extension TransferState {
@@ -29,6 +35,7 @@ struct TransferSign: View {
         case .app: Image(.apps).resizable().scaledToFit()
         case .route: Image(.route).resizable().scaledToFit()
         case .map: Image(systemName: "map").resizable().scaledToFit()
+        case .workout: Image(systemName: "chart.bar.fill").resizable().scaledToFit()
         }
     }
 }

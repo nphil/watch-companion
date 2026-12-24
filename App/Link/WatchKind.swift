@@ -20,6 +20,16 @@ struct RouteFiles: Sendable {
     let read: @Sendable ([UInt8]) -> Route?
 }
 
+/// A brand's own file for a workout.
+struct WorkoutFiles: Sendable {
+    /// The file a watch takes.
+    let write: @Sendable (Workout, Date) -> [UInt8]
+    /// Whether a file says it is such a workout, readable or not.
+    let claims: @Sendable ([UInt8]) -> Bool
+    /// Nil for one that cannot be read.
+    let read: @Sendable ([UInt8]) -> Workout?
+}
+
 /// One brand of watch as the app needs it: how to find it, how to talk to it and how to read its data.
 struct WatchKind: Sendable {
     /// A watch the app looks for.
@@ -55,6 +65,8 @@ struct WatchKind: Sendable {
     let appStore: AppStoreAddresses?
     /// Nil for a brand whose watches take no routes.
     let routes: RouteFiles?
+    /// Nil for a brand whose watches take no workouts.
+    let workouts: WorkoutFiles?
     /// How to put a watch face on the watch by hand, in one line, for the app of this name.
     let faceHint: @Sendable (String) -> String
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The

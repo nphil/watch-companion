@@ -12,17 +12,17 @@ struct RoutesView: View {
     private static let files: [UTType] = ["gpx", "fit"].compactMap { UTType(filenameExtension: $0) }
 
     var body: some View {
-        @Bindable var model: RoutesModel = book.routes
+        @Bindable var model: ShelfModel<SavedRoute> = book.routes
         content
             .background(Color.ground)
             .navigationTitle("Routes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { adding }
             .fileImporter(isPresented: $isPicking, allowedContentTypes: Self.files) { result in
-                if case .success(let url) = result { book.routes.open(url) }
+                if case .success(let url) = result { book.open(url) }
             }
             .modifier(Answer(text: $model.answer))
-            .settles("routes", when: model.routes != nil)
+            .settles("routes", when: model.items != nil)
     }
 
     private var adding: some ToolbarContent {
@@ -33,7 +33,7 @@ struct RoutesView: View {
 
     @ViewBuilder
     private var content: some View {
-        let routes: [SavedRoute] = book.routes.routes ?? []
+        let routes: [SavedRoute] = book.routes.items ?? []
         if routes.isEmpty {
             Text("No routes").font(.head(20)).foregroundStyle(Color.ink2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

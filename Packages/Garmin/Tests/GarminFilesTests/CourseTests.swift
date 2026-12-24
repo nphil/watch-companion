@@ -99,9 +99,9 @@ struct CourseTests {
     }
 
     @Test func writesOnlyTextTheWatchCanShow() {
-        #expect(CourseFile.shown("Fjällweg – 2 🥾 Łódź") == "Fjällweg - 2 Lódz")
-        #expect(CourseFile.shown("🥾🥾") == "Route")
-        #expect(CourseFile.shown(String(repeating: "ä", count: 40)).utf8.count <= 31)
+        #expect(FitBuilder.shown("Fjällweg – 2 🥾 Łódź") == "Fjällweg - 2 Lódz")
+        #expect(FitBuilder.shown("🥾🥾") == "")
+        #expect(FitBuilder.shown(String(repeating: "ä", count: 40)).utf8.count <= 31)
     }
 
     @Test func readsOnlyCourses() {

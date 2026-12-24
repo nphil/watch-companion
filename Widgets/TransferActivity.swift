@@ -4,7 +4,7 @@ import ScreenData
 import SwiftUI
 import WidgetKit
 
-/// A map, an app or a route on its way to the watch.
+/// A map, an app, a route or a workout on its way to the watch.
 struct TransferActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TransferAttributes.self) { context in

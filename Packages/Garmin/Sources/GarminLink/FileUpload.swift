@@ -1,7 +1,8 @@
 import WatchLink
 
 /// Sends one file to the watch: asks for a place, then where to start, then piece by piece. Every piece carries the
-/// checksum of everything up to its end, and the watch says after each where to go on. Apps and routes go this way.
+/// checksum of everything up to its end, and the watch says after each where to go on. Apps, routes and
+/// workouts go this way.
 struct FileUpload: Sendable {
     typealias Step = (kind: Message.Kind, payload: [UInt8])
 
@@ -25,7 +26,7 @@ struct FileUpload: Sendable {
     private(set) var status = (code: 0, isOutright: false)
 
     /// How far it got, for the one who tells why it failed.
-    var step: RouteFailure.Step {
+    var step: SendFailure.Step {
         switch stage {
         case .asking: .place
         case .starting: .start

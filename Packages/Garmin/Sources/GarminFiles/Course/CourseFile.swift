@@ -10,7 +10,6 @@ public enum CourseFile {
     /// A marked place farther from the line than this is not on the route.
     private static let farthestWaypoint = 200.0
     private static let mostWaypoints = 100
-    private static let nameBytes = 31
     private static let fileType = 6
 
     private enum Number {
@@ -36,7 +35,7 @@ public enum CourseFile {
         fit.message(Number.fileIdentity, [.enumeration(0, fileType), .uint16(1, 255), .uint16(2, 0), .uint32z(3, 1),
                                           .uint32(4, Int(start))])
         fit.message(Number.course, [.enumeration(4, route.sport.rawValue),
-                                    .text(5, shown(route.name), size: nameBytes + 1)])
+                                    .name(5, route.name, or: "Route")])
         let first = kept.first.map { route.points[$0] }, last = kept.last.map { route.points[$0] }
         let length = Int(((distances.last ?? 0) * 100).rounded())
         fit.message(Number.lap, [
@@ -61,7 +60,7 @@ public enum CourseFile {
             fit.message(Number.coursePoint, [
                 .uint16(254, i), .uint32(1, Int(times[at])), .degrees(2, point.latitude), .degrees(3, point.longitude),
                 .uint32(4, Int((distances[place.point] * 100).rounded())), .enumeration(5, 0),
-                .text(6, shown(place.name), size: nameBytes + 1),
+                .name(6, place.name, or: "Route"),
             ])
         }
         fit.message(Number.event, event(end, type: 4))  // stop all
@@ -112,39 +111,11 @@ public enum CourseFile {
 
     /// A course says when its points are passed: at an easy pace for the sport, and always later than the one before.
     private static func times(of kept: [Int], distances: [Double], sport: Sport, start: UInt32) -> [UInt32] {
-        let speed = switch sport {
-        case .running: 2.8
-        case .cycling: 5.5
-        default: 1.3
-        }
+        let speed = sport.easySpeed
         var last = start &- 1
         return kept.map { index in
             last = max(last &+ 1, start &+ UInt32(distances[index] / speed))
             return last
         }
-    }
-
-    /// Text as the watch can show it: plain and Western European letters, others without their marks where that
-    /// leaves a plain one, and nothing else. No more bytes than a name field holds.
-    static func shown(_ text: String) -> String {
-        let stand: [Character: Character] = ["–": "-", "—": "-", "‐": "-", "’": "'", "‘": "'", "“": "\"", "”": "\"",
-                                             "Ł": "L", "ł": "l", "Đ": "D", "đ": "d"]
-        func fits(_ text: String) -> Bool {
-            text.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) || (0xC0...0xFF).contains($0.value) }
-        }
-        var out = "", bytes = 0
-        for character in text.precomposedStringWithCanonicalMapping {
-            var next = String(stand[character] ?? character)
-            if !fits(next) {
-                next = next.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
-                if !fits(next) { next = " " }
-            }
-            if next == " " && (out.isEmpty || out.hasSuffix(" ")) { continue }
-            guard bytes + next.utf8.count <= nameBytes else { break }
-            out += next
-            bytes += next.utf8.count
-        }
-        while out.hasSuffix(" ") { out.removeLast() }
-        return out.isEmpty ? "Route" : out
     }
 }

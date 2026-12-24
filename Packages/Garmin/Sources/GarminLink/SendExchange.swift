@@ -1,38 +1,44 @@
 import WatchLink
 
-/// Puts route files on the watch, one after the other. Like `AppsExchange` it does no sending itself: the conversation
-/// takes `next` and hands back the watch's answers.
-struct RouteExchange: Sendable {
+/// Puts route and workout files on the watch, one after the other. Like `AppsExchange` it does no sending itself: the
+/// conversation takes `next` and hands back the watch's answers.
+struct SendExchange: Sendable {
     enum Step {
         case send(Message.Kind, [UInt8])
         case tell(SystemEvent)
     }
 
-    /// The kind of file a route is to this watch: a FIT course. Not proven on a real one; another try changes this line.
-    private static let courseFile = WatchFile.Kind(type: 128, subtype: 6)
+    /// The kind of file each is to this watch: a FIT course, a FIT workout. Neither is proven on a real one; another
+    /// try changes its line.
+    private static func file(_ kind: OutgoingFile.Kind) -> WatchFile.Kind {
+        switch kind {
+        case .route: WatchFile.Kind(type: 128, subtype: 6)
+        case .workout: WatchFile.Kind(type: 128, subtype: 5)
+        }
+    }
 
-    private var waiting: [RouteFile] = []
+    private var waiting: [OutgoingFile] = []
     private var upload: (id: String, file: FileUpload)?
     private var outbox: [Step] = []
-    private var events: [RouteEvent] = []
+    private var events: [SendEvent] = []
 
     /// From the start of a file until the watch heard how it ended: apps, settings and syncs wait.
     var isSending: Bool { upload != nil || !outbox.isEmpty }
     /// `next` has something.
     var isDue: Bool { !outbox.isEmpty || (upload == nil && !waiting.isEmpty) }
     var deadline: Double? { upload?.file.deadline }
-    /// The routes that are not on the watch yet.
+    /// The files that are not on the watch yet.
     var sending: [String] { [upload?.id].compactMap(\.self) + waiting.map(\.id) }
 
-    mutating func takeEvents() -> [RouteEvent] {
+    mutating func takeEvents() -> [SendEvent] {
         defer { events.removeAll() }
         return events
     }
 
     /// One that is on its way already is not sent again.
-    mutating func send(_ route: RouteFile) {
-        waiting.removeAll { $0.id == route.id }
-        if upload?.id != route.id { waiting.append(route) }
+    mutating func send(_ file: OutgoingFile) {
+        waiting.removeAll { $0.id == file.id }
+        if upload?.id != file.id { waiting.append(file) }
     }
 
     mutating func cancel(_ id: String) {
@@ -47,11 +53,11 @@ struct RouteExchange: Sendable {
     mutating func next(number: UInt64, now: Double) -> Step? {
         if !outbox.isEmpty { return outbox.removeFirst() }
         guard upload == nil, !waiting.isEmpty else { return nil }
-        let route = waiting.removeFirst()
-        var file = FileUpload(route.bytes)
-        let step = file.start(as: Self.courseFile, number: number, now: now)
-        upload = (route.id, file)
-        events.append(.sending(id: route.id, 0))
+        let outgoing = waiting.removeFirst()
+        var file = FileUpload(outgoing.bytes)
+        let step = file.start(as: Self.file(outgoing.kind), number: number, now: now)
+        upload = (outgoing.id, file)
+        events.append(.sending(id: outgoing.id, 0))
         return .send(step.kind, step.payload)
     }
 
@@ -72,7 +78,7 @@ struct RouteExchange: Sendable {
         guard let (id, file) = upload else { return }
         if let failure = file.failure {
             upload = nil
-            let reason: RouteFailure = failure == .interrupted
+            let reason: SendFailure = failure == .interrupted
                 ? .silent(file.step) : .refused(file.step, code: file.status.code, isOutright: file.status.isOutright)
             events.append(.failed(id: id, reason))
             outbox.append(.tell(.syncFailed))

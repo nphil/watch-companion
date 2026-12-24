@@ -104,10 +104,7 @@ final class Transfers {
             // One made here is named after where its owner is: that is nobody else's to read on the Lock Screen.
             Self.phase(map.state).map { (Transfer(.map, id: map.id, name: map.info.isOwn ? "Map around me" : map.info.name), $0) }
         }
-        let routes = (link.routes.routes ?? []).compactMap { route in
-            Self.phase(route, link.routes.progress[route.id]).map { (Transfer(.route, id: route.id, name: route.name), $0) }
-        }
-        return apps + maps + routes
+        return apps + maps + Self.shelved(.route, link.routes) + Self.shelved(.workout, link.workouts)
     }
 
     private static func phase(_ button: AppButton?) -> TransferPhase? {
@@ -129,8 +126,15 @@ final class Transfers {
         }
     }
 
-    private static func phase(_ route: SavedRoute, _ share: Double?) -> TransferPhase? {
+    private static func shelved<Item: Shelved>(_ kind: Transfer.Kind, _ model: ShelfModel<Item>)
+        -> [(transfer: Transfer, phase: TransferPhase)] {
+        (model.items ?? []).compactMap { item in
+            phase(item, model.progress[item.id]).map { (Transfer(kind, id: item.id, name: item.name), $0) }
+        }
+    }
+
+    private static func phase(_ item: some Shelved, _ share: Double?) -> TransferPhase? {
         if let share { return .moving(share) }
-        return route.isWanted ? .waiting : route.failure != nil ? .failed : route.sentTo != nil ? .done : nil
+        return item.isWanted ? .waiting : item.failure != nil ? .failed : item.sentTo != nil ? .done : nil
     }
 }

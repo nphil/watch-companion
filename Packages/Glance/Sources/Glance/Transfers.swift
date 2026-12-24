@@ -2,7 +2,7 @@ import Foundation
 
 /// Something on its way to the watch.
 public struct Transfer: Codable, Hashable, Sendable {
-    public enum Kind: String, Codable, Sendable { case app, map, route }
+    public enum Kind: String, Codable, Sendable { case app, map, route, workout }
 
     public var kind: Kind
     public var id: String

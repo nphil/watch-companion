@@ -112,7 +112,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, and the row **Routes** with how many there are. Without activities the Routes row stands above "No activities".
+4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 
 ### One activity
@@ -132,7 +132,18 @@ Ways to follow on the watch. They stay on the iPhone and go to the watch only; H
 - **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent. Swipe to delete. Empty: "No routes". A file that cannot be read answers "Not a route file".
 - **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, one button, on screen without scrolling, and below it the height profile with its lowest and highest height where the file has heights. A route without heights has neither ascent nor profile.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app it says "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once on the watch, the bar has a menu with **Send again**. A new name makes it "Send to watch" again. A brand whose watches take no routes shows no button.
-- On the watch the route is listed under its courses (not yet proven on the real watch).
+- On the watch the route is listed under its courses.
+
+### Workouts
+Planned training, made here and sent to the watch as a route is. It stays on the iPhone and goes to the watch only. It is made in the app, or comes in as a FIT workout file opened in it or shared to it.
+- **The list:** title Workouts, newest first; each row a small picture of the shape, the name, and below it the sport's sign and the total: the time ("48 min"), the distance when every step goes by distance ("5.0 mi"), or the number of steps when a step ends by the button ("6 steps"). Swipe to delete. Empty: "No workouts". **New workout** (+) makes one and opens it: Run, "Intervals", warm up 10 min, 5 times 3 min in zone 4 and 2 min recovery, cool down 10 min. A file that cannot be read answers "Not a workout file".
+- **The shape:** the steps as bars side by side, repeats drawn out. A bar's width is its share of the time, its height and colour the effort, in `quiet`, `steady`, `hard` and `heart`.
+- **A workout:** the shape in a panel, the name (typing changes it), Time and Distance where they can be known (a "≈" before one that rests on an assumed pace), the same button as a route's, on screen without scrolling, then the steps.
+- **A step:** a row with a mark in the colour of its effort, its kind, the target below it, the length at the right. A repeat is a row "Repeat" with "5x" and a stepper (2 to 99), its steps set in below, then a line that closes it. Repeats are never nested. Touching a step opens a sheet: **Kind** (Warm up, Go, Recover, Rest, Cool down), **Length** (Time or Distance on wheels, or Lap button), **Target** (None; Zone 1 to 5; Pace, from one to another). Drag to reorder, also into and out of a repeat; swipe to delete; a repeat without steps goes. At the end **Add step** and **Add repeat**, until the 50 steps a watch takes (a repeat counts as one beside its steps).
+- **Sport** is a menu in the bar: Run, Ride, Walk, Hike, Row, Other. Once on the watch the same menu has **Send again**.
+- Every change is kept at once; one on the watch says "Send to watch" again after it. Distances and paces follow the iPhone's units (mi and min/mi, or km).
+
+Sending routes and workouts to a watch is not yet proven on a real one.
 
 ## Apps
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
@@ -302,7 +313,7 @@ Widgets, Lock Screen, Control Center, Siri. The same drawings and inks as the ap
 - **Locked iPhone:** health values, bars and the line are hidden where the person has iOS hide them. The watch's battery is not.
 - **Control Center, Lock Screen, Action button:** Find watch, Sync. They work without opening the app.
 - **Siri and Shortcuts:** find the watch, sync, one of five values as a short sentence with its number for the shortcut, use a face by name.
-- **On its way to the watch** (app, map or route with more than 20 seconds to go): sign, name, time left, share, a bar; then "On watch" with a tick for ten minutes. In the Dynamic Island the sign and a small ring; held, the same as on the Lock Screen. One at a time, no sound. A map made on this iPhone is called "Map around me" there: its own name says where its owner is.
+- **On its way to the watch** (app, map, route or workout with more than 20 seconds to go): sign, name, time left, share, a bar; then "On watch" with a tick for ten minutes. In the Dynamic Island the sign and a small ring; held, the same as on the Lock Screen. One at a time, no sound. A map made on this iPhone is called "Map around me" there: its own name says where its owner is.
 
 The pictures `widgets-*` and `activity-*` show all of it at real size.
 
@@ -361,9 +372,12 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Recovery, Routes, Earlier, No activities |
+| Activities | Recovery, Routes, Workouts, Earlier, No activities |
 | Routes | Add route, No routes, Delete, Not a route file, Not saved |
 | One route | Name, Distance, Ascent, Send to watch, Sends when connected, Waiting for watch, On watch, Not accepted, No answer, More, Send again |
+| Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
+| One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
+| One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |
 | One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch; More, Save as route |
 | Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |

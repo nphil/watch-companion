@@ -14,7 +14,9 @@ struct FitBuilder {
                          bytes: (0..<type.size).map { UInt8(truncatingIfNeeded: bits >> (8 * $0)) })
         }
 
-        static func enumeration(_ number: UInt8, _ value: Int) -> Value { whole(number, .enumeration, value, most: 0xFE) }
+        static func enumeration(_ number: UInt8, _ value: Int?) -> Value {
+            whole(number, .enumeration, value, most: 0xFE)
+        }
         static func uint8(_ number: UInt8, _ value: Int) -> Value { whole(number, .uint8, value, most: 0xFE) }
         static func uint16(_ number: UInt8, _ value: Int?) -> Value { whole(number, .uint16, value, most: 0xFFFE) }
         static func uint32(_ number: UInt8, _ value: Int) -> Value { whole(number, .uint32, value, most: 0xFFFF_FFFE) }
@@ -34,6 +36,38 @@ struct FitBuilder {
             bytes += repeatElement(0, count: size - bytes.count)
             return Value(number: number, type: BaseType.text.rawValue, bytes: bytes)
         }
+
+        /// A name as the watch can show it, `fallback` for one that is left with nothing.
+        static func name(_ number: UInt8, _ name: String, or fallback: String) -> Value {
+            let shown = FitBuilder.shown(name)
+            return text(number, shown.isEmpty ? fallback : shown, size: FitBuilder.nameBytes + 1)
+        }
+    }
+
+    private static let nameBytes = 31
+
+    /// Text as the watch can show it: plain and Western European letters, others without their marks where that
+    /// leaves a plain one, and nothing else. No more bytes than a name field holds.
+    static func shown(_ text: String) -> String {
+        let stand: [Character: Character] = ["–": "-", "—": "-", "‐": "-", "’": "'", "‘": "'", "“": "\"", "”": "\"",
+                                             "Ł": "L", "ł": "l", "Đ": "D", "đ": "d"]
+        func fits(_ text: String) -> Bool {
+            text.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) || (0xC0...0xFF).contains($0.value) }
+        }
+        var out = "", bytes = 0
+        for character in text.precomposedStringWithCanonicalMapping {
+            var next = String(stand[character] ?? character)
+            if !fits(next) {
+                next = next.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+                if !fits(next) { next = " " }
+            }
+            if next == " " && (out.isEmpty || out.hasSuffix(" ")) { continue }
+            guard bytes + next.utf8.count <= nameBytes else { break }
+            out += next
+            bytes += next.utf8.count
+        }
+        while out.hasSuffix(" ") { out.removeLast() }
+        return out
     }
 
     private var body: [UInt8] = []

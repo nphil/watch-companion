@@ -56,7 +56,8 @@ final class Book {
     private var sampleSettings = SampleSettings()
     private var sampleHasCalendar = false
     private var sampleApps: AppsModel?
-    private var sampleRoutes: RoutesModel?
+    private var sampleRoutes: ShelfModel<SavedRoute>?
+    private var sampleWorkouts: ShelfModel<SavedWorkout>?
     private var sampleFaces: FacesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
@@ -66,8 +67,10 @@ final class Book {
     var isSample: Bool { sample != nil }
     var apps: AppsModel { sampleApps ?? link.apps }
     var takesApps: Bool { isSample || link.kind.appFile != nil }
-    var routes: RoutesModel { sampleRoutes ?? link.routes }
+    var routes: ShelfModel<SavedRoute> { sampleRoutes ?? link.routes }
     var takesRoutes: Bool { isSample || link.kind.routes != nil }
+    var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
+    var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }
     /// The watch's half of the faces: on the watch, or offered by a source.
     var faceApp: ListedApp? { apps.app(for: AppsModel.faces) }
@@ -134,6 +137,8 @@ final class Book {
             sampleApps = await SampleApps.model(state, held: held)
             let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
             sampleRoutes = await SampleRoutes.model(made.pages, state, held: share)
+            let workoutShare = Show.asked.page == "workout" ? Show.asked.value.map { $0 / 100 } : nil
+            sampleWorkouts = await SampleWorkouts.model(state, held: workoutShare)
             let faces = SampleFaces.model(state, apps: sampleApps)
             faces.follow(is12Hour: words.hasHalves, hasCalendar: sampleHasCalendar)
             sampleFaces = faces
@@ -159,7 +164,24 @@ final class Book {
                                 maker: built.map { "\($0.timeIntervalSince1970)" })
     }
 
-    func stopLookingAround() { (sample, sampleApps, sampleRoutes, sampleFaces) = (nil, nil, nil, nil) }
+    func stopLookingAround() {
+        (sample, sampleApps, sampleRoutes, sampleWorkouts, sampleFaces) = (nil, nil, nil, nil, nil)
+    }
+
+    // MARK: Files
+
+    /// A file that was opened, shared or picked: a route or a workout, told by what is in it.
+    func open(_ url: URL) {
+        let routeFiles = link.kind.routes, workoutFiles = link.kind.workouts
+        Task {
+            switch await OpenedFile.read(url, routeFiles, workoutFiles) {
+            case .route(let route, let file): await routes.add(route, file: file)
+            case .workout(let workout): await workouts.add(workout)
+            case .unreadable(.route): routes.refuse("Not a route file")
+            case .unreadable(.workout): workouts.refuse("Not a workout file")
+            }
+        }
+    }
 
     // MARK: The watch's settings
 

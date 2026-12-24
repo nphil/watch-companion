@@ -15,8 +15,8 @@ struct ActivitiesView: View {
     @Namespace private var zoom
 
     private enum Place: Hashable {
-        case training, routes
-        case route(String)
+        case training, routes, workouts
+        case route(String), workout(String)
     }
 
     private struct Wanted: Equatable {
@@ -33,7 +33,7 @@ struct ActivitiesView: View {
                         PageTitle("Activities").padding(.bottom, 16)
                         if let rows {
                             if rows.isEmpty {
-                                routes
+                                Card { shelves }
                                 Text("No activities").font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 180)
                             } else {
                                 WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
@@ -61,18 +61,20 @@ struct ActivitiesView: View {
         .task(id: chosen) { await show() }
         .settles("acts", "activity", when: isDrawn)
         .onChange(of: book.routes.request, initial: true) { follow() }
+        .onChange(of: book.workouts.request, initial: true) { followWorkouts() }
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
     }
 
-    private var routes: some View {
-        Card { routesRow }
+    /// The rows that lead to what is made for the watch.
+    @ViewBuilder
+    private var shelves: some View {
+        shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
+        shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }
 
-    private var routesRow: some View {
-        let count: Int = book.routes.routes?.count ?? 0
-        return Button { path.append(Place.routes) } label: {
-            Row("point.topleft.down.to.point.bottomright.curvepath", "Routes", count > 0 ? "\(count)" : "",
-                isLink: true)
+    private func shelfRow(_ place: Place, _ symbol: String, _ title: String, _ count: Int) -> some View {
+        Button { path.append(place) } label: {
+            Row(symbol, title, count > 0 ? "\(count)" : "", isLink: true)
         }
         .buttonStyle(PressStyle())
     }
@@ -86,7 +88,7 @@ struct ActivitiesView: View {
                 }
                 .buttonStyle(PressStyle())
             }
-            routesRow
+            shelves
         }
     }
 
@@ -96,20 +98,29 @@ struct ActivitiesView: View {
         case .training: TrainingView(book: book)
         case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
         case .route(let id): RouteView(book: book, id: id)
+        case .workouts: WorkoutsView(book: book) { path.append(Place.workout($0)) }
+        case .workout(let id): WorkoutView(book: book, id: id)
         }
     }
 
-    /// A file was opened, or an activity saved as a route.
+    /// A file was opened, an activity saved as a route, or a new workout made.
     private func follow() {
         guard let request = book.routes.request else { return }
         book.routes.request = nil
-        switch request {
-        case .list:
-            path = NavigationPath([Place.routes])
-        case .route(let id):
-            if path.isEmpty { path.append(Place.routes) }
-            path.append(Place.route(id))
-        }
+        go(to: .routes) { if case .item(let id) = request { .route(id) } else { nil } }
+    }
+
+    private func followWorkouts() {
+        guard let request = book.workouts.request else { return }
+        book.workouts.request = nil
+        go(to: .workouts) { if case .item(let id) = request { .workout(id) } else { nil } }
+    }
+
+    /// To a list, or with a page of it to that one.
+    private func go(to list: Place, page: () -> Place?) {
+        guard let page = page() else { return path = NavigationPath([list]) }
+        if path.isEmpty { path.append(list) }
+        path.append(page)
     }
 
     /// The week and the chosen activity's ring are there, or it is known that there are none.

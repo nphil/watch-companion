@@ -65,26 +65,26 @@ struct RouteShelfTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
     @Test func keepsRoutesAndWhereTheyWent() async throws {
-        let shelf = RouteShelf(folder: folder)
+        let shelf = Shelf<SavedRoute>(folder: folder)
         let id = try await shelf.add(Self.route, file: [1, 2, 3]).id
         await shelf.want(id, true)
         await shelf.heard(.failed(id: id, .interrupted), on: "A")
-        let waiting = await RouteShelf(folder: folder).routes
+        let waiting = await Shelf<SavedRoute>(folder: folder).items
         #expect(waiting.map(\.isWanted) == [true] && waiting[0].ascent == 20 && waiting[0].line.count == 2)
         await shelf.heard(.sent(id: id), on: "A")
-        var saved = await shelf.routes[0]
+        var saved = await shelf.items[0]
         #expect(!saved.isWanted && saved.sentTo == "A")
         #expect(await shelf.file(id) == [1, 2, 3])
         #expect(await shelf.route(id) == Self.route)
 
         await shelf.rename(id, to: "New")
-        saved = await shelf.routes[0]
+        saved = await shelf.items[0]
         #expect(saved.name == "New" && saved.sentTo == nil)
         #expect(await shelf.file(id) == nil)
         await shelf.heard(.failed(id: id, .refused(.start, code: 2, isOutright: false)), on: "A")
-        #expect(await shelf.routes[0].failure == .refused)
+        #expect(await shelf.items[0].failure == .refused)
         await shelf.remove(id)
-        #expect(await RouteShelf(folder: folder).routes.isEmpty)
+        #expect(await Shelf<SavedRoute>(folder: folder).items.isEmpty)
         #expect(await shelf.route(id) == nil)
         try? FileManager.default.removeItem(at: folder)
     }

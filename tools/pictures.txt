@@ -20,6 +20,11 @@ routes-dark -sample normal -page routes
 route-dark -sample normal -page route
 route-light -sample normal -page route look=light
 route-sending -sample normal -page route.60
+workouts-dark -sample normal -page workouts
+workout-dark -sample normal -page workout
+workout-light -sample normal -page workout look=light
+workout-sending -sample normal -page workout.60
+workout-step-dark -sample normal -page workout-step
 watch-dark -sample normal -page watch
 watch-light -sample normal -page watch look=light
 battery-dark -sample normal -page battery

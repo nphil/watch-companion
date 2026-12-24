@@ -16,8 +16,10 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   button says.
 - `GPX`: a GPX file as a `Route`: its tracks (all segments), else its planned routes; waypoints and heights where given.
   Nil for anything broken or without a line.
-- `RouteShelf`: the routes kept on the iPhone (list, whole line, the watch's own file they came in), which are waiting
-  to go to the watch and which watch has them.
+- `Shelf`: the routes or the workouts kept on the iPhone, which are waiting to go to the watch and which watch has
+  them. A route (`SavedRoute`) has its whole line in a file of its own, and the watch's own file it came in; a workout
+  (`SavedWorkout`) is whole in the list.
+- `WorkoutOutline`: a workout's steps and repeats as one list of rows, the way they are moved, added and removed.
 - `PhoneRing`: how the iPhone rings when the watch looks for it (alarm or notification), for how long, and when the
   person is asked to allow alarms.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command

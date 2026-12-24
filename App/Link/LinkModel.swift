@@ -46,7 +46,8 @@ final class LinkModel {
     let trial = Trial()
     let settings = SettingsModel()
     let apps: AppsModel
-    let routes: RoutesModel
+    let routes: ShelfModel<SavedRoute>
+    let workouts: ShelfModel<SavedWorkout>
     let faces: FacesModel
 
     @ObservationIgnored private let radio: WatchRadio
@@ -90,8 +91,15 @@ final class LinkModel {
                          cache: folder.appending(path: "watch.json"),
                          pictures: kind.appStore.map(StorePictures.init),
                          around: shelf.map(MapAround.real)) { journal.note($0, $1) }
-        let kept = URL.applicationSupportDirectory.appending(path: "routes", directoryHint: .isDirectory)
-        routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0, $1) }
+        func kept(_ name: String) -> URL {
+            URL.applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
+        }
+        routes = ShelfModel(shelf: Shelf(folder: kept("routes")), link: radio, files: kind.routes) {
+            journal.note($0, $1)
+        }
+        workouts = ShelfModel(shelf: Shelf(folder: kept("workouts")), link: radio, files: kind.workouts) {
+            journal.note($0, $1)
+        }
         faces = FacesModel(shelf: faceShelf, web: URLSessionWeb()) { journal.note($0, $1) }
         faces.follow(is12Hour: Words().hasHalves, hasCalendar: PhoneCalendar.shared.isOn)
         settings.source = self
@@ -157,6 +165,7 @@ final class LinkModel {
         settings.reset()
         apps.forgetWatch()
         routes.meet(serial: nil)
+        workouts.meet(serial: nil)
         faces.startsOver()
         faces.watch(isThere: false)
         dataVersion += 1
@@ -229,6 +238,7 @@ final class LinkModel {
         if let serial = UserDefaults.standard.string(forKey: Key.serial) {
             apps.meet(serial: serial, product: known?.device.productID)
             routes.meet(serial: serial)
+            workouts.meet(serial: serial)
         }
         guard store !== self.store else { return }
         self.store = store
@@ -306,6 +316,7 @@ final class LinkModel {
             UserDefaults.standard.set(watch.serial, forKey: Key.serial)
             apps.meet(serial: watch.serial, product: watch.productNumber)
             routes.meet(serial: watch.serial)
+            workouts.meet(serial: watch.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
@@ -325,6 +336,7 @@ final class LinkModel {
             isFirstPairing = false
             apps.watchIsReady()
             routes.watchIsReady()
+            workouts.watchIsReady()
         case .event(.sync(let event)):
             receive(event)
         case .event(.syncWanted):
@@ -335,8 +347,9 @@ final class LinkModel {
             journal.note("Calendar: the watch asked")
         case .event(.apps(let event)):
             apps.heard(event)
-        case .event(.route(let event)):
+        case .event(.file(let event)):
             routes.heard(event)
+            workouts.heard(event)
         case .event(.web(let request)):
             // Answered by the radio; its address can hold a position.
             if request.format != .raw { lastWeb = .now }

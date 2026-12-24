@@ -18,6 +18,8 @@ extension WatchKind {
         appStore: AppStoreAddresses(about: { AppStore.about($0) },
                                     picture: { try AppStore.picture($0, answer: $1) }),
         routes: RouteFiles(write: { CourseFile.write($0, created: $1) }, read: { CourseFile.read($0) }),
+        workouts: WorkoutFiles(write: { WorkoutFile.write($0, created: $1) }, claims: { WorkoutFile.isWorkout($0) },
+                               read: { WorkoutFile.read($0) }),
         faceHint: { "Hold MENU, then Watch Face, \($0)." },
         // First the ones never read: what "Edit" opens from the glances, activities to edit and to add, one activity's
         // data screens to edit. Then glances, controls, notifications, the morning report, system pages: rows of other

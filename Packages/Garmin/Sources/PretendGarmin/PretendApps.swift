@@ -30,8 +30,10 @@ package struct PretendApps: Sendable {
     package var stallsAt: Int?
     package var takesFiles = true
     package var answers = true
-    /// Courses, the files a route goes as: whether it takes them at all, and what it says when asked where to start.
+    /// Courses and workouts, the files a route and a workout go as: whether it takes them at all, and what it says
+    /// when asked where to start.
     package var takesCourses = true
+    package var takesWorkouts = true
     package var startStatus: UInt8 = 0
 
     /// Files that arrived whole.
@@ -48,7 +50,12 @@ package struct PretendApps: Sendable {
         switch message.kind {
         case .createFile:
             guard let size = try? reader.read(UInt32.self), let kind = try? reader.take(2) else { return nil }
-            let isTaken = Array(kind) == [255, 17] ? takesFiles : Array(kind) == [128, 6] && takesCourses
+            let isTaken = switch Array(kind) {
+            case [255, 17]: takesFiles
+            case [128, 6]: takesCourses
+            case [128, 5]: takesWorkouts
+            default: false
+            }
             let status: UInt8 = !isTaken ? 3 : size > freeBytes ? 2 : freePlaces == 0 ? 4 : 0
             if status == 0 { incoming = (Int(size), [], false) }
             return [status, 77, 0] + kind + [5, 0]

@@ -2,7 +2,7 @@ import Foundation
 
 /// The page a widget opens in the app.
 enum Goal: String {
-    case today, sleep, battery, apps, routes
+    case today, sleep, battery, apps, routes, workouts
 
     var url: URL? { URL(string: "\(Self.scheme)://\(rawValue)") }
 

@@ -34,7 +34,7 @@ struct RootView: View {
         .task { await showAsked() }
         // A file another app opens in this one or shares to it, or a widget. Pairing links are `HomeOffer`'s.
         .onOpenURL { url in
-            if url.isFileURL { book.routes.open(url) } else if let goal = Goal(url) { open(goal) }
+            if url.isFileURL { book.open(url) } else if let goal = Goal(url) { open(goal) }
         }
     }
 
@@ -69,6 +69,7 @@ struct RootView: View {
         }
         .id(book.isSample)
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
+        .onChange(of: book.workouts.request, initial: true) { if $1 != nil { place = .activities } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
     }
 
@@ -79,6 +80,7 @@ struct RootView: View {
         case .battery: (place, self.goal) = (.watch, goal)
         case .apps: place = book.takesApps ? .apps : .today
         case .routes: book.routes.request = .list
+        case .workouts: book.workouts.request = .list
         }
     }
 
@@ -94,7 +96,9 @@ struct RootView: View {
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
         case "routes": book.routes.request = .list
-        case "route": book.routes.request = book.routes.routes?.first.map { .route($0.id) }
+        case "route": book.routes.request = book.routes.items?.first.map { .item($0.id) }
+        case "workouts": book.workouts.request = .list
+        case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
         case "watch", "battery", "home", "health", "test", "logs", "settings", "choices", "wheel", "reorder",
              "remove", "controls", "faces", "face", "facevalues", "facehome", "facesending", "facefirst": place = .watch

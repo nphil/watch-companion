@@ -48,7 +48,7 @@ struct RouteShape: Sendable {
 
     @concurrent
     static func of(_ route: Route) async -> RouteShape {
-        let places: [Place] = RouteShelf.sample(route.points, most: 700).map {
+        let places: [Place] = route.points.sampled(most: 700).map {
             Place(latitude: $0.latitude, longitude: $0.longitude)
         }
         let along: [Double] = route.distances()
@@ -56,7 +56,7 @@ struct RouteShape: Sendable {
         for (i, point) in route.points.enumerated() {
             if let height: Double = point.height { heights.append(CGPoint(x: along[i], y: height)) }
         }
-        return RouteShape(places: places, heights: RouteShelf.sample(heights, most: 300))
+        return RouteShape(places: places, heights: heights.sampled(most: 300))
     }
 }
 

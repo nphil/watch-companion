@@ -2,8 +2,9 @@ import Foundation
 import WatchLink
 
 /// A route as the list shows it, kept beside the whole line.
-public struct SavedRoute: Codable, Equatable, Identifiable, Sendable {
-    public enum Failure: String, Codable, Sendable { case refused, silent }
+public struct SavedRoute: Shelved {
+    public static let listName = "routes"
+    public static let fileEndings = ["route", "file"]
 
     public var id: String
     public var name: String
@@ -12,35 +13,21 @@ public struct SavedRoute: Codable, Equatable, Identifiable, Sendable {
     public var ascent: Double?
     /// A few points of the line, for its small picture.
     public var line: [Route.Point]
-    /// It goes to the watch as soon as one is there.
     public var isWanted = false
-    /// The watch that has it.
     public var sentTo: String?
-    public var failure: Failure?
+    public var failure: ShelfFailure?
 }
 
-/// The routes on this iPhone, newest first: a list of them, each line in a file of its own, and beside it the file it
-/// came in where a watch takes that as it is.
-public actor RouteShelf {
-    public private(set) var routes: [SavedRoute]
-    private let folder: URL
-
-    public init(folder: URL) {
-        self.folder = folder
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let kept = try? Data(contentsOf: folder.appending(path: "routes.json"))
-        routes = kept.flatMap { try? JSONDecoder().decode([SavedRoute].self, from: $0) } ?? []
-    }
-
+/// The routes: each line in a file of its own, and beside it the file it came in where a watch takes that as it is.
+extension Shelf where Item == SavedRoute {
     /// `file` is the watch's own file the route was read from.
     @discardableResult
     public func add(_ route: Route, file: [UInt8]? = nil) throws -> SavedRoute {
         let saved = SavedRoute(id: UUID().uuidString, name: route.name, distance: route.distances().last ?? 0,
-                               ascent: route.ascent(), line: Self.sample(route.points, most: 80))
+                               ascent: route.ascent(), line: route.points.sampled(most: 80))
         try write(route, saved.id)
         if let file { try Data(file).write(to: original(saved.id), options: .atomic) }
-        routes.insert(saved, at: 0)
-        keep()
+        insert(saved)
         return saved
     }
 
@@ -62,34 +49,6 @@ public actor RouteShelf {
         change(id) { ($0.name, $0.sentTo, $0.failure) = (name, nil, nil) }
     }
 
-    public func remove(_ id: String) {
-        routes.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: line(id))
-        try? FileManager.default.removeItem(at: original(id))
-        keep()
-    }
-
-    public func want(_ id: String, _ isWanted: Bool) {
-        change(id) { ($0.isWanted, $0.failure) = (isWanted, nil) }
-    }
-
-    /// What the link said about one that was on its way to the watch with serial `serial`. A lost link changes
-    /// nothing: it still waits.
-    public func heard(_ event: RouteEvent, on serial: String) {
-        switch event {
-        case .sent(let id): change(id) { ($0.isWanted, $0.sentTo, $0.failure) = (false, serial, nil) }
-        case .failed(let id, .refused): change(id) { ($0.isWanted, $0.failure) = (false, .refused) }
-        case .failed(let id, .silent): change(id) { ($0.isWanted, $0.failure) = (false, .silent) }
-        case .failed(_, .interrupted), .sending: break
-        }
-    }
-
-    /// Every so many points, with both ends.
-    public static func sample<Element>(_ points: [Element], most: Int) -> [Element] {
-        guard points.count > most, most > 1 else { return points }
-        return (0..<most).map { points[$0 * (points.count - 1) / (most - 1)] }
-    }
-
     private func line(_ id: String) -> URL { folder.appending(path: "\(id).route") }
     private func original(_ id: String) -> URL { folder.appending(path: "\(id).file") }
 
@@ -98,14 +57,12 @@ public actor RouteShelf {
         encoder.outputFormat = .binary
         try encoder.encode(route).write(to: line(id), options: .atomic)
     }
+}
 
-    private func change(_ id: String, _ body: (inout SavedRoute) -> Void) {
-        guard let i = routes.firstIndex(where: { $0.id == id }) else { return }
-        body(&routes[i])
-        keep()
-    }
-
-    private func keep() {
-        try? JSONEncoder().encode(routes).write(to: folder.appending(path: "routes.json"), options: .atomic)
+extension Array {
+    /// Every so many of them, with both ends.
+    public func sampled(most: Int) -> [Element] {
+        guard count > most, most > 1 else { return self }
+        return (0..<most).map { self[$0 * (count - 1) / (most - 1)] }
     }
 }

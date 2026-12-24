@@ -77,13 +77,13 @@ public protocol WatchConversation: Sendable {
     /// The apps that are not on the watch yet. The end of the conversation ends them.
     var installing: [String] { get }
 
-    /// Puts a route on the watch. Only after `ready`, after a running sync and an app on its way;
-    /// `WatchEvent.route` answers.
-    mutating func sendRoute(_ route: RouteFile)
+    /// Puts a route or a workout on the watch. Only after `ready`, after a running sync and an app on its way;
+    /// `WatchEvent.file` answers.
+    mutating func sendFile(_ file: OutgoingFile)
     /// Too late once the whole file is on the watch. No event follows.
-    mutating func cancelRoute(id: String)
-    /// The routes that are not on the watch yet. The end of the conversation ends them.
-    var sendingRoutes: [String] { get }
+    mutating func cancelFile(id: String)
+    /// The files that are not on the watch yet. The end of the conversation ends them.
+    var sendingFiles: [String] { get }
 
     /// What to hand the next conversation after a lost link, so that it goes on where this one stopped.
     var leftover: (any Sendable)? { get }
