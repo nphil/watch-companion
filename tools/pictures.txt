@@ -25,6 +25,8 @@ workout-dark -sample normal -page workout
 workout-light -sample normal -page workout look=light
 workout-sending -sample normal -page workout.60
 workout-step-dark -sample normal -page workout-step
+workout-step-light -sample normal -page workout-step look=light
+workout-large -sample normal -page workout text=accessibility-large
 watch-dark -sample normal -page watch
 watch-light -sample normal -page watch look=light
 battery-dark -sample normal -page battery
