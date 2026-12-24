@@ -56,12 +56,22 @@ private struct ReadSettings: View {
     var body: some View {
         let all: Int = link.settings.forReport.count, done: Int = link.settings.readForReport
         Button { link.readForReport() } label: {
-            LabeledContent("Read settings") {
+            LabeledContent {
                 if all > 0 { Text(done < all ? "\(done) of \(all)" : "Done").monospacedDigit() }
+            } label: {
+                ActionTitle(title: "Read settings")
             }
         }
         .disabled(link.phase != .ready || done < all)
     }
+}
+
+/// The title of a button that shows a value beside it: `LabeledContent` alone draws it as plain text while it is off.
+struct ActionTitle: View {
+    let title: LocalizedStringKey
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View { Text(title).foregroundStyle(isEnabled ? Color.accent : Color.ink3) }
 }
 
 private struct Checks: View {

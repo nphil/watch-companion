@@ -125,8 +125,10 @@ struct SendReportRow: View {
 
     var body: some View {
         Button { Task { await logs.sendReport(documents, watchFiles: watchFiles) } } label: {
-            LabeledContent("Send report") {
+            LabeledContent {
                 if let words { Text(words).monospacedDigit() }
+            } label: {
+                ActionTitle(title: "Send report")
             }
         }
         .disabled(isBusy)
