@@ -142,7 +142,9 @@ final class Book {
             let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
             let routes = await SampleRoutes.model(made.pages, state, held: share)
             let mapRoutes = MapRoutes(apps: apps, library: routes)
-            if Show.asked.page == "routemap", let first = routes.items?.first { mapRoutes.add(first.id, isWatchThere: true) }
+            if ["routes", "routemap"].contains(Show.asked.page), let first = routes.items?.first {
+                mapRoutes.add(first.id, isWatchThere: true)
+            }
             (sampleApps, sampleRoutes, sampleMapRoutes) = (apps, routes, mapRoutes)
             let workoutShare = Show.asked.page == "workout" ? Show.asked.value.map { $0 / 100 } : nil
             sampleWorkouts = await SampleWorkouts.model(state, held: workoutShare)

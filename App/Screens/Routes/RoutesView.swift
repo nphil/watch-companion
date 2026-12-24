@@ -24,7 +24,7 @@ struct RoutesView: View {
                 if case .success(let url) = result { book.open(url) }
             }
             .modifier(Answer(text: $model.answer))
-            .settles("routes", when: model.items != nil)
+            .settles("routes", when: model.items?.contains { book.mapRoutes.isOnWatch($0.id) } == true)
     }
 
     private var adding: some ToolbarContent {

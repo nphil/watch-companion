@@ -31,6 +31,7 @@ open class CBPeripheral: CBPeer {
     open func setNotifyValue(_ enabled: Bool, for characteristic: CBCharacteristic) {}
     open func writeValue(_ data: Data, for characteristic: CBCharacteristic, type: CBCharacteristicWriteType) {}
     open func maximumWriteValueLength(for type: CBCharacteristicWriteType) -> Int { 20 }
+    open func readRSSI() {}
 }
 
 open class CBCentralManager: CBManager {
@@ -63,6 +64,7 @@ public protocol CBPeripheralDelegate: NSObjectProtocol {
                     error: (any Error)?)
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                     error: (any Error)?)
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: (any Error)?)
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral)
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService])
 }
