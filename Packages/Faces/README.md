@@ -25,8 +25,9 @@ watch asks about every five minutes, only while it shows this watch face, and na
 Nothing can be pushed.
 
 - The number in a design's bytes is the phone's own (2 to 255): every change of a choice gives a new one, so "on the
-  watch" is exactly what the watch repeats. 1 belongs to the design built into the watch's app.
+  watch" is exactly what the watch repeats. Until a design has come the watch shows the plain time and repeats nothing.
 - A design sent several times without the watch taking it counts as refused, and is not sent again until it is chosen anew.
+- One that would hold the watch up is `tooSlow`: the watch times every drawing and says so (`slow`, `bad` in its question; over a second it shows the plain time instead). It is not sent again either, and gets a new number when it is chosen anew.
 - A value of the home can stand where a design lists `home1` … `home8`. The choice is `home:<ID>`;
   `FaceChoices.numbered` gives the chosen IDs the watch's words in the order of the slots, for the bytes and for the
   pictures alike. A value that is not offered any more shows `--`.

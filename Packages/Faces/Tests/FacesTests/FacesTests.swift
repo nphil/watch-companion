@@ -70,6 +70,8 @@ private final class PretendWatch {
     var build: Int
     let takesFaces: Bool
     var values: [UInt8]?
+    /// What it says about drawing the face it has: `&bad=…` or `&slow=…`.
+    var fuse = ""
 
     init(face: String = "dial.1", build: Int = 1, takesFaces: Bool = true) {
         (self.face, self.build, self.takesFaces) = (face, build, takesFaces)
@@ -78,7 +80,7 @@ private final class PretendWatch {
     /// Whether a face came.
     @discardableResult
     func ask(_ shelf: FaceShelf, event: FaceValues.Event? = nil, home: [FaceHome] = []) -> Bool {
-        let request = WebRequest(id: 1, address: "https://face.invalid/1/now?face=\(face)&build=\(build)")
+        let request = WebRequest(id: 1, address: "https://face.invalid/1/now?face=\(face)&build=\(build)\(fuse)")
         values = nil
         guard case .text(let text) = shelf.answer(request, values: FaceValues(event: event, home: home)), let data = Data(base64Encoded: text) else { return false }
         var rest = [UInt8](data)[3...], hasFace = false
@@ -158,6 +160,34 @@ struct FaceShelfTests {
         #expect(shelf.status.stage == .refused)
         shelf.use("opera")
         #expect(shelf.status.stage == .waiting && watch.ask(shelf))
+    }
+
+    @Test(arguments: ["bad=%", "slow=%+1240"])
+    func aFaceThatHoldsTheWatchUpIsNotSentAgainByItself(says: String) throws {
+        let shelf = open()
+        let watch = PretendWatch()
+        shelf.use("opera")
+        #expect(watch.ask(shelf))
+        let first = watch.face
+        watch.fuse = "&" + says.replacingOccurrences(of: "%", with: first)
+        for _ in 0..<4 { #expect(!watch.ask(shelf)) }
+        #expect(shelf.status.stage == .tooSlow && shelf.status.shown == nil && shelf.status.trouble?.hasPrefix(first) == true)
+        // Chosen again it goes there as another one, because the watch keeps away from that number.
+        shelf.use("opera")
+        #expect(shelf.status.stage == .waiting && watch.ask(shelf) && watch.face != first)
+        watch.fuse = ""
+        watch.ask(shelf)
+        #expect(shelf.status.stage == .onWatch && shelf.status.trouble == nil)
+    }
+
+    @Test func aFaceThatIsOnlyCalmerCountsAsThere() throws {
+        let shelf = open()
+        let watch = PretendWatch()
+        shelf.use("opera")
+        watch.ask(shelf)
+        watch.fuse = "&slow=\(watch.face)+600"
+        #expect(!watch.ask(shelf))
+        #expect(shelf.status.stage == .onWatch && shelf.status.shown == "opera" && shelf.status.trouble == "\(watch.face) took 600 ms")
     }
 
     @Test func anOlderWatchFaceGetsNoDesignItCannotDraw() async throws {

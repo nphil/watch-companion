@@ -30,6 +30,8 @@ public struct FaceStatus: Equatable, Sendable {
         case onWatch
         /// The watch got it several times and still shows another.
         case refused
+        /// Drawing it would have held the watch up: it shows the plain time instead.
+        case tooSlow
     }
 
     public var stage = Stage.none
@@ -39,6 +41,30 @@ public struct FaceStatus: Equatable, Sendable {
     public var shown: String?
     /// When the watch last asked. Nil: it never did, so its owner has not picked the app's watch face there yet.
     public var asked: Date?
+    /// What the watch said about drawing the face it has, for the journal: "deco.3 took 1240 ms". Nil when all is well.
+    public var trouble: String?
+}
+
+/// What the watch says about a face it could not draw as it is (`FORMAT.md` in the notes repository, "A design that
+/// holds the watch"): `slow=deco.3+1240`, or `bad=deco.3` when it was restarted in the middle of the first drawing.
+struct FaceFuse: Codable, Equatable {
+    var face: String
+    /// Nil: the drawing never ended.
+    var milliseconds: Int?
+
+    init?(_ asked: [String: String]) {
+        if let bad = asked["bad"] {
+            face = bad
+        } else if let parts = asked["slow"]?.split(separator: "+"), parts.count == 2, let took = Int(parts[1]) {
+            (face, milliseconds) = (String(parts[0]), took)
+        } else {
+            return nil
+        }
+    }
+
+    /// The watch shows the plain time instead. Up to a second it only draws nothing of the face each second.
+    var isBlown: Bool { (milliseconds ?? .max) > 1000 }
+    var words: String { "\(face) \(milliseconds.map { "took \($0) ms" } ?? "never finished")" }
 }
 
 /// All designs, what was chosen for each, and the one for the watch. The watch asks every five minutes and gets what is new.
@@ -49,9 +75,11 @@ public final class FaceShelf: Sendable {
     private static let tries = 3
 
     private struct Report: Codable {
-        /// As the watch said it: the design's ID, a dot, and the number the phone wrote into it.
+        /// As the watch said it: the design's ID, a dot, and the number the phone wrote into it. Empty: the plain time.
         var face: String, build: Int, at: Date
-        var design: String { String(face.prefix { $0 != "." }) }
+        var fuse: FaceFuse?
+        /// The design that is really to be seen there.
+        var design: String? { face.isEmpty || fuse?.isBlown == true ? nil : String(face.prefix { $0 != "." }) }
     }
 
     /// A face as it was written for the watch, and the number that tells it from the ones before.
@@ -73,6 +101,8 @@ public final class FaceShelf: Sendable {
         var last: UInt8 = 1
         var sent = 0
         var isRefused = false
+        /// Refused because drawing it takes the watch too long.
+        var isTooSlow: Bool?
         /// The watch holds values from here, which have to go when there are none any more.
         var hasValues = false
         var report: Report?
@@ -170,9 +200,11 @@ public final class FaceShelf: Sendable {
     public var status: FaceStatus {
         state.withLock { state in
             let memory = state.memory
-            var status = FaceStatus(chosen: memory.chosen, shown: memory.report?.design, asked: memory.report?.at)
+            var status = FaceStatus(chosen: memory.chosen, shown: memory.report?.design, asked: memory.report?.at,
+                                    trouble: memory.report?.fuse?.words)
             guard let wanted = memory.wanted, memory.chosen != nil else { return status }
-            status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? .refused : .waiting
+            let refused: FaceStatus.Stage = memory.isTooSlow == true ? .tooSlow : .refused
+            status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? refused : .waiting
             return status
         }
     }
@@ -181,14 +213,18 @@ public final class FaceShelf: Sendable {
     public func use(_ design: String?) {
         change { state in
             state.memory.chosen = design
-            if design == nil { state.memory.wanted = nil }
-            (state.memory.sent, state.memory.isRefused) = (0, false)
+            // The watch keeps away from the number of one that was too slow: the same face needs a new one.
+            if design == nil || state.memory.isTooSlow == true { state.memory.wanted = nil }
+            (state.memory.sent, state.memory.isRefused, state.memory.isTooSlow) = (0, false, nil)
         }
     }
 
     /// The watch's half was deleted or is another watch's: what it said counts no more.
     public func forgetWatch() {
-        change { ($0.memory.report, $0.memory.there, $0.memory.sent, $0.memory.isRefused) = (nil, nil, 0, false) }
+        change { state in
+            (state.memory.report, state.memory.there) = (nil, nil)
+            (state.memory.sent, state.memory.isRefused, state.memory.isTooSlow) = (0, false, nil)
+        }
     }
 
     /// Yields whenever something here changed.
@@ -223,7 +259,7 @@ public final class FaceShelf: Sendable {
         } else {
             state.memory.wanted = Written(design: id, payload: payload, number: next(&state.memory))
         }
-        (state.memory.sent, state.memory.isRefused) = (0, false)
+        (state.memory.sent, state.memory.isRefused, state.memory.isTooSlow) = (0, false, nil)
     }
 
     /// 2 to 255: the design the watch came with has 1. Never the number of what it shows now.
@@ -247,7 +283,8 @@ public final class FaceShelf: Sendable {
         guard let parts = URLComponents(string: request.address), parts.host?.lowercased() == Self.host,
               parts.path == "/1/now" else { return .status(404) }
         let asked = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
-        let report = Report(face: asked["face"] ?? "", build: asked["build"].flatMap(Int.init) ?? 1, at: now)
+        let report = Report(face: asked["face"] ?? "", build: asked["build"].flatMap(Int.init) ?? 1, at: now,
+                            fuse: FaceFuse(asked))
         var bytes: [UInt8]?
         change { state in
             state.memory.report = report
@@ -267,6 +304,10 @@ public final class FaceShelf: Sendable {
     /// The bytes to send, nil when the watch shows the face, cannot draw it, or did not take it.
     private static func face(for report: Report, _ memory: inout Memory) -> [UInt8]? {
         guard var wanted = memory.wanted else { return nil }
+        if let fuse = report.fuse, fuse.isBlown, fuse.face == wanted.name {
+            (memory.there, memory.isRefused, memory.isTooSlow) = (nil, true, true)
+            return nil
+        }
         if report.face == wanted.name {
             guard memory.sent == 0, memory.there != wanted else {
                 (memory.there, memory.isRefused) = (wanted, false)

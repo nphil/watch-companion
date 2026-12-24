@@ -26,6 +26,8 @@ final class FacesModel {
         case onWatch
         /// The watch got it several times and still shows another.
         case refused
+        /// The watch gave it up: drawing it takes too long there.
+        case tooSlow
         case failed(AppFailure)
     }
 
@@ -69,8 +71,9 @@ final class FacesModel {
         if designs != self.designs { self.designs = designs }
         if status != self.status {
             if status.stage != self.status.stage {
-                note("Faces: \(status.stage)", status.stage == .refused ? .problem : .normal)
+                note("Faces: \(status.stage)", [.refused, .tooSlow].contains(status.stage) ? .problem : .normal)
             }
+            if let trouble = status.trouble, trouble != self.status.trouble { note("Faces: \(trouble)", .problem) }
             self.status = status
         }
     }
@@ -133,6 +136,7 @@ final class FacesModel {
         case .none: return .ask
         case .onWatch: return .onWatch
         case .refused: return .refused
+        case .tooSlow: return .tooSlow
         case .waiting: break
         }
         guard let connected else { return .away }

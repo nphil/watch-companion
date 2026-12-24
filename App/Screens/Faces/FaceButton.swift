@@ -27,6 +27,7 @@ struct FaceButton: View {
         case .waitingForWatch, .away, .soon, .choose: .waiting
         case .onWatch: .done("On watch")
         case .refused: .failed("Not accepted")
+        case .tooSlow: .failed("Too slow for this watch")
         case .failed(let failure): .failed(failure.words)
         }
     }
