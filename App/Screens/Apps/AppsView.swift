@@ -127,6 +127,11 @@ struct AppsView: View {
                 book.apps.get(app, isWatchThere: true)
             }
         case "maps": path = [outland]
+        case "around", "aroundoff":
+            path = [outland]
+            if Show.asked.value != nil || Show.asked.page == "aroundoff" {
+                book.apps.mapAroundMe(for: SampleApps.outlandID, isWatchThere: true)
+            }
         case "addmap":
             if let catalog = book.apps.list.app(SampleApps.outlandID)?.offer?.maps {
                 path = [outland, .addMap(app: SampleApps.outlandID, catalog: catalog)]

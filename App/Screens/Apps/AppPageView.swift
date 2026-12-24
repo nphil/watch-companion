@@ -105,7 +105,7 @@ struct AppPageView: View {
     private func maps(_ app: ListedApp) -> some View {
         if app.offer?.feature == AppsModel.outland, app.onWatch != nil, book.apps.hasMapsRoom {
             SectionTitle("Maps").id("maps")
-            MapsCard(book: book, app: app.name, catalog: app.offer?.maps) { catalog in
+            MapsCard(book: book, id: app.id, app: app.name, catalog: app.offer?.maps) { catalog in
                 open(.addMap(app: app.id, catalog: catalog))
             }
         }
@@ -139,7 +139,7 @@ struct AppPageView: View {
     }
 
     private func showAsked(_ reader: ScrollViewProxy) async {
-        guard Show.asked.page == "maps" else { return }
+        guard ["maps", "around", "aroundoff"].contains(Show.asked.page) else { return }
         try? await Task.sleep(for: .milliseconds(600))
         reader.scrollTo("maps", anchor: .top)
         Show.settled()

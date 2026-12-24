@@ -81,6 +81,9 @@ add-source-large -sample normal -page addsource text=accessibility-large
 maps-dark -sample normal -page maps
 maps-light -sample normal -page maps look=light
 maps-large -sample normal -page maps text=accessibility-large
+app-around -sample normal -page around
+app-around-making -sample normal -page around.40
+app-around-refused -sample normal -page aroundoff
 add-map-dark -sample normal -page addmap
 add-map-light -sample normal -page addmap look=light
 add-map-large -sample normal -page addmap text=accessibility-large

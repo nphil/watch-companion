@@ -14,7 +14,7 @@ func withBackgroundTime(_ name: String, _ work: @escaping @Sendable () async -> 
         // iOS calls this on the main thread, and suspends the app soon after it returns.
         MainActor.assumeIsolated { time.end() }
     }
-    await task.value
+    await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     time.end()
 }
 

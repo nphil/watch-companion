@@ -72,7 +72,7 @@ struct RootView: View {
         case "acts", "activity", "hike", "run": place = .activities
         case "routes": book.routes.request = .list
         case "route": book.routes.request = book.routes.routes?.first.map { .route($0.id) }
-        case "apps", "app", "source", "addsource", "maps", "addmap": place = .apps
+        case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
         case "watch", "battery", "home", "health", "test", "logs", "settings", "choices", "wheel", "reorder",
              "remove", "faces", "face", "facevalues", "facehome", "facesending", "facefirst": place = .watch
         default: break

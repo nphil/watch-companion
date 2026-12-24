@@ -132,6 +132,7 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - fit
+        NSLocationWhenInUseUsageDescription: Makes a map of where you are.
         NSCameraUsageDescription: Scans the code of a source.
         NSLocalNetworkUsageDescription: Reaches your Home Assistant and log server at home.
         # Plain http for the address at home: IP addresses and .local names.

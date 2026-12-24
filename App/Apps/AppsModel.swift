@@ -38,6 +38,14 @@ final class AppsModel {
     private(set) var cards: [String] = []
     /// Goes up with every app that arrived on the watch.
     private(set) var installs = 0
+    /// The map of the ground around this iPhone, while it is made and when it could not be.
+    enum AroundJob: Equatable {
+        case locating
+        case making(Double)
+        case failed(AroundFailure)
+    }
+
+    private(set) var aroundJob: AroundJob?
     /// A short answer for the pages to show.
     var answer: String?
     /// Nil for a brand without a store, and for made-up data, which asks no network.
@@ -56,6 +64,10 @@ final class AppsModel {
     @ObservationIgnored private var serial: String?
     @ObservationIgnored private var leaving: Set<String> = []
     @ObservationIgnored private var mapTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let around: MapAround?
+    @ObservationIgnored private var aroundTask: Task<Void, Never>?
+    /// Goes up with every start and stop, so that an outdated run says nothing.
+    @ObservationIgnored private var aroundRun = 0
     @ObservationIgnored private var refreshed = Date.distantPast
     /// The person asked for this app just now: open it once it has arrived.
     @ObservationIgnored private var wish: (id: String, until: Date)?
@@ -70,8 +82,8 @@ final class AppsModel {
     private static let wishLasts: TimeInterval = 120
 
     init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?, pictures: StorePictures? = nil,
-         note: @escaping (String, LogLevel) -> Void) {
-        self.pictures = pictures
+         around: MapAround? = nil, note: @escaping (String, LogLevel) -> Void) {
+        (self.pictures, self.around) = (pictures, around)
         (self.shop, self.shelf, self.web, self.link, self.cache, write) = (shop, shelf, web, link, cache, note)
         let (messages, inbox) = AsyncStream.makeStream(of: Message.self)
         self.inbox = inbox
@@ -295,12 +307,7 @@ final class AppsModel {
                 mapJobs[map.id] = nil
                 maps = shelf.maps
                 note("Outland: map added")
-                if isWatchThere {
-                    switch list.app(app)?.button {
-                    case .moving, .waiting: wish = (app, until)  // on its way itself: once it has arrived
-                    default: open(app, until: until)
-                    }
-                }
+                if isWatchThere { fetch(app, until: until) }
             } catch {
                 // Stopped by the person: the job is gone already.
                 guard !Task.isCancelled else { return }
@@ -313,6 +320,62 @@ final class AppsModel {
     func stopMap(_ id: String) {
         mapTasks.removeValue(forKey: id)?.cancel()
         mapJobs[id] = nil
+    }
+
+    var canMakeMaps: Bool { around != nil && shelf != nil }
+
+    /// Makes a map of the ground around this iPhone. Outland, here `app`, is opened on the watch to take it. It goes on
+    /// when the page is left, and in the background as long as iOS allows.
+    func mapAroundMe(for app: String, isWatchThere: Bool) {
+        guard let around, aroundTask == nil else { return }
+        aroundRun += 1
+        let run = aroundRun
+        aroundJob = .locating
+        aroundTask = Task {
+            await withBackgroundTime("map") { await self.make(around, run: run, for: app, isWatchThere) }
+        }
+    }
+
+    /// The cross, and leaving a failure behind.
+    func stopAround() {
+        aroundRun += 1
+        aroundTask?.cancel()
+        (aroundTask, aroundJob) = (nil, nil)
+    }
+
+    private func make(_ around: MapAround, run: Int, for app: String, _ isWatchThere: Bool) async {
+        do {
+            let place = try await around.place()
+            guard run == aroundRun else { return }
+            aroundJob = .making(0)
+            let start = Date.now
+            try await around.make(place.latitude, place.longitude) { share in
+                Task { @MainActor in self.made(run, share) }
+            }
+            guard run == aroundRun else { return }
+            (aroundTask, aroundJob) = (nil, nil)
+            maps = shelf?.maps ?? []
+            note("Outland: map made, \(Int(Date.now.timeIntervalSince(start).rounded())) s")
+            if isWatchThere { fetch(app, until: .now + Self.wishLasts) }
+        } catch {
+            // Stopped by the person: the job is gone already.
+            guard run == aroundRun else { return }
+            let failure = Task.isCancelled ? .stopped : AroundFailure(error)
+            (aroundTask, aroundJob) = (nil, .failed(failure))
+            note("Outland: map not made, \(failure.reason)", .problem)
+        }
+    }
+
+    private func made(_ run: Int, _ share: Double) {
+        if run == aroundRun, case .making(let before) = aroundJob, share > before { aroundJob = .making(share) }
+    }
+
+    /// A new map is there: Outland on the watch takes it.
+    private func fetch(_ app: String, until: Date) {
+        switch list.app(app)?.button {
+        case .moving, .waiting: wish = (app, until)  // on its way itself: once it has arrived
+        default: open(app, until: until)
+        }
     }
 
     func removeMap(_ id: String) {

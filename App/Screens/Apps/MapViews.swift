@@ -6,6 +6,7 @@ import SwiftUI
 struct MapsCard: View {
     var book: Book
     /// The app on the watch that shows the maps.
+    var id: String
     var app: String
     var catalog: URL?
     var add: (URL) -> Void
@@ -18,6 +19,7 @@ struct MapsCard: View {
             ForEach(book.apps.maps) { map in
                 Button { chosen = map } label: { MapRow(map: map, waiting: waiting) }.buttonStyle(PressStyle())
             }
+            if book.apps.canMakeMaps { AroundRow(book: book, app: id) }
             if let catalog {
                 Button { add(catalog) } label: { Row("plus", "Add map", "") }.buttonStyle(PressStyle())
             }
@@ -39,6 +41,49 @@ struct MapsCard: View {
             book.apps.setForWatch(map.id, !map.isForWatch)
         }
         Button("Delete map", role: .destructive) { book.apps.removeMap(map.id) }
+    }
+}
+
+/// "Map around me": the button, how far the map is, or why there is none.
+private struct AroundRow: View {
+    var book: Book
+    var app: String
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch book.apps.aroundJob {
+        case nil: Button(action: start) { Row("location", "Map around me", "") }.buttonStyle(PressStyle())
+        case .locating: busy(.waiting)
+        case .making(let share): busy(.moving(share))
+        case .failed(let failure): failed(failure)
+        }
+    }
+
+    private func busy(_ phase: GetPhase) -> some View {
+        Row(symbol: Image(systemName: "location"), title: "Map around me") {
+            GetButton(phase: phase, isSmall: true, waiting: "Locating", get: start,
+                      stop: { book.apps.stopAround() })
+        }
+    }
+
+    private func failed(_ failure: AroundFailure) -> some View {
+        Button { again(failure) } label: {
+            Row(symbol: Image(systemName: "location"), title: "Map around me") {
+                Text(failure.words).foregroundStyle(Color.bad)
+            }
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityHint(failure == .notAllowed ? "Opens Settings" : "Try again")
+    }
+
+    private func start() { book.apps.mapAroundMe(for: app, isWatchThere: book.watch.isConnected) }
+
+    private func again(_ failure: AroundFailure) {
+        guard failure == .notAllowed else { return start() }
+        // Back from Settings the row asks afresh.
+        book.apps.stopAround()
+        if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
     }
 }
 

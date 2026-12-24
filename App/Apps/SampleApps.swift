@@ -27,7 +27,8 @@ enum SampleApps {
         _ = try? await shop?.add(trail.absoluteString)
         let shelf = try? MapShelf(folder: folder.appending(path: "maps"), room: 1_000_000)
         if let shelf { await fill(shelf, over: web) }
-        let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil) { _, _ in }
+        let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil,
+                              around: shelf.map { around($0, over: web) }) { _, _ in }
         link.model = model
         model.meet(serial: "sample", product: watchNumber)
         model.heard(.list(link.apps))
@@ -45,6 +46,24 @@ enum SampleApps {
         110_000: "0a000000000000000000000000000004", 90_000: "0a000000000000000000000000000005",
         70_000: facesID,
     ]
+
+    /// No location is read: "making" takes the last map of the made-up source. `-page around.40` stops at that share,
+    /// `-page aroundoff` is refused.
+    private static func around(_ shelf: MapShelf, over web: SampleWeb) -> MapAround {
+        let isRefused = Show.asked.page == "aroundoff"
+        let held = Show.asked.page == "around" ? Show.asked.value.map { $0 / 100 } : nil
+        return MapAround {
+            if isRefused { throw AroundFailure.notAllowed }
+            return (0, 0)
+        } make: { _, _, share in
+            if let held {
+                share(held)
+                try await Task.sleep(for: .seconds(3600))
+            }
+            guard let map = try await MapCatalog(from: maps, over: web).maps.last else { throw AroundFailure.noData }
+            try await shelf.get(map, over: web, progress: share)
+        }
+    }
 
     private static func fill(_ shelf: MapShelf, over web: SampleWeb) async {
         guard let catalog = try? await MapCatalog(from: maps, over: web) else { return }
