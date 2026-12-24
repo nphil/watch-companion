@@ -17,8 +17,9 @@ extension WatchKind {
         appFile: { bytes in AppFile(bytes).map { ($0.id, $0.kind) } },
         appStore: AppStoreAddresses(about: { AppStore.about($0) },
                                     picture: { try AppStore.picture($0, answer: $1) }),
-        // Alarms, tracking, glances, watch face, health and more, as start pages; then glances, controls, activities to
-        // edit and to add, notifications, the morning report, system pages, and one activity's data screens to edit.
-        pagesForReport: [36357, 36358, 36359, 36361, 36373, 36374, 164, 3, 146, 145, 75, 65611, 177, 21, 22, 23, 24, 25,
-                         85, 71, 72, 50, 2_555_997])
+        // Glances, controls, activities to edit and to add, notifications, the morning report, system pages, one
+        // activity's data screens to edit: rows of other pages lead there. Last, because no row does: the start pages
+        // of alarms, activity tracking and the watch face.
+        pagesForReport: [164, 3, 146, 145, 75, 65611, 177, 21, 22, 23, 24, 25, 85, 71, 72, 50, 2_555_997,
+                         36357, 36358, 36361])
 }
