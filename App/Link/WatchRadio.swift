@@ -48,6 +48,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Counts the conversations: an answer about a piece is only for the one that sent it.
     private var conversationNumber = 0
     private var lastAwake = -Double.infinity
+    /// How strong the watch was heard last, in dBm: it tells a loss by distance from others.
+    private var signal: (strength: Int, at: Double)?
+    private var signalAsked = -Double.infinity
     private var finding: CheckedContinuation<Bool, Never>?
     private var findNumber = 0
     private let phone: Phone
@@ -320,6 +323,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             lastAwake = now
             report(.awake)
         }
+        if keeper.phase == .ready, now - signalAsked >= 10 {
+            signalAsked = now
+            peripheral?.readRSSI()  // asks this iPhone's radio, nothing goes to the watch
+        }
         // Without room Core Bluetooth says when it has some again; the keeper's looks cover the times it does not.
         if let next = keeper.deadline {
             alarm.schedule(deadline: .now() + max(0, next - now), leeway: .milliseconds(2))
@@ -517,7 +524,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     }
 
     private func lost(_ error: (any Error)?, systemReconnects: Bool = false) {
-        if let error { report(.note("Link lost: \(Self.describe(error))")) }
+        if let error {
+            let heard = signal.map { ", signal \($0.strength) dBm \(Int(Self.now - $0.at)) s before" } ?? ""
+            report(.note("Link lost: \(Self.describe(error))\(heard)"))
+        }
+        (signal, signalAsked) = (nil, -.infinity)
         forgetChannels()
         answerFind(false)
         let loss: LinkKeeper.Loss = switch (error as? CBError)?.code {
@@ -681,6 +692,10 @@ extension WatchRadio: CBPeripheralDelegate {
         report(.note("Channel open, \(size) bytes per packet"))
         keeper.channelsOpened(packetSize: size, now: Self.now)
         work()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI strength: NSNumber, error: (any Error)?) {
+        if error == nil { signal = (strength.intValue, Self.now) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
