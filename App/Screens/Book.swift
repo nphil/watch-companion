@@ -57,6 +57,7 @@ final class Book {
     private var sampleHasCalendar = false
     private var sampleApps: AppsModel?
     private var sampleRoutes: ShelfModel<SavedRoute>?
+    private var sampleMapRoutes: MapRoutes?
     private var sampleWorkouts: ShelfModel<SavedWorkout>?
     private var sampleFaces: FacesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
@@ -68,7 +69,10 @@ final class Book {
     var apps: AppsModel { sampleApps ?? link.apps }
     var takesApps: Bool { isSample || link.kind.appFile != nil }
     var routes: ShelfModel<SavedRoute> { sampleRoutes ?? link.routes }
-    var takesRoutes: Bool { isSample || link.kind.routes != nil }
+    /// What the watch calls its own list of routes. Nil for one that takes none.
+    var routeList: String? { (isSample ? WatchKind.all.lazy.compactMap(\.routes).first : link.kind.routes)?.list }
+    /// The routes on Outland's map.
+    var mapRoutes: MapRoutes { sampleMapRoutes ?? link.mapRoutes }
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
     var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }
@@ -134,9 +138,12 @@ final class Book {
         let made = await preparing?.watch.value
         let held = Show.asked.page == "app" ? Show.asked.value.map { $0 / 100 } : nil
         if let made {
-            sampleApps = await SampleApps.model(state, held: held)
+            let apps = await SampleApps.model(state, held: held)
             let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
-            sampleRoutes = await SampleRoutes.model(made.pages, state, held: share)
+            let routes = await SampleRoutes.model(made.pages, state, held: share)
+            let mapRoutes = MapRoutes(apps: apps, library: routes)
+            if Show.asked.page == "routemap", let first = routes.items?.first { mapRoutes.add(first.id, isWatchThere: true) }
+            (sampleApps, sampleRoutes, sampleMapRoutes) = (apps, routes, mapRoutes)
             let workoutShare = Show.asked.page == "workout" ? Show.asked.value.map { $0 / 100 } : nil
             sampleWorkouts = await SampleWorkouts.model(state, held: workoutShare)
             let faces = SampleFaces.model(state, apps: sampleApps)
@@ -165,7 +172,7 @@ final class Book {
     }
 
     func stopLookingAround() {
-        (sample, sampleApps, sampleRoutes, sampleWorkouts, sampleFaces) = (nil, nil, nil, nil, nil)
+        (sample, sampleApps, sampleRoutes, sampleMapRoutes, sampleWorkouts, sampleFaces) = (nil, nil, nil, nil, nil, nil)
     }
 
     // MARK: Files
@@ -177,7 +184,7 @@ final class Book {
             switch await OpenedFile.read(url, routeFiles, workoutFiles) {
             case .route(let route, let file): await routes.add(route, file: file)
             case .workout(let workout): await workouts.add(workout)
-            case .unreadable(.route): routes.refuse("Not a route file")
+            case .unreadable(.route): routes.refuse("No route in this file")
             case .unreadable(.workout): workouts.refuse("Not a workout file")
             }
         }

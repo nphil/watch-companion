@@ -45,6 +45,8 @@ final class ShelfModel<Item: Shelved> {
 
     @ObservationIgnored let shelf: Shelf<Item>
     @ObservationIgnored private var sending: [String: Sending] = [:]
+    /// Those whose end is told in words, as no button shows it: the name of the list they go to.
+    @ObservationIgnored private var told: [String: String] = [:]
     /// The last change on its way to the shelf: one after the other, and reading comes after it.
     @ObservationIgnored private var keeping: Task<Void, Never>?
     @ObservationIgnored private let link: any SendingLink
@@ -113,6 +115,7 @@ final class ShelfModel<Item: Shelved> {
 
     func delete(_ id: String) {
         items?.removeAll { $0.id == id }
+        told[id] = nil
         forget(id)
         Task {
             await link.cancelFile(id: id)
@@ -124,8 +127,9 @@ final class ShelfModel<Item: Shelved> {
 
     // MARK: To the watch
 
-    /// Now, or as soon as the watch is back.
-    func send(_ id: String) {
+    /// Now, or as soon as the watch is back. With the name of a list the end of it is told in words.
+    func send(_ id: String, to list: String? = nil) {
+        told[id] = list
         Task {
             await keeping?.value
             await shelf.want(id, true)
@@ -136,6 +140,7 @@ final class ShelfModel<Item: Shelved> {
 
     func stop(_ id: String) {
         forget(id)
+        told[id] = nil
         Task {
             await shelf.want(id, false)
             await link.cancelFile(id: id)
@@ -163,8 +168,10 @@ final class ShelfModel<Item: Shelved> {
             return
         case .sent:
             if let done = sending[id] { note(words(done), .normal) }
+            if let list = told.removeValue(forKey: id) { answer = "Added to \(list)" }
         case .failed(_, let failure):
             note(words(failure), .problem)
+            if let end = Self.end(failure), told.removeValue(forKey: id) != nil { answer = end.words }
         }
         sending[id] = nil
         Task {
@@ -191,6 +198,15 @@ final class ShelfModel<Item: Shelved> {
         (under.holds, under.bytes) = (made.holds, made.bytes.count)
         sending[id] = under
         if !(await link.sendFile(OutgoingFile(kind, id: id, bytes: made.bytes))) { forget(id) }
+    }
+
+    /// Nil for one that was cut off: it goes again.
+    private static func end(_ failure: SendFailure) -> ShelfFailure? {
+        switch failure {
+        case .refused: .refused
+        case .silent: .silent
+        case .interrupted: nil
+        }
     }
 
     // MARK: The journal

@@ -1,8 +1,9 @@
 import CoreLocation
 import Foundation
 import Outland
+import WatchLink
 
-/// What "Map around me" needs from outside, so that made-up data can stand in for both halves.
+/// What making maps needs from outside, so that made-up data can stand in for it.
 struct MapAround: Sendable {
     typealias Place = @Sendable () async throws -> (latitude: Double, longitude: Double)
     /// Makes the map of the ground around there and puts it on the shelf, telling the share done on the way.
@@ -12,13 +13,20 @@ struct MapAround: Sendable {
     /// One reading of where this iPhone is.
     var place: Place
     var make: Make
+    /// Which maps show the land along a route, and where one is missing.
+    var land: @Sendable (Route) async -> RouteLand
 
     /// The iPhone's own.
     static func real(_ shelf: MapShelf) -> MapAround {
         MapAround(place: PhoneSpot.read) { latitude, longitude, share in
             try await shelf.make(around: MapPlace(latitude: latitude, longitude: longitude), progress: share)
+        } land: { route in
+            await land(along: route, on: shelf)
         }
     }
+
+    @concurrent
+    private static func land(along route: Route, on shelf: MapShelf) async -> RouteLand { shelf.land(along: route) }
 }
 
 /// Why there is no map around here.

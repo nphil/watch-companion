@@ -108,7 +108,20 @@ struct AppPageView: View {
             MapsCard(book: book, id: app.id, app: app.name, catalog: app.offer?.maps) { catalog in
                 open(.addMap(app: app.id, catalog: catalog))
             }
+            routes
         }
+    }
+
+    /// To the one place where routes are, with how many Outland has.
+    private var routes: some View {
+        let count: Int = book.mapRoutes.routes.count { $0.state == .onWatch }
+        return Card {
+            Button { book.routes.request = .list } label: {
+                Row("point.topleft.down.to.point.bottomright.curvepath", "Routes", count > 0 ? "\(count) on watch" : "", isLink: true)
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.top, 12)
     }
 
     @ViewBuilder

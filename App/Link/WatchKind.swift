@@ -14,6 +14,8 @@ struct AppStoreAddresses: Sendable {
 
 /// A brand's own file for a route.
 struct RouteFiles: Sendable {
+    /// What the watch calls the list they go to.
+    let list: String
     /// The file a watch takes, and how many points of the line it holds.
     let write: @Sendable (Route, Date) -> (bytes: [UInt8], points: Int)
     /// Nil for anything that is not such a file.

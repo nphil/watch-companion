@@ -21,10 +21,10 @@ enum OpenedFile: Sendable {
             if isScoped { url.stopAccessingSecurityScopedResource() }
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-        guard size <= 30_000_000, let data = try? Data(contentsOf: url) else { return .unreadable(.route) }
+        guard size <= 60_000_000, let data = try? Data(contentsOf: url) else { return .unreadable(.route) }
         let name = url.deletingPathExtension().lastPathComponent
         guard data.dropFirst(8).prefix(4).elementsEqual(".FIT".utf8) else {
-            guard var route = GPX.route(data) else { return .unreadable(.route) }
+            guard var route = RouteReader.route(data) else { return .unreadable(.route) }
             if route.name.isEmpty { route.name = name }
             return .route(route, file: nil)
         }

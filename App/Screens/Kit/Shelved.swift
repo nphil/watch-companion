@@ -56,12 +56,17 @@ struct SendButton<Item: Shelved>: View {
     private func phase(_ item: Item) -> GetPhase {
         if let share: Double = model.progress[id] { return .moving(share) }
         if item.isWanted { return .waiting }
-        switch item.failure {
-        case .refused: return .failed("Not accepted")
-        case .silent: return .failed("No answer")
-        case nil: break
-        }
+        if let failure: ShelfFailure = item.failure { return .failed(failure.words) }
         return model.isOnWatch(item) ? .done("On watch") : .ask("Send to watch")
+    }
+}
+
+extension ShelfFailure {
+    var words: String {
+        switch self {
+        case .refused: "Not accepted"
+        case .silent: "No answer"
+        }
     }
 }
 

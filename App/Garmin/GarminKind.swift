@@ -17,7 +17,7 @@ extension WatchKind {
         appFile: { bytes in AppFile(bytes).map { ($0.id, $0.kind) } },
         appStore: AppStoreAddresses(about: { AppStore.about($0) },
                                     picture: { try AppStore.picture($0, answer: $1) }),
-        routes: RouteFiles(write: { CourseFile.write($0, created: $1) }, read: { CourseFile.read($0) }),
+        routes: RouteFiles(list: "Courses", write: { CourseFile.write($0, created: $1) }, read: { CourseFile.read($0) }),
         workouts: WorkoutFiles(write: { WorkoutFile.write($0, created: $1) }, claims: { WorkoutFile.isWorkout($0) },
                                read: { WorkoutFile.read($0) }),
         faceHint: { "Hold MENU, then Watch Face, \($0)." },

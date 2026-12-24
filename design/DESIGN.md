@@ -128,11 +128,15 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 **Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
 
 ### Routes
-Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come in as GPX or course files opened in the app or shared to it, picked with **Add route** (+), or from an activity.
-- **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent. Swipe to delete. Empty: "No routes". A file that cannot be read answers "Not a route file".
+Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come in as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses), picked with **Add route** (+), or from an activity.
+- **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent, and a small watch for one that is on the watch. Swipe to delete, also from the watch. Empty: "No routes". A file without a line to follow, or one that cannot be read, answers "No route in this file".
 - **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, one button, on screen without scrolling, and below it the height profile with its lowest and highest height where the file has heights. A route without heights has neither ascent nor profile.
-- **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app it says "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once on the watch, the bar has a menu with **Send again**. A new name makes it "Send to watch" again. A brand whose watches take no routes shows no button.
-- On the watch the route is listed under its courses.
+- **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
+  - **With Outland on it: onto Outland's map.** "Preparing" (its turns are looked for in the maps), then Outland opens on the watch and takes it; until then "Open Outland on watch", out of reach "Waiting for watch". An Outland that is too old for routes is brought up to date first ("Update Outland" when that did not begin by itself). A new name goes to the watch by itself.
+  - **Below the button a row Map** (Maps when there are several) says how the land along the route stands: a bar while the missing maps are made, "Waiting", a bar on the way to the watch, then "On watch". **Send to watch** starts that by itself, for about 100 km of way at once. A failure is told in the row ("No connection", "Not enough data here", "Try again") and never holds up the route. **Get** makes what is still missing.
+  - The menu in the bar: **Open Outland on watch** while it waits, **Take off watch**, and **Add to Courses**, which also puts it into the watch's own list. That shows its progress in the button, then "Added to Courses".
+  - **Without Outland: into the watch's own list** (Courses). Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once there, the bar has a menu with **Send again**. A new name makes it "Send to watch" again.
+  - A watch that takes neither shows no button.
 
 ### Workouts
 Planned training, made here and sent to the watch as a route is. It stays on the iPhone and goes to the watch only. It is made in the app, or comes in as a FIT workout file opened in it or shared to it.
@@ -143,7 +147,7 @@ Planned training, made here and sent to the watch as a route is. It stays on the
 - **Sport** is a menu in the bar: Run, Ride, Walk, Hike, Row, Other. Once on the watch the same menu has **Send again**.
 - Every change is kept at once; one on the watch says "Send to watch" again after it. Distances and paces follow the iPhone's units (mi and min/mi, or km).
 
-Sending routes and workouts to a watch is not yet proven on a real one.
+Sending workouts, and routes into the watch's own list, is not yet proven on a real one.
 
 ## Apps
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
@@ -373,8 +377,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
 | Activities | Recovery, Routes, Workouts, Earlier, No activities |
-| Routes | Add route, No routes, Delete, Not a route file, Not saved |
-| One route | Name, Distance, Ascent, Send to watch, Sends when connected, Waiting for watch, On watch, Not accepted, No answer, More, Send again |
+| Routes | Add route, No routes, Delete, No route in this file, Not saved |
+| One route | Name, Distance, Ascent, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
 | One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
 | One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |

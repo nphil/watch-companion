@@ -115,14 +115,18 @@ targets:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
-        # GPX and FIT course files opened in the app or shared to it from other apps come in as routes, FIT workout
-        # files as workouts. A file from another app is read once, so it may come as a copy.
+        # Route files (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) opened in the app or shared to it from other apps come
+        # in as routes, FIT workout files as workouts. A file from another app is read once, so it may come as a copy.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Route or workout
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - com.topografix.gpx
+              - com.garmin.tcx
+              - com.google.earth.kml
+              - com.google.earth.kmz
+              - public.geojson
               - com.garmin.fit
         LSSupportsOpeningDocumentsInPlace: false
         UTImportedTypeDeclarations:
@@ -135,6 +139,42 @@ targets:
                 - gpx
               public.mime-type:
                 - application/gpx+xml
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeDescription: TCX course
+            UTTypeConformsTo:
+              - public.xml
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - tcx
+              public.mime-type:
+                - application/vnd.garmin.tcx+xml
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML route
+            UTTypeConformsTo:
+              - public.xml
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - kml
+              public.mime-type:
+                - application/vnd.google-earth.kml+xml
+          - UTTypeIdentifier: com.google.earth.kmz
+            UTTypeDescription: KMZ route
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - kmz
+              public.mime-type:
+                - application/vnd.google-earth.kmz
+          - UTTypeIdentifier: public.geojson
+            UTTypeDescription: GeoJSON route
+            UTTypeConformsTo:
+              - public.json
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - geojson
+              public.mime-type:
+                - application/geo+json
           - UTTypeIdentifier: com.garmin.fit
             UTTypeDescription: FIT file
             UTTypeConformsTo:

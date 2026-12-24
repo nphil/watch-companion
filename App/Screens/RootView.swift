@@ -96,7 +96,7 @@ struct RootView: View {
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
         case "routes": book.routes.request = .list
-        case "route": book.routes.request = book.routes.items?.first.map { .item($0.id) }
+        case "route", "routemap": book.routes.request = book.routes.items?.first.map { .item($0.id) }
         case "workouts": book.workouts.request = .list
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps

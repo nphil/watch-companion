@@ -27,6 +27,7 @@ enum SampleApps {
         _ = try? await shop?.add(trail.absoluteString)
         let shelf = try? MapShelf(folder: folder.appending(path: "maps"), room: 1_000_000)
         if let shelf { await fill(shelf, over: web) }
+        link.shelf = shelf
         let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil,
                               around: shelf.map { around($0, over: web) }) { _, _ in }
         link.model = model
@@ -47,11 +48,11 @@ enum SampleApps {
         70_000: facesID,
     ]
 
-    /// No location is read: "making" takes the last map of the made-up source. `-page around.40` stops at that share,
-    /// `-page aroundoff` is refused.
+    /// No location is read: "making" takes the last map of the made-up source, which then is the land along every route.
+    /// `-page around.40` and `-page routemap.40` stop at that share, `-page aroundoff` is refused.
     private static func around(_ shelf: MapShelf, over web: SampleWeb) -> MapAround {
         let isRefused = Show.asked.page == "aroundoff"
-        let held = Show.asked.page == "around" ? Show.asked.value.map { $0 / 100 } : nil
+        let held = ["around", "routemap"].contains(Show.asked.page) ? Show.asked.value.map { $0 / 100 } : nil
         return MapAround {
             if isRefused { throw AroundFailure.notAllowed }
             return (0, 0)
@@ -62,15 +63,20 @@ enum SampleApps {
             }
             guard let map = try await MapCatalog(from: maps, over: web).maps.last else { throw AroundFailure.noData }
             try await shelf.get(map, over: web, progress: share)
+        } land: { _ in
+            let made = shelf.maps.filter { $0.id == madeMap }
+            return RouteLand(maps: made, missing: made.isEmpty ? [MapPlace(latitude: 0, longitude: 0)] : [])
         }
     }
+
+    private static let madeMap = "1f000004"
 
     private static func fill(_ shelf: MapShelf, over web: SampleWeb) async {
         guard let catalog = try? await MapCatalog(from: maps, over: web) else { return }
         for map in catalog.maps.prefix(2) { _ = try? await shelf.get(map, over: web) }
         // The watch holds the first one completely.
         guard let first = shelf.maps.first?.id else { return }
-        let plan = "https://\(MapShelf.host)/1/plan?size=6000&used=800000&have=\(first).999"
+        let plan = "https://\(MapShelf.host)/1/plan?size=6000&used=800000&have=\(first).999&routes=&app=11"
         _ = shelf.answer(WebRequest(id: 0, address: plan))
     }
 
@@ -199,6 +205,7 @@ private struct SampleWeb: Web {
 @MainActor
 private final class SampleLink: AppsLink {
     weak var model: AppsModel?
+    var shelf: MapShelf?
     private(set) var apps: WatchApps
     private let isAway: Bool
     private let held: Double?
@@ -238,7 +245,12 @@ private final class SampleLink: AppsLink {
         return true
     }
 
-    func openApp(id: String) async {}
+    /// Outland opens and takes what waits for it, unless a picture holds that on its way.
+    func openApp(id: String) async {
+        guard Show.asked.value == nil else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        shelf?.pretendLoaded()
+    }
 
     private func arrive(_ app: AppPackage) async {
         if let held { return model?.heard(.sending(id: app.id, held)) ?? () }

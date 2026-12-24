@@ -54,7 +54,7 @@ final class AppsModel {
     @ObservationIgnored let pictures: StorePictures?
 
     @ObservationIgnored private let shop: AppShop?
-    @ObservationIgnored private let shelf: MapShelf?
+    @ObservationIgnored let shelf: MapShelf?
     @ObservationIgnored private let web: any Web
     @ObservationIgnored private let link: any AppsLink
     /// Where the watch's list is kept, so that it is there while the watch is away. Nil keeps none.
@@ -66,7 +66,7 @@ final class AppsModel {
     @ObservationIgnored private var serial: String?
     @ObservationIgnored private var leaving: Set<String> = []
     @ObservationIgnored private var mapTasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private let around: MapAround?
+    @ObservationIgnored let around: MapAround?
     @ObservationIgnored private var aroundTask: Task<Void, Never>?
     /// Goes up with every start and stop, so that an outdated run says nothing.
     @ObservationIgnored private var aroundRun = 0
@@ -81,7 +81,7 @@ final class AppsModel {
     }
 
     private static let cardStays = Duration.milliseconds(1300)
-    private static let wishLasts: TimeInterval = 120
+    static let wishLasts: TimeInterval = 120
 
     init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?, pictures: StorePictures? = nil,
          around: MapAround? = nil, note: @escaping (String, LogLevel) -> Void) {
@@ -391,8 +391,8 @@ final class AppsModel {
         if run == aroundRun, case .making(let before) = aroundJob, share > before { aroundJob = .making(share) }
     }
 
-    /// A new map is there: Outland on the watch takes it.
-    private func fetch(_ app: String, until: Date) {
+    /// Something new is there for Outland: it opens on the watch and takes it.
+    func fetch(_ app: String, until: Date) {
         switch list.app(app)?.button {
         case .moving, .waiting: wish = (app, until)  // on its way itself: once it has arrived
         default: open(app, until: until)
@@ -411,7 +411,7 @@ final class AppsModel {
 
     // MARK: Inside
 
-    private func note(_ text: String, _ level: LogLevel = .normal) { write(text, level) }
+    func note(_ text: String, _ level: LogLevel = .normal) { write(text, level) }
 
     /// Takes over what the shop knows now.
     func read() async {
@@ -456,7 +456,7 @@ final class AppsModel {
         if case .moving(let before) = mapJobs[id], share > before { mapJobs[id] = .moving(share) }
     }
 
-    /// Opens Outland on the watch, where it takes the maps that wait for it. That changes what the watch shows, so only
+    /// Opens Outland on the watch, where it takes what waits for it. That changes what the watch shows, so only
     /// right after the person asked for something, with this app in front.
     private func open(_ id: String, until: Date) {
         wish = nil

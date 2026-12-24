@@ -48,6 +48,8 @@ final class LinkModel {
     let apps: AppsModel
     let routes: ShelfModel<SavedRoute>
     let workouts: ShelfModel<SavedWorkout>
+    /// The routes on Outland's map.
+    let mapRoutes: MapRoutes
     let faces: FacesModel
 
     @ObservationIgnored private let radio: WatchRadio
@@ -97,6 +99,7 @@ final class LinkModel {
         routes = ShelfModel(shelf: Shelf(folder: kept("routes")), link: radio, files: kind.routes) {
             journal.note($0, $1)
         }
+        mapRoutes = MapRoutes(apps: apps, library: routes)
         workouts = ShelfModel(shelf: Shelf(folder: kept("workouts")), link: radio, files: kind.workouts) {
             journal.note($0, $1)
         }

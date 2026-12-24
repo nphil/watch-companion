@@ -9,7 +9,9 @@ struct RoutesView: View {
     var open: (String) -> Void
     @State private var isPicking = false
 
-    private static let files: [UTType] = ["gpx", "fit"].compactMap { UTType(filenameExtension: $0) }
+    private static let files: [UTType] = ["gpx", "tcx", "kml", "kmz", "geojson", "fit"].compactMap {
+        UTType(filenameExtension: $0)
+    }
 
     var body: some View {
         @Bindable var model: ShelfModel<SavedRoute> = book.routes
@@ -51,7 +53,8 @@ struct RoutesView: View {
     }
 
     private func line(_ route: SavedRoute) -> some View {
-        Button { open(route.id) } label: { RouteRow(route: route, words: book.words) }
+        let isOnWatch: Bool = book.mapRoutes.isOnWatch(route.id) || book.routes.isOnWatch(route)
+        return Button { open(route.id) } label: { RouteRow(route: route, isOnWatch: isOnWatch, words: book.words) }
             .buttonStyle(PressStyle())
             .listRowBackground(Color.clear)
             .listRowSeparatorTint(Color.hair)
@@ -63,6 +66,7 @@ struct RoutesView: View {
 
 private struct RouteRow: View {
     var route: SavedRoute
+    var isOnWatch: Bool
     var words: Words
 
     var body: some View {
@@ -73,6 +77,9 @@ private struct RouteRow: View {
                 figures.font(.subheadline).foregroundStyle(Color.ink2).monospacedDigit()
             }
             Spacer(minLength: 8)
+            if isOnWatch {
+                Image("Watch").font(.system(size: 15)).foregroundStyle(Color.energy).accessibilityLabel("On watch")
+            }
             Chevron()
         }
         .padding(.vertical, 6).frame(minHeight: 64).contentShape(.rect)

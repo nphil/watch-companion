@@ -20,6 +20,11 @@ routes-dark -sample normal -page routes
 route-dark -sample normal -page route
 route-light -sample normal -page route look=light
 route-sending -sample normal -page route.60
+route-map -sample normal -page routemap
+route-map-light -sample normal -page routemap look=light
+route-map-making -sample normal -page routemap.40
+route-map-large -sample normal -page routemap text=accessibility-large
+route-own -sample fresh -page route
 workouts-dark -sample normal -page workouts
 workout-dark -sample normal -page workout
 workout-light -sample normal -page workout look=light
