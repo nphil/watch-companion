@@ -21,18 +21,23 @@ struct StepSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Picker("Kind", selection: $step.kind) {
-                    ForEach(Workout.Step.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                lengthSection
-                targetSection
-            }
-            .navigationTitle("Step").navigationBarTitleDisplayMode(.inline)
-            .toolbar { buttons }
+            Form { rows.listRowBackground(Color.panel) }
+                .scrollContentBackground(.hidden)
+                .background(Color.ground)
+                .navigationTitle("Step").navigationBarTitleDisplayMode(.inline)
+                .toolbar { buttons }
         }
         .presentationDetents([.large])
         .settles("workout-step")
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        Picker("Kind", selection: $step.kind) {
+            ForEach(Workout.Step.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        lengthSection
+        targetSection
     }
 
     @ToolbarContentBuilder
