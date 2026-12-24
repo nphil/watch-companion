@@ -36,6 +36,35 @@ struct CourseTests {
         }
     }
 
+    /// Turns and marked places keep what they are. Those without a name say it.
+    @Test func keepsWhatAPlaceIs() throws {
+        let points = Self.line(1500)
+        let places = Route.Waypoint.Kind.allCases.enumerated().map { i, kind in
+            Route.Waypoint(name: i % 2 == 0 ? "" : "Named \(i)", latitude: points[(i + 1) * 100].latitude,
+                           longitude: points[(i + 1) * 100].longitude, kind: kind)
+        }
+        let made = CourseFile.write(Self.route(1500, waypoints: places), created: Self.created)
+        let read = try #require(CourseFile.read(made.bytes))
+        #expect(read.waypoints.map(\.kind) == Route.Waypoint.Kind.allCases)
+        #expect(read.waypoints[0].name == "Straight" && read.waypoints[1].name == "Named 1")
+        let numbers = try FitFile(made.bytes).messages(numbered: 32).compactMap { $0.integer(5) }
+        #expect(numbers == [8, 19, 6, 20, 21, 7, 22, 23, 1, 3, 4, 36, 27, 5])
+    }
+
+    /// Out and back on the same path: a turn of the way back belongs to the way back.
+    @Test func putsATurnOnTheRightPass() throws {
+        let out = Self.line(400), points = out + out.reversed()
+        func turn(_ kind: Route.Waypoint.Kind, _ at: Int) -> Route.Waypoint {
+            Route.Waypoint(name: "", latitude: out[at].latitude, longitude: out[at].longitude, kind: kind)
+        }
+        let route = Route(name: "Out and back", points: points,
+                          waypoints: [turn(.left, 100), turn(.turnBack, 399), turn(.right, 100)])
+        let file = try FitFile(CourseFile.write(route, created: Self.created).bytes)
+        let metres = file.messages(numbered: 32).compactMap { $0.number(4, scale: 100) }
+        let along = route.distances()
+        #expect(zip(metres, [100, 399, 699]).allSatisfy { abs($0 - along[$1]) < 4 } && metres.count == 3)
+    }
+
     /// The order and the fields that the FIT SDK's documentation asks of a course.
     @Test func followsTheRulesForACourse() throws {
         let route = Self.route(500)

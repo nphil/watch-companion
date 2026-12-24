@@ -10,6 +10,17 @@ public enum CourseFile {
     /// A marked place farther from the line than this is not on the route.
     private static let farthestWaypoint = 200.0
     private static let mostWaypoints = 100
+    /// What a file calls the marked places, and what the watch shows of one without a name.
+    private static let kinds: [(kind: Route.Waypoint.Kind, number: Int, name: String)] = [
+        (.summit, 1, "Summit"), (.water, 3, "Water"), (.food, 4, "Food"), (.danger, 5, "Danger"), (.left, 6, "Left"),
+        (.right, 7, "Right"), (.straight, 8, "Straight"), (.slightLeft, 19, "Slight left"), (.sharpLeft, 20, "Sharp left"),
+        (.slightRight, 21, "Slight right"), (.sharpRight, 22, "Sharp right"), (.turnBack, 23, "Turn back"),
+        (.camp, 27, "Camp"), (.shelter, 36, "Shelter"),
+    ]
+    /// Forks: left, right, middle. Read only.
+    private static let forks: [Int: Route.Waypoint.Kind] = [16: .slightLeft, 17: .slightRight, 18: .straight]
+    private static let turns: Set<Route.Waypoint.Kind> = [.straight, .slightLeft, .left, .sharpLeft, .slightRight, .right,
+                                                          .sharpRight, .turnBack]
     private static let fileType = 6
 
     private enum Number {
@@ -56,11 +67,11 @@ public enum CourseFile {
         }
         for (i, place) in places.enumerated() {
             guard let at = kept.firstIndex(of: place.point) else { continue }
-            let point = route.points[place.point]
+            let point = route.points[place.point], kind = kinds.first { $0.kind == place.waypoint.kind }
             fit.message(Number.coursePoint, [
                 .uint16(254, i), .uint32(1, Int(times[at])), .degrees(2, point.latitude), .degrees(3, point.longitude),
-                .uint32(4, Int((distances[place.point] * 100).rounded())), .enumeration(5, 0),
-                .name(6, place.name, or: "Route"),
+                .uint32(4, Int((distances[place.point] * 100).rounded())), .enumeration(5, kind?.number ?? 0),
+                .name(6, place.waypoint.name, or: kind?.name ?? "Place"),
             ])
         }
         fit.message(Number.event, event(end, type: 4))  // stop all
@@ -86,7 +97,9 @@ public enum CourseFile {
         }
         route.waypoints = file.messages(numbered: Number.coursePoint).compactMap { place in
             guard let latitude = degrees(place, 2), let longitude = degrees(place, 3) else { return nil }
-            return Route.Waypoint(name: place.text(6) ?? "", latitude: latitude, longitude: longitude)
+            let number = place.integer(5) ?? 0
+            return Route.Waypoint(name: place.text(6) ?? "", latitude: latitude, longitude: longitude,
+                                  kind: kinds.first { $0.number == number }?.kind ?? forks[number])
         }
         return route.points.count > 1 ? route : nil
     }
@@ -96,15 +109,24 @@ public enum CourseFile {
     }
 
     /// The marked places that lie on the line, each with the point of the line next to it, in their order.
-    private static func marked(_ route: Route) -> [(point: Int, name: String)] {
-        route.waypoints.prefix(mostWaypoints).compactMap { waypoint -> (point: Int, name: String)? in
+    private static func marked(_ route: Route) -> [(point: Int, waypoint: Route.Waypoint)] {
+        var reached = 0
+        return route.waypoints.prefix(mostWaypoints).compactMap { waypoint -> (point: Int, waypoint: Route.Waypoint)? in
             let place = Route.Point(latitude: waypoint.latitude, longitude: waypoint.longitude)
+            func off(_ point: Int) -> Double { place.distance(to: route.points[point]) }
             var nearest = (point: 0, metres: Double.infinity)
-            for (i, point) in route.points.enumerated() {
-                let metres = place.distance(to: point)
-                if metres < nearest.metres { nearest = (i, metres) }
+            for point in route.points.indices {
+                let metres = off(point)
+                if metres < nearest.metres { nearest = (point, metres) }
             }
-            return nearest.metres <= farthestWaypoint ? (nearest.point, waypoint.name) : nil
+            guard nearest.metres <= farthestWaypoint else { return nil }
+            guard let kind = waypoint.kind, turns.contains(kind) else { return (nearest.point, waypoint) }
+            // A file has its turns in the order of the way: where that passes twice, the pass after the last turn counts.
+            let pass = route.points.indices[reached...].first { off($0) <= nearest.metres + 20 }
+            guard var at = pass else { return (nearest.point, waypoint) }
+            while at + 1 < route.points.count, off(at + 1) < off(at) { at += 1 }
+            reached = at
+            return (at, waypoint)
         }
         .sorted { $0.point < $1.point }
     }
