@@ -74,6 +74,7 @@ final class SettingsModel {
     /// Pages asked for only to be in the report, and how many of them are through.
     private(set) var forReport: [Int] = []
     var readForReport: Int { forReport.count { live.contains($0) || failed.contains($0) } }
+    var isReadingForReport: Bool { readForReport < forReport.count }
 
     func readForReport(_ pages: [Int]) {
         forReport = pages.filter { !memory.avoids($0, software: software) }

@@ -23,6 +23,8 @@ final class Logs {
     }
 
     enum ReportState: Equatable {
+        /// The watch's settings are still being read.
+        case waiting
         case packing
         case sending(Int, of: Int)
         case sent

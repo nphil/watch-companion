@@ -41,13 +41,16 @@ struct TestView: View {
     /// To the log server when one is set; else by hand.
     @ViewBuilder
     private var report: some View {
-        let documents: [URL] = [link.journal.file] + [link.settingsAnswers].compactMap(\.self)
         if logs.config != nil {
-            SendReportRow(logs: logs, documents: documents, watchFiles: files)
+            SendReportRow(logs: logs, isReady: { !link.settings.isReadingForReport || link.phase != .ready }) {
+                ReportContents(documents: documents, watchFiles: files)
+            }
         } else {
             ShareLink("Share report", items: documents + files)
         }
     }
+
+    private var documents: [URL] { [link.journal.file] + [link.settingsAnswers].compactMap(\.self) }
 }
 
 /// Reads the watch's settings pages for the report, and says how far it is.
@@ -63,7 +66,7 @@ private struct ReadSettings: View {
                 ActionTitle(title: "Read settings")
             }
         }
-        .disabled(link.phase != .ready || done < all)
+        .disabled(link.phase != .ready || link.settings.isReadingForReport)
     }
 }
 

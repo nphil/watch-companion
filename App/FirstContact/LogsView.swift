@@ -120,11 +120,11 @@ private struct LogStatus: View {
 /// "Send report": the journal and the watch's files to the log server, with how far it is.
 struct SendReportRow: View {
     let logs: Logs
-    let documents: [URL]
-    let watchFiles: [URL]
+    let isReady: @MainActor () -> Bool
+    let contents: @MainActor () -> ReportContents
 
     var body: some View {
-        Button { Task { await logs.sendReport(documents, watchFiles: watchFiles) } } label: {
+        Button { Task { await logs.sendReport(when: isReady, contents) } } label: {
             LabeledContent {
                 if let words { Text(words).monospacedDigit() }
             } label: {
@@ -136,7 +136,7 @@ struct SendReportRow: View {
 
     private var isBusy: Bool {
         switch logs.report {
-        case .packing, .sending: true
+        case .waiting, .packing, .sending: true
         default: false
         }
     }
@@ -144,6 +144,7 @@ struct SendReportRow: View {
     private var words: String? {
         switch logs.report {
         case nil: nil
+        case .waiting: "Reading settings"
         case .packing: "Packing"
         case .sending(let number, let count): "\(number) of \(count)"
         case .sent: "Sent"

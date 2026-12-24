@@ -4,21 +4,31 @@ import UIKit
 
 /// The report, only ever on a tap: the whole journal, the settings answers and the watch's files as attachments under
 /// one title. The watch's files go zipped, a zip for every 12 MB of them: a server takes 15 MB a file.
+struct ReportContents: Sendable {
+    var documents: [URL]
+    var watchFiles: [URL]
+}
+
 extension Logs {
-    func sendReport(_ documents: [URL], watchFiles: [URL]) async {
+    /// Starts once `isReady` says so: settings that are just being read belong into it.
+    func sendReport(when isReady: @escaping @MainActor () -> Bool, _ contents: @escaping @MainActor () -> ReportContents) async {
         switch report {
-        case .packing, .sending: return
+        case .waiting, .packing, .sending: return
         default: break
         }
         guard !isSample, config != nil else { return }
-        report = .packing
-        await withBackgroundTime("Report") { [weak self] in await self?.upload(documents, watchFiles) }
+        report = isReady() ? .packing : .waiting
+        await withBackgroundTime("Report") { [weak self] in
+            while await !isReady(), !Task.isCancelled { try? await Task.sleep(for: .seconds(0.3)) }
+            await self?.upload(contents())
+        }
     }
 
-    private func upload(_ documents: [URL], _ watchFiles: [URL]) async {
+    private func upload(_ contents: ReportContents) async {
+        report = .packing
         let folder = URL.temporaryDirectory.appending(path: "report", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
-        guard let config, let files = try? await Self.pack(documents, watchFiles, into: folder) else {
+        guard let config, let files = try? await Self.pack(contents.documents, contents.watchFiles, into: folder) else {
             report = .failed(.ready)
             return
         }

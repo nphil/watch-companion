@@ -204,7 +204,7 @@ There is no spinner: nothing turns for five minutes. A change of the face on the
 Nothing is lost and nothing has to be pressed: while home does not answer, the phone keeps everything and sends it later by itself. That is **never** shown on Today and never as an alert, because being away is normal.
 
 ### Test and Logs
-The last row of Watch, **Test**, is for finding faults: checks that tick themselves off, numbers, Journal, Read settings, **Send report** (with "2 of 3", then "Sent" or why not; without a log server it is **Share report** and the share sheet), **Logs**, Reconnect, Start over.
+The last row of Watch, **Test**, is for finding faults: checks that tick themselves off, numbers, Journal, Read settings, **Send report** (waits with "Reading settings" while pages are being read, then "2 of 3", then "Sent" or why not; without a log server it is **Share report** and the share sheet), **Logs**, Reconnect, Start over.
 **Logs** is a plain system form: Server, Topic, Token (hidden; "None"), then **Send logs**, **Detailed**, one line **Status** and **Send test**, then **Reset**, which brings back what the build came with. Status is one of: Not set up, Off, Ready, Sending, Sent 12 s ago, Waits for the server, Refused, Refused: needs a token, Server said 404, or what is wrong with the fields (Not a server address, Needs https, Topic: letters, digits, - and _, Token has spaces). A server out of reach is normal away from home: no colour, no alert.
 
 ### Apple Health
@@ -387,7 +387,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |
-| Test, Logs | Test, Journal, Read settings, Send report, Share report, Packing, Sent, Server not reached, Too large, Could not pack, Logs, Server, Topic, Token, None, Send logs, Detailed, Status, Send test, Reset, and Logs' states above |
+| Test, Logs | Test, Journal, Read settings, Send report, Share report, Reading settings, Packing, Sent, Server not reached, Too large, Could not pack, Logs, Server, Topic, Token, None, Send logs, Detailed, Status, Send test, Reset, and Logs' states above |
 | Home Assistant | Connected, Not connected, Since 8:41 AM, Try again, Connecting; Send, Receive, Messages, Home actions |
 | Connecting | Connect your watch, Connect, Look around, Searching, Connecting, Connected, Done, Bluetooth is off, Settings |
 | Outside the app | energy, bpm, stress, steps; Score 86; 21 days left; No watch, No sleep yet, Not worn, No reading yet; Find watch, Sync; 12 min left, Sending, Waiting for watch, On watch, Not sent |
