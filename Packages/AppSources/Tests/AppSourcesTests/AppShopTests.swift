@@ -12,6 +12,7 @@ struct AppShopTests {
         #expect(source.apps.map(\.id) == [outland], "an ID that is none is left out")
         let app = try #require(source.apps.first)
         #expect(app.maker == "Mine" && app.feature == "outland" && app.maps?.absoluteString == "https://apps.example/maps/list.json")
+        #expect(app.faces?.absoluteString == "https://apps.example/faces/list.json")
         #expect(app.pictures.map(\.absoluteString) == ["https://apps.example/a.png", "https://other.example/b.png"])
         #expect(app.newest(for: 4585)?.version.name == "0.3")
         #expect(app.newest(for: 4585)?.file.url.absoluteString == "https://apps.example/outland/0.3.bin")

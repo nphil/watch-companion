@@ -42,6 +42,8 @@ public struct OfferedApp: Codable, Equatable, Sendable, Identifiable {
     public var feature: String?
     /// The maps it offers, for an app with maps.
     public var maps: URL?
+    /// The faces it can show, for a watch face that takes designs.
+    public var faces: URL?
     /// The newest first.
     public var versions: [Version]
 
@@ -69,7 +71,7 @@ extension AppSource {
                 var version: String, date: String?, notes: String?, files: [File]
             }
             var id: String, kind: String?, name: String, maker: String?, about: String?, icon: String?
-            var pictures: [String]?, feature: String?, maps: String?, versions: [Version]
+            var pictures: [String]?, feature: String?, maps: String?, faces: String?, versions: [Version]
         }
         var format: Int, name: String, icon: String?, apps: [App]
     }
@@ -96,7 +98,7 @@ extension AppSource {
             return OfferedApp(id: id, kind: app.kind.flatMap(WatchApp.Kind.init) ?? .app, name: app.name,
                               maker: app.maker ?? written.name, about: app.about ?? "", icon: link(app.icon),
                               pictures: (app.pictures ?? []).compactMap(link), feature: app.feature, maps: link(app.maps),
-                              versions: versions)
+                              faces: link(app.faces), versions: versions)
         })
     }
 }

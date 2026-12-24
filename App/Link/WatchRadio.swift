@@ -2,6 +2,7 @@ import AppCore
 @preconcurrency import CoreBluetooth
 import AppSources
 import Diagnostics
+import Faces
 import Foundation
 import Outland
 import WatchLink
@@ -36,6 +37,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private let stores: Stores
     /// Answers Outland on the watch.
     private let shelf: MapShelf?
+    /// Answers the watch face.
+    private let faces: FaceShelf
     /// Where `filing` writes to.
     private var filed: WatchStore?
     private var store: WatchStore?
@@ -68,12 +71,14 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         return timer
     }()
 
-    init(phone: Phone, kind: WatchKind, stores: Stores, shelf: MapShelf?, report: @escaping @Sendable (Report) -> Void) {
+    init(phone: Phone, kind: WatchKind, stores: Stores, shelf: MapShelf?, faces: FaceShelf,
+         report: @escaping @Sendable (Report) -> Void) {
         self.phone = phone
         self.kind = kind
         keeper = LinkKeeper(phone: phone, conversation: kind.conversation)
         self.stores = stores
         self.shelf = shelf
+        self.faces = faces
         self.report = report
     }
 
@@ -318,6 +323,17 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                         keeper.answerWeb(request, with: answer, now: Self.now)
                         work()
                     }
+                }
+            }
+        case .web(let request) where URL(string: request.address)?.host() == FaceShelf.host:
+            // On `filing`, because the calendar can take a moment.
+            filing.async { [self, number = conversationNumber] in
+                let event = PhoneCalendar.next().map { FaceValues.Event(at: $0.minuteOfDay, name: $0.title) }
+                let answer = faces.answer(request, values: FaceValues(event: event))
+                queue.async { [self] in
+                    guard number == conversationNumber else { return }
+                    keeper.answerWeb(request, with: answer, now: Self.now)
+                    work()
                 }
             }
         case .web(let request):

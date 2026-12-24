@@ -37,6 +37,14 @@ final class PhoneCalendar {
         _ = try? await EKEventStore().requestFullAccessToEvents()
     }
 
+    /// The next event of the coming day that has a time, under the same conditions.
+    nonisolated static func next(after now: Date = .now) -> (minuteOfDay: Int, title: String)? {
+        let day = CalendarRequest(id: 0, from: now, to: now + 24 * 3600, maxEvents: 0, titleBytes: 0, placeBytes: 0, notesBytes: 0)
+        guard let next = events(for: day).filter({ !$0.isAllDay && $0.start >= now }).min(by: { $0.start < $1.start }) else { return nil }
+        let time = Calendar.current.dateComponents([.hour, .minute], from: next.start)
+        return ((time.hour ?? 0) * 60 + (time.minute ?? 0), next.title)
+    }
+
     /// What the watch gets for its request: nothing when switched off or not allowed.
     nonisolated static func events(for request: CalendarRequest) -> [CalendarEvent] {
         guard UserDefaults.standard.bool(forKey: key),

@@ -1,0 +1,281 @@
+import AppSources
+import Foundation
+import Synchronization
+import WatchLink
+
+/// The second city of a face that shows one.
+public struct FaceCity: Codable, Equatable, Sendable {
+    public var name: String
+    /// Its time zone, by the name systems use: `Europe/London`.
+    public var zone: String
+
+    public init(name: String, zone: String) { (self.name, self.zone) = (name, zone) }
+
+    /// Minutes from UTC now: a city changes its clocks too.
+    public var offset: Int { (TimeZone(identifier: zone)?.secondsFromGMT() ?? 0) / 60 }
+
+    /// Until one is chosen: far away from most people who are not in one of the two.
+    static var usual: FaceCity {
+        let london = FaceCity(name: "London", zone: "Europe/London")
+        return london.offset * 60 == TimeZone.current.secondsFromGMT() ? FaceCity(name: "Tokyo", zone: "Asia/Tokyo") : london
+    }
+}
+
+/// The chosen face, on its way or there.
+public struct FaceStatus: Equatable, Sendable {
+    public enum Stage: Sendable {
+        case none
+        /// The watch gets it when it next asks.
+        case waiting
+        case onWatch
+        /// The watch got it several times and still shows another.
+        case refused
+    }
+
+    public var stage = Stage.none
+    /// The design the person wants on the watch.
+    public var chosen: String?
+    /// The design the watch said it shows.
+    public var shown: String?
+    /// When the watch last asked. Nil: it never did, so its owner has not picked the app's watch face there yet.
+    public var asked: Date?
+}
+
+/// All designs, what was chosen for each, and the one for the watch. The watch asks every five minutes and gets what is new.
+public final class FaceShelf: Sendable {
+    /// The app asks to answer requests to this host (`LinkOptions.webHosts`).
+    public static let host = "face.invalid"
+    /// How often the watch gets the same face before it counts as refused.
+    private static let tries = 3
+
+    private struct Report: Codable {
+        /// As the watch said it: the design's ID, a dot, and the number the phone wrote into it.
+        var face: String, build: Int, at: Date
+        var design: String { String(face.prefix { $0 != "." }) }
+    }
+
+    /// A face as it was written for the watch, and the number that tells it from the ones before.
+    private struct Written: Codable, Equatable {
+        var design: String, payload: Data, number: UInt8
+        var name: String { "\(design).\(number)" }
+    }
+
+    private struct Memory: Codable {
+        var chosen: String?
+        var choices: [String: FaceChoices] = [:]
+        var city: FaceCity?
+        var showsCity = false
+        var wanted: Written?
+        /// What the watch said it shows, while that is known byte by byte.
+        var there: Written?
+        var last: UInt8 = 1
+        var sent = 0
+        var isRefused = false
+        /// The watch holds values from here, which have to go when there are none any more.
+        var hasValues = false
+        var report: Report?
+    }
+
+    private struct State {
+        var memory = Memory()
+        var designs: [FaceDesign]
+        var is12Hour = true
+        /// Values the phone cannot give now: a slot's own choice passes over them.
+        var missing: Set<String> = []
+        var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
+    }
+
+    private let folder: URL
+    private let state: Mutex<State>
+
+    /// `builtIn` is the list the app came with, for the time before a source's was read.
+    public init(folder: URL, builtIn: Data) {
+        self.folder = folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let kept = (try? Data(contentsOf: Self.list(in: folder))).flatMap(FaceDesign.list)?.designs ?? []
+        var state = State(designs: kept.isEmpty ? FaceDesign.list(builtIn)?.designs ?? [] : kept)
+        if let data = try? Data(contentsOf: Self.memory(in: folder)),
+           let memory = try? JSONDecoder().decode(Memory.self, from: data) { state.memory = memory }
+        self.state = Mutex(state)
+    }
+
+    private static func list(in folder: URL) -> URL { folder.appending(path: "list.json") }
+    private static func memory(in folder: URL) -> URL { folder.appending(path: "chosen.json") }
+
+    // MARK: Designs
+
+    /// The ones the watch can draw: a design made for a later build of its half waits until that is installed.
+    public var designs: [FaceDesign] {
+        state.withLock { state in
+            let build = state.memory.report?.build ?? .max
+            return state.designs.filter { $0.needs <= build }
+        }
+    }
+
+    /// Reads a source's list (`OfferedApp.faces`). It takes the place of the one before.
+    public func load(from address: URL, over web: any Web) async throws {
+        guard let data = try? await web.content(of: address) else { throw SourceError.unreachable }
+        guard let list = FaceDesign.list(data) else { throw SourceError.notASource }
+        guard list.format == 1 else { throw SourceError.tooNew }
+        guard !list.designs.isEmpty else { throw SourceError.notASource }
+        guard state.withLock({ $0.designs != list.designs }) else { return }
+        try? data.write(to: Self.list(in: folder), options: .atomic)
+        change { $0.designs = list.designs }
+    }
+
+    // MARK: Choices
+
+    /// What a slot can show here: nothing this app has no name for.
+    public static func values(of slot: FaceDesign.Slot) -> [String] { slot.values.filter { FaceValue.title($0) != nil } }
+
+    /// A choice for every slot, the person's or the best the phone can give.
+    public func choices(for design: FaceDesign) -> FaceChoices { state.withLock { Self.choices(for: design, $0) } }
+
+    private static func choices(for design: FaceDesign, _ state: State) -> FaceChoices {
+        let own = state.memory.choices[design.id] ?? FaceChoices()
+        var result = FaceChoices(isBlack: own.isBlack ?? design.isBlack)
+        for slot in design.slots {
+            let values = values(of: slot)
+            let word = own.slots[slot.id].flatMap { values.contains($0) ? $0 : nil }
+                ?? values.first { !state.missing.contains($0) } ?? values.first
+            if let word { result.slots[slot.id] = word }
+        }
+        return result
+    }
+
+    public func set(_ word: String, in slot: String, of design: String) {
+        change { $0.memory.choices[design, default: FaceChoices()].slots[slot] = word }
+    }
+
+    public func set(isBlack: Bool, of design: String) {
+        change { $0.memory.choices[design, default: FaceChoices()].isBlack = isBlack }
+    }
+
+    public var city: FaceCity { state.withLock { $0.memory.city ?? .usual } }
+    public func set(city: FaceCity) { change { $0.memory.city = city } }
+
+    /// How the iPhone shows times, and the value words it has nothing for now.
+    public func set(is12Hour: Bool, missing: Set<String>) {
+        guard state.withLock({ $0.is12Hour != is12Hour || $0.missing != missing }) else { return }
+        change { ($0.is12Hour, $0.missing) = (is12Hour, missing) }
+    }
+
+    // MARK: The face for the watch
+
+    public var status: FaceStatus {
+        state.withLock { state in
+            let memory = state.memory
+            var status = FaceStatus(chosen: memory.chosen, shown: memory.report?.design, asked: memory.report?.at)
+            guard let wanted = memory.wanted, memory.chosen != nil else { return status }
+            status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? .refused : .waiting
+            return status
+        }
+    }
+
+    /// This one for the watch, or none. Again for the chosen one: tries again when it was refused.
+    public func use(_ design: String?) {
+        change { state in
+            state.memory.chosen = design
+            if design == nil { state.memory.wanted = nil }
+            (state.memory.sent, state.memory.isRefused) = (0, false)
+        }
+    }
+
+    /// The watch's half was deleted or is another watch's: what it said counts no more.
+    public func forgetWatch() {
+        change { ($0.memory.report, $0.memory.there, $0.memory.sent, $0.memory.isRefused) = (nil, nil, 0, false) }
+    }
+
+    /// Yields whenever something here changed.
+    public func events() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.listeners[id] = nil } }
+        state.withLock { $0.listeners[id] = continuation }
+        return stream
+    }
+
+    private func change(_ body: (inout State) -> Void) {
+        let listeners = state.withLock { state in
+            body(&state)
+            Self.write(&state)
+            keep(state.memory)
+            return Array(state.listeners.values)
+        }
+        for listener in listeners { listener.yield() }
+    }
+
+    /// The chosen face as bytes, with a new number when they are not what they were.
+    private static func write(_ state: inout State) {
+        guard let id = state.memory.chosen, let design = state.designs.first(where: { $0.id == id }) else { return }
+        let choices = choices(for: design, state)
+        state.memory.showsCity = choices.slots.values.contains("zone")
+        guard let payload = try? Data(design.payload(choices, is12Hour: state.is12Hour)),
+              state.memory.wanted?.payload != payload else { return }
+        if let there = state.memory.there, there.payload == payload {
+            state.memory.wanted = there
+        } else {
+            state.memory.wanted = Written(design: id, payload: payload, number: next(&state.memory))
+        }
+        (state.memory.sent, state.memory.isRefused) = (0, false)
+    }
+
+    /// 2 to 255: the design the watch came with has 1. Never the number of what it shows now.
+    private static func next(_ memory: inout Memory) -> UInt8 {
+        let used = memory.report.flatMap { UInt8($0.face.split(separator: ".").last ?? "") }
+        repeat { memory.last = memory.last == 255 ? 2 : memory.last + 1 } while memory.last == used
+        return memory.last
+    }
+
+    private func keep(_ memory: Memory) {
+        guard let data = try? JSONEncoder().encode(memory) else { return }
+        try? data.write(to: Self.memory(in: folder), options: [.atomic])
+    }
+
+    // MARK: The watch
+
+    /// Answers `https://face.invalid/1/now?face=<id>.<number>&build=<n>`: the chosen face if the watch shows another, and
+    /// what only the phone knows. 404 when there is nothing to say. Takes milliseconds and no network.
+    public func answer(_ request: WebRequest, values: FaceValues = FaceValues(), now: Date = .now) -> WebAnswer {
+        guard let parts = URLComponents(string: request.address), parts.host?.lowercased() == Self.host,
+              parts.path == "/1/now" else { return .status(404) }
+        let asked = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
+        let report = Report(face: asked["face"] ?? "", build: asked["build"].flatMap(Int.init) ?? 1, at: now)
+        var bytes: [UInt8]?
+        change { state in
+            state.memory.report = report
+            let face = Self.face(for: report, &state.memory)
+            var values = values
+            if state.memory.showsCity { values.city = state.memory.city ?? .usual }
+            let isTelling = !values.isEmpty || state.memory.hasValues
+            state.memory.hasValues = !values.isEmpty
+            guard face != nil || isTelling else { return }
+            bytes = FaceAnswer.bytes(design: face, values: isTelling ? try? values.payload() : nil)
+        }
+        return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
+    }
+
+    /// The bytes to send, nil when the watch shows the face, cannot draw it, or did not take it.
+    private static func face(for report: Report, _ memory: inout Memory) -> [UInt8]? {
+        guard var wanted = memory.wanted else { return nil }
+        if report.face == wanted.name {
+            guard memory.sent == 0, memory.there != wanted else {
+                (memory.there, memory.isRefused) = (wanted, false)
+                return nil
+            }
+            // Never sent, so it is one an earlier life of this app wrote with the same number.
+            wanted.number = next(&memory)
+            memory.wanted = wanted
+        }
+        if memory.there?.name != report.face { memory.there = nil }
+        guard Int(wanted.payload.first ?? 0) <= report.build else { return nil }
+        guard memory.sent < tries else {
+            memory.isRefused = true
+            return nil
+        }
+        memory.sent += 1
+        var payload = [UInt8](wanted.payload)
+        payload[1] = wanted.number
+        return payload
+    }
+}

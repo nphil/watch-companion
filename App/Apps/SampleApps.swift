@@ -8,6 +8,7 @@ import WatchLink
 /// web and the watch are not.
 enum SampleApps {
     static let outlandID = "0a000000000000000000000000000001"
+    static let facesID = "0a000000000000000000000000000006"
     static let mine = URL(string: "https://sample.invalid/mine/list.json")!
     static let trail = URL(string: "https://sample.invalid/trail/list.json")!
     private static let maps = URL(string: "https://sample.invalid/maps/list.json")!
@@ -20,7 +21,7 @@ enum SampleApps {
         let web = SampleWeb(isSlow: held == nil && Show.asked.page == nil)
         let link = SampleLink(isAway: state == .away, isFresh: state == .fresh, held: held)
         let shop = try? AppShop(folder: folder.appending(path: "apps"), web: web, hands: link) { bytes in
-            sizes[bytes.count].map { ($0, WatchApp.Kind.app) }
+            sizes[bytes.count].map { ($0, $0 == facesID ? WatchApp.Kind.face : .app) }
         }
         _ = try? await shop?.add(mine.absoluteString)
         _ = try? await shop?.add(trail.absoluteString)
@@ -35,11 +36,14 @@ enum SampleApps {
     }
 
     static let watchNumber = 1
+    /// The watch's half of the faces is called like this app.
+    static var brand: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "" }
 
     /// The size of each sample file tells which app it is.
     private static let sizes = [
         480_000: outlandID, 60_000: "0a000000000000000000000000000002", 40_000: "0a000000000000000000000000000003",
         110_000: "0a000000000000000000000000000004", 90_000: "0a000000000000000000000000000005",
+        70_000: facesID,
     ]
 
     private static func fill(_ shelf: MapShelf, over web: SampleWeb) async {
@@ -72,7 +76,10 @@ enum SampleApps {
           {"watches": [1], "url": "470000.app", "bytes": 470000, "sha256": "042414593b1955a7f346776df50e949525d8fa37d5af147250757f7cc956a13c"}]}]},
       {"id": "0a000000000000000000000000000002", "name": "Sundial", "about": "Shows how much daylight is left.",
        "versions": [{"version": "2.1", "files": [
-          {"watches": [1], "url": "60000.app", "bytes": 60000, "sha256": "0946e2eb0fb9ea7ddd935efd1922bc7d1f27101c69ce6d2f5145c7ee28f1b6ba"}]}]}
+          {"watches": [1], "url": "60000.app", "bytes": 60000, "sha256": "0946e2eb0fb9ea7ddd935efd1922bc7d1f27101c69ce6d2f5145c7ee28f1b6ba"}]}]},
+      {"id": "\(facesID)", "name": "\(brand)", "about": "Shows the faces you choose here.", "kind": "face",
+       "feature": "faces", "versions": [{"version": "1.0", "files": [
+          {"watches": [1], "url": "70000.app", "bytes": 70000, "sha256": "f51b279903037b37ea1828a1021499995718d38016cad6c0da30962a41be052f"}]}]}
     ]}
     """
 
@@ -183,10 +190,10 @@ private final class SampleLink: AppsLink {
         (self.isAway, self.held) = (isAway, held)
         let made: [(Int, String, Int)] = isFresh ? [] : [
             (1, "Outland", 470_000), (2, "Sundial", 60_000), (3, "Camp Timer", 40_000), (4, "Pace Band", 110_000),
-            (9, "Breadcrumbs", 75_000),
+            (6, SampleApps.brand, 70_000), (9, "Breadcrumbs", 75_000),
         ]
         apps = WatchApps(apps: made.map { number, name, bytes in
-            WatchApp(id: "0a00000000000000000000000000000\(number)", kind: .app, name: name, bytes: bytes)
+            WatchApp(id: "0a00000000000000000000000000000\(number)", kind: number == 6 ? .face : .app, name: name, bytes: bytes)
         }, freeBytes: 20_600_000, freePlaces: 20)
     }
 
@@ -229,7 +236,7 @@ private final class SampleLink: AppsLink {
         let name = model?.list.app(app.id)?.name ?? kept?.name ?? ""
         apps.freeBytes -= app.bytes.count - (kept?.bytes ?? 0)
         apps.apps.removeAll { $0.id == app.id }
-        apps.apps.append(WatchApp(id: app.id, kind: .app, name: name, bytes: app.bytes.count))
+        apps.apps.append(WatchApp(id: app.id, kind: app.id == SampleApps.facesID ? .face : .app, name: name, bytes: app.bytes.count))
         model?.heard(.list(apps))
         model?.heard(.installed(id: app.id))
     }

@@ -1,9 +1,11 @@
 import AppCore
 import AppSources
 import Diagnostics
+import Faces
 import Foundation
 import Observation
 import Outland
+import ScreenData
 import UIKit
 import WatchLink
 import WatchStore
@@ -45,6 +47,7 @@ final class LinkModel {
     let settings = SettingsModel()
     let apps: AppsModel
     let routes: RoutesModel
+    let faces: FacesModel
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
@@ -74,7 +77,9 @@ final class LinkModel {
         let stores = Stores(in: .applicationSupportDirectory.appending(path: "watches", directoryHint: .isDirectory))
         self.stores = stores
         let shelf = Self.openShelf()
-        let radio = WatchRadio(phone: phone, kind: kind, stores: stores, shelf: shelf) { inbox.yield($0) }
+        let chosen = URL.applicationSupportDirectory.appending(path: "faces", directoryHint: .isDirectory)
+        let faceShelf = FaceShelf(folder: chosen, builtIn: FacesModel.builtIn)
+        let radio = WatchRadio(phone: phone, kind: kind, stores: stores, shelf: shelf, faces: faceShelf) { inbox.yield($0) }
         self.radio = radio
         let folder = URL.applicationSupportDirectory.appending(path: "apps", directoryHint: .isDirectory)
         let readers = WatchKind.all.compactMap(\.appFile)
@@ -85,6 +90,8 @@ final class LinkModel {
                          pictures: kind.appStore.map(StorePictures.init)) { journal.note($0, $1) }
         let kept = URL.applicationSupportDirectory.appending(path: "routes", directoryHint: .isDirectory)
         routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0, $1) }
+        faces = FacesModel(shelf: faceShelf, web: URLSessionWeb()) { journal.note($0, $1) }
+        faces.follow(is12Hour: Words().hasHalves, hasCalendar: PhoneCalendar.shared.isOn)
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }
@@ -146,6 +153,8 @@ final class LinkModel {
         settings.reset()
         apps.forgetWatch()
         routes.meet(serial: nil)
+        faces.startsOver()
+        faces.watch(isThere: false)
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
         UserDefaults.standard.removeObject(forKey: Key.serial)
@@ -230,7 +239,7 @@ final class LinkModel {
         var options = LinkOptions()
         options.isFirstPairing = isFirstPairing
         options.isTracing = true
-        options.webHosts = [MapShelf.host]
+        options.webHosts = [MapShelf.host, FaceShelf.host]
         options.hasInternet = true
         radio.start(watch: watchID, as: kind, options)
     }
@@ -258,6 +267,7 @@ final class LinkModel {
             use(watch, kind, isFirstPairing: isPairing)
         case .phase(let phase):
             self.phase = phase
+            faces.watch(isThere: phase == .ready)
             if phase != .ready {
                 ringingUntil = nil
                 settings.disconnected()
