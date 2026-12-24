@@ -88,7 +88,7 @@ final class LinkModel {
         apps = AppsModel(shop: shop, shelf: shelf, web: URLSessionWeb(), link: radio,
                          cache: folder.appending(path: "watch.json"),
                          pictures: kind.appStore.map(StorePictures.init),
-                         around: shelf.flatMap(MapAround.real)) { journal.note($0, $1) }
+                         around: shelf.map(MapAround.real)) { journal.note($0, $1) }
         let kept = URL.applicationSupportDirectory.appending(path: "routes", directoryHint: .isDirectory)
         routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0, $1) }
         faces = FacesModel(shelf: faceShelf, web: URLSessionWeb()) { journal.note($0, $1) }

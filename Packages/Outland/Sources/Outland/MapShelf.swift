@@ -1,3 +1,4 @@
+import AppSources
 import Foundation
 import Synchronization
 import WatchLink
@@ -35,7 +36,8 @@ public enum ShelfEvent: Equatable, Sendable {
 /// repository). One instance per app.
 ///
 /// `answer` returns within milliseconds and needs no network, so it can run on the link's own queue while iOS has the
-/// app awake only for a moment.
+/// app awake only for a moment. Only a map that the watch asks for is made on the side, and the watch goes on asking how
+/// far it is, which keeps the app awake.
 public final class MapShelf: Sendable {
     /// No server can have this name, so a request never leaves the phone, whichever app holds the watch.
     public static let host = "outland.invalid"
@@ -73,24 +75,36 @@ public final class MapShelf: Sendable {
         /// When an answer was packed to see whether the watch can read it.
         var triedAt: Date?
         var hasToldWish = false
+        var making: Making?
+        /// What the watch has not heard yet.
+        var failure: (area: Rectangle, error: AreaError)?
+    }
+
+    /// One at a time: whoever asks for another place wants that one instead.
+    private struct Making {
+        var area: Rectangle
+        var task: Task<MapInfo, any Error>
+        var listeners: [@Sendable (Double) -> Void]
+        var share = 0.0
     }
 
     private let folder: URL
+    private let web: any Web
     /// What the maps may take on the watch.
     private let room: Int
     private let state: Mutex<State>
 
     /// Opens the shelf. A map whose file is gone or damaged is left out.
     ///
-    /// The watch gives an app 10 MB: 9 for maps, the rest for pieces fetched on the way.
-    public init(folder: URL, room: Int = 9_000_000) throws {
+    /// The watch gives an app 10 MB: 9 for maps, the rest for pieces fetched on the way. `web` is where maps are made from.
+    public init(folder: URL, room: Int = 9_000_000, web: (any Web)? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var state = State()
         if let saved = try? Data(contentsOf: Self.memory(in: folder)),
            let memory = try? JSONDecoder().decode(Memory.self, from: saved) { state.memory = memory }
         for entry in state.memory.maps { state.files[entry.id] = try? MapFile(Self.file(entry.id, in: folder)) }
         state.memory.maps.removeAll { state.files[$0.id] == nil }
-        (self.folder, self.room) = (folder, room)
+        (self.folder, self.room, self.web) = (folder, room, web ?? OpenSources.web)
         self.state = Mutex(state)
     }
 
@@ -126,7 +140,9 @@ public final class MapShelf: Sendable {
     /// Takes in a downloaded file by moving it. It is meant for the watch from then on. A new version of a map takes the
     /// place of the one before, here and on the watch.
     @discardableResult
-    public func add(_ url: URL) throws(MapError) -> MapInfo {
+    public func add(_ url: URL) throws(MapError) -> MapInfo { try add(url, isFirst: false) }
+
+    private func add(_ url: URL, isFirst: Bool) throws(MapError) -> MapInfo {
         let map = try MapFile(url)
         guard map.isSound else { throw .damaged }
         let id = map.info.id, place = Self.file(id, in: folder)
@@ -150,6 +166,7 @@ public final class MapShelf: Sendable {
                     state.memory.maps.append(.init(id: id, isForWatch: true))
                 }
             }
+            if isFirst { Self.bring(id, &state) }
             state.files[id] = kept
         }
         if let older { try? FileManager.default.removeItem(at: Self.file(older, in: folder)) }
@@ -174,6 +191,20 @@ public final class MapShelf: Sendable {
             if isForWatch { state.memory.leaving.remove(id) } else { state.memory.leaving.insert(id) }
         }
     }
+
+    /// Makes a map of the land around a place, about ten miles by ten, out of open data from the web, and takes it in. It
+    /// goes to the watch before all others. `progress` gets a share that never falls. Cancel the task to stop. Throws an
+    /// `AreaError`.
+    ///
+    /// The map is named after the place it is of: a journal must hold neither its name nor what is asked from the web.
+    @discardableResult
+    public func make(around place: MapPlace, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> MapInfo {
+        let task = begin(around: place.point, progress)
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    /// How far the map is that is being made, 0 to 1, whether the phone or the watch asked for it. Nil when there is none.
+    public var making: Double? { state.withLock { $0.making?.share } }
 
     public func events() -> AsyncStream<ShelfEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: ShelfEvent.self)
@@ -204,6 +235,10 @@ public final class MapShelf: Sendable {
         case "tiles":
             guard let size, let tiles = values["t"].flatMap(Self.tiles) else { return .status(400) }
             bytes = pieces(tiles, size: size)
+        case "area":
+            guard let x = values["x"].flatMap({ Int($0) }), let y = values["y"].flatMap({ Int($0) }),
+                  (0..<Int(MapPlace.around)).contains(x), (0..<Int(MapPlace.around)).contains(y) else { return .status(400) }
+            bytes = Message.area(area(around: Point(Double(x), Double(y))))
         case "route":
             bytes = state.withLock { $0.files[values["map"] ?? ""].flatMap { Message.route($0.route) } }
         case "note":
@@ -284,7 +319,90 @@ public final class MapShelf: Sendable {
         }
     }
 
+    // MARK: Making a map
+
+    /// The watch is off the map there and wants one.
+    private func area(around place: Point) -> Message.Making {
+        let tile = Tile(z: MapMaker.zooms.upperBound, x: Int(place.x) / MapFile.units / 2, y: Int(place.y) / MapFile.units / 2)
+        // Perhaps it lies here already, and was not meant for the watch.
+        if let id = state.withLock({ state in state.files.first { $0.value.content(of: tile) != nil }?.key }) {
+            change { Self.bring(id, &$0) }
+            return .done
+        }
+        let area = AreaMaker.area(around: place)
+        let known = state.withLock { state -> Message.Making? in
+            if let failure = state.failure, failure.area == area {
+                state.failure = nil  // asked again, it is another try
+                return .failed(failure.error)
+            }
+            return state.making.flatMap { $0.area == area ? .share($0.share) : nil }
+        }
+        if let known { return known }
+        begin(around: place)
+        return .share(0)
+    }
+
+    @discardableResult
+    private func begin(around place: Point, _ listener: (@Sendable (Double) -> Void)? = nil) -> Task<MapInfo, any Error> {
+        let maker = AreaMaker(around: place, over: web)
+        return state.withLock { state in
+            if let making = state.making, making.area == maker.area {
+                if let listener { state.making?.listeners.append(listener) }
+                return making.task
+            }
+            state.making?.task.cancel()
+            state.failure = nil
+            let task = Task { try await self.run(maker) }
+            state.making = Making(area: maker.area, task: task, listeners: listener.map { [$0] } ?? [])
+            return task
+        }
+    }
+
+    private func run(_ maker: AreaMaker) async throws -> MapInfo {
+        let start = Date.now
+        do {
+            let file = try await maker.make { [weak self] in self?.isAt($0, maker.area) }
+            let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: place) }
+            guard (try? file.write(to: place)) != nil, let info = try? add(place, isFirst: true) else { throw AreaError.notKept }
+            tell(.note("Made a map: \(info.bytes / 1000) KB in \(Int(Date.now.timeIntervalSince(start).rounded())) s"))
+            end(maker.area, nil)
+            return info
+        } catch {
+            let reason = error as? AreaError
+            tell(.note("No map made: \(reason.map { "\($0)" } ?? "stopped") after \(Int(Date.now.timeIntervalSince(start).rounded())) s"))
+            end(maker.area, reason)
+            throw error
+        }
+    }
+
+    private func isAt(_ share: Double, _ area: Rectangle) {
+        let (listeners, isNews) = state.withLock { state in
+            guard let making = state.making, making.area == area else { return ([@Sendable (Double) -> Void](), false) }
+            state.making?.share = share
+            return (making.listeners, Int(share * 100) > Int(making.share * 100))
+        }
+        listeners.forEach { $0(share) }
+        if isNews { tell(.changed) }
+    }
+
+    private func end(_ area: Rectangle, _ error: AreaError?) {
+        state.withLock { state in
+            guard state.making?.area == area else { return }
+            state.making = nil
+            state.failure = error.map { (area, $0) }
+        }
+        tell(.changed)
+    }
+
     // MARK: Inside
+
+    /// To the watch, before all others: what does not fit is something else then.
+    private static func bring(_ id: String, _ state: inout State) {
+        state.memory.maps.removeAll { $0.id == id }
+        state.memory.maps.insert(.init(id: id, isForWatch: true), at: 0)
+        state.memory.leaving.remove(id)
+    }
 
     /// How many zoom levels of each map belong on the watch: map by map, from far to near, as long as they fit.
     private func levels(_ state: inout State) -> [String: Int] {

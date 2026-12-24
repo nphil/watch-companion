@@ -13,11 +13,11 @@ struct MapAround: Sendable {
     var place: Place
     var make: Make
 
-    /// The iPhone's own. Nil while there is no maker of maps: then there is no button.
-    static func real(_ shelf: MapShelf) -> MapAround? {
-        // The maker joins here: `{ _ = try await shelf.make(around: MapPlace(latitude: $0, longitude: $1), progress: $2) }`.
-        let make: Make? = nil
-        return make.map { MapAround(place: PhoneSpot.read, make: $0) }
+    /// The iPhone's own.
+    static func real(_ shelf: MapShelf) -> MapAround {
+        MapAround(place: PhoneSpot.read) { latitude, longitude, share in
+            try await shelf.make(around: MapPlace(latitude: latitude, longitude: longitude), progress: share)
+        }
     }
 }
 
@@ -28,7 +28,9 @@ enum AroundFailure: Error, Equatable {
     init(_ error: any Error) {
         switch error {
         case let failure as AroundFailure: self = failure
-        case is URLError: self = .noConnection
+        case AreaError.unreachable: self = .noConnection
+        case AreaError.nothingThere: self = .noData
+        case AreaError.tooLarge: self = .tooLarge
         default: self = .other
         }
     }

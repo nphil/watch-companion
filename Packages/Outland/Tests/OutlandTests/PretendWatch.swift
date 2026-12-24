@@ -17,6 +17,8 @@ struct PretendWatch {
     var blocks: [String: Int] = [:]
     private(set) var planned: [Map] = []
     private(set) var removed: [String] = []
+    /// The phone says so with its plan.
+    private(set) var makesMaps = false
     private(set) var largestBlock = 0
     /// Bytes of tiles that came in blocks.
     private(set) var loaded = 0
@@ -47,6 +49,7 @@ struct PretendWatch {
             }
             return Map(id: id, bytes: bytes, levels: levels, name: String(decoding: reader.take(reader.number(1)), as: UTF8.self))
         }
+        makesMaps = reader.number(1) == 1
         precondition(reader.isAtEnd)
     }
 

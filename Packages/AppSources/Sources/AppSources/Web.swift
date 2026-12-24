@@ -55,6 +55,11 @@ public struct RemoteFile: Codable, Equatable, Sendable {
     }
 }
 
+/// The one way to a SHA-256 that every system has.
+public enum SHA256Sum {
+    public static func of(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
+}
+
 public enum SourceError: Error, Equatable, Sendable {
     /// Not a web address.
     case badLink

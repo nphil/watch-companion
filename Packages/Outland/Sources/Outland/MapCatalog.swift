@@ -52,9 +52,9 @@ public struct MapCatalog: Equatable, Sendable {
         }
     }
 
-    /// The newer version of a map on the shelf, nil when there is none.
+    /// The newer version of a map on the shelf, nil when there is none. One made here may have the same name and be another.
     public func update(of map: MapInfo) -> OfferedMap? {
-        maps.first { $0.name == map.name && $0.region == map.region && $0.id != map.id && $0.made >= map.made }
+        map.isOwn ? nil : maps.first { $0.name == map.name && $0.region == map.region && $0.id != map.id && $0.made >= map.made }
     }
 
     private static func words(_ text: String) -> [String] {

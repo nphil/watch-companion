@@ -13,9 +13,13 @@ public struct MapInfo: Equatable, Sendable, Identifiable {
     public var bounds: MapBounds
     /// Whom the data comes from. The app has to show this.
     public var credits: [String]
+    /// Made on this phone, not downloaded: there is no newer version of it on offer.
+    public var isOwn: Bool
 
-    /// Two versions of the same map.
-    func isSameArea(as other: MapInfo) -> Bool { name == other.name && region == other.region }
+    /// Two versions of the same map. Of those made here, two next to each other may well have the same name.
+    func isSameArea(as other: MapInfo) -> Bool {
+        isOwn || other.isOwn ? isOwn == other.isOwn && bounds == other.bounds : name == other.name && region == other.region
+    }
 }
 
 /// Degrees.
@@ -68,6 +72,7 @@ struct MapFile: Sendable {
     static let closestZoom = 16
     /// Units along a tile's edge.
     static let units = 255
+    private static let everywhere = 0..<units << closestZoom
 
     private let data: Data
     private let directory: Int
@@ -78,6 +83,7 @@ struct MapFile: Sendable {
     private struct Description: Decodable {
         struct Route: Decodable { var points: [Int] }
         var name: String, region: String?, made: String, bbox: [Double], look: [Int], credits: [String], route: Route?
+        var own: Bool?
     }
 
     init(_ url: URL) throws(MapError) {
@@ -107,9 +113,11 @@ struct MapFile: Sendable {
             id: String(format: "%08x", data.big(at: 8, 4)), name: text.name, region: text.region ?? "", made: text.made,
             bytes: data.count,
             bounds: MapBounds(south: text.bbox[0], west: text.bbox[1], north: text.bbox[2], east: text.bbox[3]),
-            credits: text.credits)
-        look = (Place(x: text.look[0], y: text.look[1]), text.look[2])
+            credits: text.credits, isOwn: text.own ?? false)
         let points = text.route?.points ?? []
+        guard (text.look[..<2] + points).allSatisfy(Self.everywhere.contains), (1...Self.closestZoom).contains(text.look[2])
+        else { throw .damaged }
+        look = (Place(x: text.look[0], y: text.look[1]), text.look[2])
         route = stride(from: 0, to: points.count - 1, by: 2).map { Place(x: points[$0], y: points[$0 + 1]) }
     }
 

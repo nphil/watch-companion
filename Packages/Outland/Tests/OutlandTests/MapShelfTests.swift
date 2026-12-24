@@ -373,6 +373,15 @@ struct MapFileTests {
         newer[4] = 2
         try newer.write(to: url)
         #expect(throws: MapError.tooNew) { try desk.shelf.add(url) }
+        // A place that is nowhere on earth.
+        for nonsense in ["-4476016", "99999999999"] {
+            var bad = good
+            let start = try #require(good.range(of: Data(#""look":["#.utf8))).upperBound, end = try #require(good[start...].firstIndex(of: UInt8(ascii: ",")))
+            bad.replaceSubrange(start..<end, with: Data(nonsense.utf8))
+            bad.replaceSubrange(12..<16, with: withUnsafeBytes(of: UInt32(bad[12..<16].reduce(0) { $0 << 8 | Int($1) } + bad.count - good.count).bigEndian) { Data($0) })
+            try bad.write(to: url)
+            #expect(throws: MapError.damaged) { try desk.shelf.add(url) }
+        }
         var numbers = SystemRandomNumberGenerator()
         for _ in 0..<500 {  // refused or taken, but never a crash
             var bad = good
@@ -433,6 +442,9 @@ struct MapCatalogTests {
         #expect(same.id == "a1b2c3d4" && offer.update(of: same) == nil)
         let newer = try desk.shelf.add(try MadeUpMap(made: "2027-02-01", id: 9).write())
         #expect(offer.update(of: newer) == nil, "never back to an older one")
+        var own = old
+        own.isOwn = true
+        #expect(offer.update(of: own) == nil, "made here, whatever its name")
     }
 
     @Test func saysWhatIsWrong() async {

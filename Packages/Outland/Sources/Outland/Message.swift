@@ -11,6 +11,22 @@ enum Message {
 
     static let done: [UInt8] = start("N")
 
+    /// What became of the map that the watch asked for.
+    enum Making: Equatable {
+        case share(Double), done, failed(AreaError)
+    }
+
+    static func area(_ making: Making) -> [UInt8] {
+        let state: [UInt8] = switch making {
+        case .share(let share): [1, UInt8(min(99, share * 100))]
+        case .done: [2, 100]
+        case .failed(.unreachable): [3, 1]
+        case .failed(.nothingThere): [3, 2]
+        case .failed: [3, 3]
+        }
+        return start("A") + state
+    }
+
     static func plan(remove: [String], maps: [Planned]) -> [UInt8] {
         var out = start("P")
         out.append(UInt8(min(remove.count, 255)))
@@ -35,6 +51,7 @@ enum Message {
             out.append(UInt8(name.utf8.count))
             out += name.utf8
         }
+        out.append(1)  // this phone makes maps when asked for an `area`
         return out
     }
 
@@ -67,10 +84,4 @@ enum Message {
     }
 
     private static func start(_ kind: Character) -> [UInt8] { [kind.asciiValue ?? 0, 1] }
-}
-
-private extension [UInt8] {
-    mutating func append(big value: some FixedWidthInteger) {
-        Swift.withUnsafeBytes(of: value.bigEndian) { append(contentsOf: $0) }
-    }
 }
