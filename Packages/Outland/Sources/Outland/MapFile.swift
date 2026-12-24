@@ -70,6 +70,8 @@ struct MapFile: Sendable {
     let route: [Place]
 
     static let closestZoom = 16
+    /// The one zoom level of a file of close-ups.
+    static let closeUpZoom = 17
     /// Units along a tile's edge.
     static let units = 255
     private static let everywhere = 0..<units << closestZoom
@@ -86,7 +88,8 @@ struct MapFile: Sendable {
         var own: Bool?
     }
 
-    init(_ url: URL) throws(MapError) {
+    /// `isCloseUps`: the file of a map's close-ups instead of a map.
+    init(_ url: URL, isCloseUps: Bool = false) throws(MapError) {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { throw .damaged }
         self.data = data
         let start = 16
@@ -94,15 +97,19 @@ struct MapFile: Sendable {
         guard data[data.startIndex + 4] == 1 else { throw .tooNew }
         let length = data.big(at: 12, 4), rows = data.big(at: 6, 2)
         directory = start + length + rows * 10
-        guard directory <= data.count,
+        guard directory <= data.count, !isCloseUps || rows == 1,
               let text = try? JSONDecoder().decode(Description.self, from: data.slice(start, length)),
               text.bbox.count == 4, text.look.count == 3 else { throw .damaged }
         var rectangles: [Rectangle] = [], before: [Int] = [], count = 0
+        let zooms = isCloseUps ? Self.closeUpZoom...Self.closeUpZoom : 1...Self.closestZoom
         for row in 0..<rows {
             let at = start + length + row * 10
-            let rectangle = Rectangle(z: data.big(at: at, 1), x: data.big(at: at + 2, 2), y: data.big(at: at + 4, 2),
+            let high = data.big(at: at + 1, 1)
+            let rectangle = Rectangle(z: data.big(at: at, 1), x: (high & 1) << 16 | data.big(at: at + 2, 2),
+                                      y: (high & 2) << 15 | data.big(at: at + 4, 2),
                                       width: data.big(at: at + 6, 2), height: data.big(at: at + 8, 2))
-            guard (1...Self.closestZoom).contains(rectangle.z) else { throw .damaged }
+            guard zooms.contains(rectangle.z), rectangle.x + rectangle.width <= 1 << rectangle.z,
+                  rectangle.y + rectangle.height <= 1 << rectangle.z else { throw .damaged }
             rectangles.append(rectangle)
             before.append(count)
             count += rectangle.count

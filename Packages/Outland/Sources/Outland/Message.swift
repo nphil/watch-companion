@@ -27,7 +27,8 @@ enum Message {
         return start("A") + state
     }
 
-    static func plan(remove: [String], maps: [Planned]) -> [UInt8] {
+    /// `closeUps`: how many maps have them.
+    static func plan(remove: [String], maps: [Planned], closeUps: Int) -> [UInt8] {
         var out = start("P")
         out.append(UInt8(min(remove.count, 255)))
         for id in remove.prefix(255) { out.append(big: UInt32(id, radix: 16) ?? 0) }
@@ -51,6 +52,7 @@ enum Message {
             out.append(UInt8(name.utf8.count))
             out += name.utf8
         }
+        out.append(UInt8(truncatingIfNeeded: closeUps))
         out.append(1)  // this phone makes maps when asked for an `area`
         return out
     }
@@ -60,9 +62,10 @@ enum Message {
         out.reserveCapacity(tiles.reduce(Blocks.header) { $0 + Blocks.tileHeader + $1.1.count })
         out.append(UInt8(tiles.count))
         for (tile, content) in tiles {
-            out.append(UInt8(tile.z))
-            out.append(big: UInt16(tile.x))
-            out.append(big: UInt16(tile.y))
+            // The 17th bit of column and row, from zoom 17 on, goes with the zoom level.
+            out.append(UInt8(tile.z) | UInt8(tile.x >> 16) << 6 | UInt8(tile.y >> 16) << 7)
+            out.append(big: UInt16(truncatingIfNeeded: tile.x))
+            out.append(big: UInt16(truncatingIfNeeded: tile.y))
             out.append(big: UInt16(content.count))
             out += content
         }

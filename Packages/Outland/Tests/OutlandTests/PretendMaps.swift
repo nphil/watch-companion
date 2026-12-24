@@ -42,8 +42,9 @@ final class PretendMaps: Web {
 
     func file(from _: URL, progress _: @escaping @Sendable (Int) -> Void) async throws -> URL { throw URLError(.unsupportedURL) }
 
-    /// A road from west to east with a sidewalk, a trail from north to south across it, a hamlet.
+    /// A road from west to east with a sidewalk, a trail from north to south across it, a hamlet and its one house.
     static let country = MadeUpTile()
+        .area("building", [:], [[2150, 2100], [2200, 2100], [2200, 2140], [2150, 2140]])
         .line("transportation", ["class": "secondary"], [[0, 2000], [4096, 2000]])
         .line("transportation", ["class": "path", "subclass": "footway"], [[0, 2020], [4096, 2020]])
         .line("transportation", ["class": "path", "subclass": "path"], [[1000, 0], [1100, 4096]])

@@ -1,3 +1,4 @@
+import AppSources
 import Foundation
 import Outland
 import WatchLink
@@ -9,12 +10,13 @@ import WatchLink
 // Each line of input is an address the watch asked for; the answer is one line, the status and the text. A line that
 // starts with a dash does what a person does in the app: `-maps`, `-add <map file>`, `-remove <id>`,
 // `-watch <id> on|off`, `-make <latitude> <longitude>`. ROOM in the environment makes the watch smaller, WEB names a folder
-// that keeps what maps are made from.
+// that keeps what maps are made from; without it there is no web, so that no test reaches the internet by itself.
 func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
 let arguments = CommandLine.arguments.dropFirst()
 guard let folder = arguments.first else { fatalError("PretendPhone <folder> [map file ...]") }
 let room = ProcessInfo.processInfo.environment["ROOM"].flatMap { Int($0) } ?? 9_000_000
-let web = ProcessInfo.processInfo.environment["WEB"].map { KeptWeb(folder: URL(filePath: $0, directoryHint: .isDirectory)) }
+let web: any Web = ProcessInfo.processInfo.environment["WEB"]
+    .map { KeptWeb(folder: URL(filePath: $0, directoryHint: .isDirectory)) } ?? NoWeb()
 let shelf = try MapShelf(folder: URL(filePath: folder, directoryHint: .isDirectory), room: room, web: web)
 func add(_ path: String) throws {
     let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -25,7 +27,7 @@ for path in arguments.dropFirst() { try add(path) }
 while let line = readLine() {
     let words = line.split(separator: " ").map(String.init)
     switch words.first {
-    case "-maps": say(shelf.maps.map { "\($0.id) \($0.info.name) \($0.state) whole=\($0.isWhole)" }.joined(separator: "; "))
+    case "-maps": say(shelf.maps.map { "\($0.id) \($0.info.name) \($0.state) whole=\($0.isWhole) close=\($0.hasCloseUps)" }.joined(separator: "; "))
     case "-add": try add(words[1]); say("ok")
     case "-remove": shelf.remove(words[1]); say("ok")
     case "-watch": shelf.setForWatch(words[1], words[2] == "on"); say("ok")

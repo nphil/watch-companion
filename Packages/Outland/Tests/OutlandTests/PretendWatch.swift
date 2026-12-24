@@ -19,6 +19,8 @@ struct PretendWatch {
     private(set) var removed: [String] = []
     /// The phone says so with its plan.
     private(set) var makesMaps = false
+    /// How many maps have close-ups.
+    private(set) var closeUps = 0
     private(set) var largestBlock = 0
     /// Bytes of tiles that came in blocks.
     private(set) var loaded = 0
@@ -49,6 +51,7 @@ struct PretendWatch {
             }
             return Map(id: id, bytes: bytes, levels: levels, name: String(decoding: reader.take(reader.number(1)), as: UTF8.self))
         }
+        closeUps = reader.number(1)
         makesMaps = reader.number(1) == 1
         precondition(reader.isAtEnd)
     }
@@ -82,7 +85,8 @@ struct PretendWatch {
         reader.expect("T")
         defer { precondition(reader.isAtEnd) }
         return (0..<reader.number(1)).map { _ in
-            let tile = Tile(z: reader.number(1), x: reader.number(2), y: reader.number(2))
+            let (zoom, x, y) = (reader.number(1), reader.number(2), reader.number(2))
+            let tile = Tile(z: zoom & 63, x: x | (zoom >> 6 & 1) << 16, y: y | (zoom >> 7) << 16)
             return (tile, Data(reader.take(reader.number(2))))
         }
     }

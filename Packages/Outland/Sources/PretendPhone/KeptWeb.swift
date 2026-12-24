@@ -33,3 +33,12 @@ struct KeptWeb: Web {
         try await web.file(from: url, progress: progress)
     }
 }
+
+/// No web at all.
+struct NoWeb: Web {
+    func content(of url: URL) async throws -> Data { throw URLError(.notConnectedToInternet) }
+
+    func file(from url: URL, progress: @escaping @Sendable (Int) -> Void) async throws -> URL {
+        throw URLError(.notConnectedToInternet)
+    }
+}

@@ -22,6 +22,8 @@ struct OpenMap {
     private(set) var features: [Feature] = []
     private(set) var towns: [Town] = []
     private(set) var isAtSea = false
+    /// The outlines of the houses and of their courtyards, for the close-ups.
+    private var houses: [[Point]] = []
 
     /// Of the tile, in units of the closest zoom level.
     private let corner: Point
@@ -40,6 +42,7 @@ struct OpenMap {
         "mountain_peak": ["class", "name", "name:latin", "name_int", "ele"],
         "poi": ["class", "subclass", "name", "name:latin", "name_int"],
         "place": ["class", "name", "name:latin", "name_int"],
+        "building": [],
     ]
 
     /// Nil when the bytes are damaged.
@@ -49,6 +52,10 @@ struct OpenMap {
         let latitude = atan(sinh(.pi * (1 - 2 * (Double(tile.y) + 0.5) / count)))
         corner = Point(Double(tile.x), Double(tile.y)) * Self.edge
         metre = count * Self.edge / (40_075_016.7 * cos(latitude))
+        houses = map["building"].flatMap { house -> [[Point]] in
+            guard case .lines(let rings) = house.shape else { return [] }
+            return rings.map { ring in ring.map { corner + $0 } }
+        }
         ways(map["transportation"], map["transportation_name"])
         water(map["water"], map["waterway"])
         places(map["mountain_peak"], map["poi"])
@@ -64,6 +71,12 @@ struct OpenMap {
             }
             towns.append(Town(name: name, size: size, place: corner + point))
         }
+    }
+
+    /// Hands the houses over. A city has hundreds of thousands: nobody is to keep them for a whole map.
+    mutating func takeHouses() -> [[Point]] {
+        defer { houses = [] }
+        return houses
     }
 
     // MARK: Roads and trails

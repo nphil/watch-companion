@@ -9,6 +9,8 @@ enum Kind: UInt8, CaseIterable, Sendable {
     case shore, contour, contourIndex, stream, river, track, minorRoad, majorRoad, trail
     /// One of the great hiking trails of a country.
     case longTrail
+    /// The outline of a house, only in close-ups.
+    case building
     case peak = 20, shelter, campsite, viewpoint, parking, trailhead, spring
     case lineName = 30
 }
@@ -42,6 +44,8 @@ struct MapMaker {
     /// Points of a line that the watch skips together when they are out of sight.
     static let run = 24
     static let zooms = 12...15
+    /// An outline smaller than this in both directions is left out of a close-up.
+    static let smallestHouse = 5.0
 
     /// One per zoom level, from far to near.
     var rectangles: [Rectangle]
@@ -60,12 +64,21 @@ struct MapMaker {
     }
 
     func file(_ features: [Feature], _ description: Description) throws -> Data {
+        try Self.file(rectangles, description) { tiles(of: $0, features) }
+    }
+
+    /// The file of these rectangles; `content` gives the tiles of each, row by row.
+    static func file(_ rectangles: [Rectangle], _ description: Description,
+                     _ content: (Rectangle) -> [[UInt8]]) throws -> Data {
         var directory: [UInt8] = [], tiles: [UInt8] = [], rows: [UInt8] = []
         for rectangle in rectangles {
             try Task.checkCancellation()
-            rows += [UInt8(rectangle.z), 0]
-            for number in [rectangle.x, rectangle.y, rectangle.width, rectangle.height] { rows.append(big: UInt16(number)) }
-            for tile in self.tiles(of: rectangle, features) {
+            // From zoom 17 on a column or row needs a 17th bit.
+            rows += [UInt8(rectangle.z), UInt8(rectangle.x >> 16 | (rectangle.y >> 16) << 1)]
+            for number in [rectangle.x, rectangle.y, rectangle.width, rectangle.height] {
+                rows.append(big: UInt16(truncatingIfNeeded: number))
+            }
+            for tile in content(rectangle) {
                 tiles += tile
                 directory.append(big: UInt32(tiles.count))
             }
@@ -130,12 +143,7 @@ struct MapMaker {
                         for piece in pieces {
                             let points = Self.pixels(piece)
                             guard points.count > 1 else { continue }
-                            if !feature.isOnlyName {
-                                for start in stride(from: 0, to: points.count - 1, by: Self.run - 1) {
-                                    lines[tile].append(Line(kind: kind, isExtra: feature.isExtra,
-                                                            points: points[start..<min(start + Self.run, points.count)]))
-                                }
-                            }
+                            if !feature.isOnlyName { lines[tile] += Self.runs(kind, points, isExtra: feature.isExtra) }
                             if points.count > longest.count { longest = points }
                         }
                         if let name, !longest.isEmpty {
@@ -153,6 +161,13 @@ struct MapMaker {
             var out = Self.encode(zoom, kept, texts)
             if !more.isEmpty { Self.add(more[tile], to: &out, with: texts) }
             return out
+        }
+    }
+
+    /// The line in pieces that the watch can skip.
+    private static func runs(_ kind: Kind, _ points: [SIMD2<UInt8>], isExtra: Bool = false) -> [Line] {
+        stride(from: 0, to: points.count - 1, by: run - 1).map {
+            Line(kind: kind, isExtra: isExtra, points: points[$0..<min($0 + run, points.count)])
         }
     }
 
@@ -183,7 +198,7 @@ struct MapMaker {
         var out: [UInt8] = [UInt8(ascii: "W"), 2, UInt8(zoom)]
         out.reserveCapacity(7 + lines.reduce(0) { $0 + $1.bytes } + names.reduce(0) { $0 + $1.bytes })
         out.append(big: UInt16(lines.count))
-        for kind in Kind.shore.rawValue...Kind.longTrail.rawValue {
+        for kind in Kind.shore.rawValue...Kind.building.rawValue {
             for line in lines where line.kind.rawValue == kind {
                 var (low, high) = (SIMD2<UInt8>(repeating: 255), SIMD2<UInt8>(repeating: 0))
                 for point in line.points {
@@ -243,6 +258,61 @@ struct MapMaker {
             if room >= 0, kept.count < mostNames, !there.contains(quarter(name)) { kept.append(name) }
         }
         if !kept.isEmpty { append(kept, to: &out) }
+    }
+
+    // MARK: Close-ups
+
+    /// The content of each tile of `area` (zoom 17), row by row: the outlines of the houses and the names of the lines. The
+    /// lines themselves the watch draws from the tiles of the closest zoom level before.
+    static func closeUps(of area: Rectangle, houses: [[Point]], _ features: [Feature]) -> [[UInt8]] {
+        let scale = Double(1 << (area.z - MapFile.closestZoom))
+        var lines = [[Line]](repeating: [], count: area.count)
+        for house in houses {
+            let ring = house.map { $0 * scale }
+            let size = ring.reduce(ring[0], pointwiseMax) - ring.reduce(ring[0], pointwiseMin)
+            guard size.max() >= smallestHouse else { continue }
+            // Cut as a line, so that nothing is drawn along a tile's edge.
+            for (tile, pieces) in cut(simplified(ring, fine), into: area, edge: edge) {
+                for piece in pieces { lines[tile] += runs(.building, pixels(piece)) }
+            }
+        }
+        // Each name once per tile, on the longest piece of its lines there.
+        var names = [[Name]](repeating: [], count: area.count), lengths = [[Double]](repeating: [], count: area.count)
+        for feature in features {
+            guard case .lines(let parts) = feature.shape, let text = feature.name, namesClosest(feature.kind) else { continue }
+            for part in parts {
+                for (tile, pieces) in cut(simplified(part.map { $0 * scale }, fine), into: area, edge: edge) {
+                    for piece in pieces where pixels(piece).count > 1 {
+                        let length = piece.length, known = names[tile].firstIndex { $0.text == text }
+                        if let known, lengths[tile][known] >= length { continue }
+                        let spot = pixel(middle(of: piece, length))
+                        let name = Name(kind: .lineName, x: spot.x, y: spot.y, text: text)
+                        if let known {
+                            (names[tile][known], lengths[tile][known]) = (name, length)
+                        } else {
+                            names[tile].append(name)
+                            lengths[tile].append(length)
+                        }
+                    }
+                }
+            }
+        }
+        return (0..<area.count).map { tile in
+            if lines[tile].isEmpty, names[tile].isEmpty { return [] }
+            let (kept, texts) = choose(lines[tile], names[tile])
+            return encode(area.z, kept, texts)
+        }
+    }
+
+    /// Halfway along the line.
+    private static func middle(of line: [Point], _ length: Double) -> Point {
+        var left = length / 2
+        for (from, to) in zip(line, line.dropFirst()) {
+            let step = (to - from).length
+            if step >= left, step > 0 { return from + (to - from) * (left / step) }
+            left -= step
+        }
+        return line[line.count - 1]
     }
 
     // MARK: What each zoom level shows

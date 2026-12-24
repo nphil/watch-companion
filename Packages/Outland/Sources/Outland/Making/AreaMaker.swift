@@ -48,9 +48,11 @@ enum OpenSources {
     /// wants to know which app it is.
     static let mostTiles = 3000, mostBytes = 50_000_000, atOnce = 4
 
-    static let credits = [
+    static let mapCredits = [
         "© OpenStreetMap contributors, Open Database License",
         "© OpenMapTiles, OpenFreeMap",
+    ]
+    static let credits = mapCredits + [
         """
         Heights: Mapzen Terrain Tiles, with data of the U.S. Geological Survey (3DEP, SRTM, GMTED2010), NOAA (ETOPO1), \
         Copernicus and the European Union (EU-DEM), DigitalGlobe and the National Science Foundation (ArcticDEM), \
@@ -92,36 +94,34 @@ struct AreaMaker {
                          width: count, height: count)
     }
 
-    /// The map file, and nothing kept of the way there. `progress` gets a share that never falls.
-    func make(progress: @escaping @Sendable (Double) -> Void) async throws -> Data {
-        let (tiles, heights) = (area.closer(OpenMap.zoom), area.closer(13))
-        guard tiles.count + heights.count <= OpenSources.mostTiles else { throw AreaError.tooLarge }
-        let address = try await self.address()
+    /// The map file and the file of its close-ups, and nothing kept of the way there. `progress` gets a share that never
+    /// falls.
+    func make(progress: @escaping @Sendable (Double) -> Void) async throws -> (map: Data, closeUps: Data) {
+        let (tiles, heights) = (area.closer(OpenMap.zoom), area.closer(13)), close = area.closer(MapFile.closeUpZoom)
+        let all = tiles.count + heights.count, download = Download(web: web)
+        let address = try await download.address(for: all)
         var parts = [OpenMap?](repeating: nil, count: tiles.count)
+        var closeUps = [[UInt8]](repeating: [], count: close.count)
         var terrain = Terrain(tilesAcross: heights.width, tilesDown: heights.height)
-        var (bytes, done) = (0, 0)
-        let all = tiles.count + heights.count
-        try await withThrowingTaskGroup(of: Piece.self) { group in
-            var waiting = (0..<all).makeIterator()
-            func start() {
-                guard let next = waiting.next() else { return }
-                group.addTask {
-                    next < tiles.count ? try await piece(tiles.tile(at: next), next, of: address)
-                        : try await height(heights.tile(at: next - tiles.count), next - tiles.count)
-                }
+        var done = 0
+        try await download.gather(all) { next -> (bytes: Int, content: Piece) in
+            if next < tiles.count {
+                let piece = try await download.piece(tiles.tile(at: next), of: address, closeUps: close)
+                return (piece.bytes, .map(piece.map, closeUps: piece.closeUps))
             }
-            for _ in 0..<OpenSources.atOnce { start() }
-            while let piece = try await group.next() {
-                switch piece.content {
-                case .map(let map): parts[piece.index] = map
-                case .heights(let heights): terrain.put(heights, column: piece.index % (area.width * 2), row: piece.index / (area.width * 2))
-                }
-                bytes += piece.bytes
-                guard bytes <= OpenSources.mostBytes else { throw AreaError.tooLarge }
-                done += 1
-                progress(0.85 * Double(done) / Double(all))
-                start()
+            let piece = try await download.height(heights.tile(at: next - tiles.count))
+            return (piece.bytes, .heights(piece.heights))
+        } take: { index, piece in
+            switch piece {
+            case .map(let map, let made):
+                parts[index] = map
+                for (at, content) in made { closeUps[at] = content }
+            case .heights(let found):
+                let at = index - tiles.count
+                terrain.put(found, column: at % (area.width * 2), row: at / (area.width * 2))
             }
+            done += 1
+            progress(0.85 * Double(done) / Double(all))
         }
         var features = parts.flatMap { $0?.features ?? [] }
         guard !features.isEmpty else { throw AreaError.nothingThere }
@@ -130,50 +130,38 @@ struct AreaMaker {
         progress(0.9)
         let maker = MapMaker(rectangles: MapMaker.zooms.map { area.closer($0) },
                              usesFeet: Locale.current.measurementSystem == .us)
-        let file = try maker.file(features, description(parts.flatMap { $0?.towns ?? [] }, features))
+        let description = description(parts.flatMap { $0?.towns ?? [] }, features)
+        let file = try maker.file(features, description)
+        let closeFile = try MapMaker.file([close], description) { _ in closeUps }
         progress(1)
-        return file
+        return (file, closeFile)
     }
 
-    // MARK: Getting it
-
-    private struct Piece: Sendable {
-        enum Content: Sendable { case map(OpenMap), heights([Float]) }
-        var index: Int, bytes: Int, content: Content
-    }
-
-    private func address() async throws -> String {
-        struct Index: Decodable { var tiles: [String] }
-        let answer = Data(try await get(OpenSources.map))
-        guard let address = (try? JSONDecoder().decode(Index.self, from: answer))?.tiles.first else { throw AreaError.unreachable }
-        return address
-    }
-
-    private func piece(_ tile: Tile, _ index: Int, of address: String) async throws -> Piece {
-        let bytes = try await get(address, tile)
-        guard let map = OpenMap(bytes, tile: tile) else { throw AreaError.unreachable }
-        return Piece(index: index, bytes: bytes.count, content: .map(map))
-    }
-
-    private func height(_ tile: Tile, _ index: Int) async throws -> Piece {
-        let bytes = try await get(OpenSources.heights, tile)
-        guard let heights = Terrain.heights(in: bytes) else { throw AreaError.unreachable }
-        return Piece(index: index, bytes: bytes.count, content: .heights(heights))
-    }
-
-    /// Tries three times.
-    private func get(_ address: String, _ tile: Tile? = nil) async throws -> [UInt8] {
-        let text = tile.map {
-            address.replacingOccurrences(of: "{z}", with: "\($0.z)").replacingOccurrences(of: "{x}", with: "\($0.x)")
-                .replacingOccurrences(of: "{y}", with: "\($0.y)")
-        } ?? address
-        guard let url = URL(string: text) else { throw AreaError.unreachable }
-        for pause in [0, 500, 2000] {
-            if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
-            if let content = try? await web.content(of: url) { return [UInt8](content) }
-            try Task.checkCancellation()
+    /// The file of close-ups for a map that has none, over the land of its closest zoom level. No heights are needed.
+    static func closeUps(of map: MapFile, over web: any Web) async throws -> Data {
+        let level = map.rectangles[map.rectangles.count - 1], close = level.closer(MapFile.closeUpZoom)
+        let by = 1 << (MapFile.closeUpZoom - OpenMap.zoom), (x, y) = (close.x / by, close.y / by)
+        let tiles = Rectangle(z: OpenMap.zoom, x: x, y: y, width: (close.x + close.width - 1) / by - x + 1,
+                              height: (close.y + close.height - 1) / by - y + 1)
+        let download = Download(web: web)
+        let address = try await download.address(for: tiles.count)
+        var closeUps = [[UInt8]](repeating: [], count: close.count)
+        try await download.gather(tiles.count) { next in
+            let piece = try await download.piece(tiles.tile(at: next), of: address, closeUps: close)
+            return (bytes: piece.bytes, content: piece.closeUps)
+        } take: { _, made in
+            for (at, content) in made { closeUps[at] = content }
         }
-        throw AreaError.unreachable
+        let info = map.info, bounds = info.bounds
+        let description = MapMaker.Description(
+            name: info.name, region: info.region, made: info.made,
+            bbox: [bounds.south, bounds.west, bounds.north, bounds.east],
+            look: [map.look.place.x, map.look.place.y, map.look.zoom], credits: OpenSources.mapCredits, own: info.isOwn)
+        return try MapMaker.file([close], description) { _ in closeUps }
+    }
+
+    private enum Piece: Sendable {
+        case map(OpenMap, closeUps: [(Int, [UInt8])]), heights([Float])
     }
 
     // MARK: Putting it together
@@ -213,5 +201,78 @@ extension Rectangle {
     func closer(_ zoom: Int) -> Rectangle {
         let by = 1 << (zoom - z)
         return Rectangle(z: zoom, x: x * by, y: y * by, width: width * by, height: height * by)
+    }
+}
+
+/// One download from the map services, within what they allow.
+private struct Download: Sendable {
+    let web: any Web
+
+    /// Where the tiles of the open map are; not even that is asked for when `count` of them are more than one download gets.
+    func address(for count: Int) async throws -> String {
+        guard count <= OpenSources.mostTiles else { throw AreaError.tooLarge }
+        struct Index: Decodable { var tiles: [String] }
+        let answer = Data(try await get(OpenSources.map))
+        guard let address = (try? JSONDecoder().decode(Index.self, from: answer))?.tiles.first else { throw AreaError.unreachable }
+        return address
+    }
+
+    /// Gets `count` pieces, a few at a time, and hands each to `take` as it comes.
+    func gather<Content: Sendable>(_ count: Int,
+                                   _ piece: @escaping @Sendable (Int) async throws -> (bytes: Int, content: Content),
+                                   take: (Int, Content) -> Void) async throws {
+        var bytes = 0
+        try await withThrowingTaskGroup(of: (Int, Int, Content).self) { group in
+            var waiting = (0..<count).makeIterator()
+            func start() {
+                guard let next = waiting.next() else { return }
+                group.addTask {
+                    let got = try await piece(next)
+                    return (next, got.bytes, got.content)
+                }
+            }
+            for _ in 0..<OpenSources.atOnce { start() }
+            while let (index, size, content) = try await group.next() {
+                bytes += size
+                guard bytes <= OpenSources.mostBytes else { throw AreaError.tooLarge }
+                take(index, content)
+                start()
+            }
+        }
+    }
+
+    /// A tile of the open map: what the map shows of it, and the close-ups in `area` that it makes, each with its index
+    /// there. The houses are turned into those at once.
+    func piece(_ tile: Tile, of address: String,
+               closeUps area: Rectangle) async throws -> (bytes: Int, map: OpenMap, closeUps: [(Int, [UInt8])]) {
+        let bytes = try await get(address, tile)
+        guard var map = OpenMap(bytes, tile: tile) else { throw AreaError.unreachable }
+        let by = 1 << (area.z - tile.z), (x, y) = (max(area.x, tile.x * by), max(area.y, tile.y * by))
+        let own = Rectangle(z: area.z, x: x, y: y, width: min(area.x + area.width, (tile.x + 1) * by) - x,
+                            height: min(area.y + area.height, (tile.y + 1) * by) - y)
+        let made = MapMaker.closeUps(of: own, houses: map.takeHouses(), map.features).enumerated()
+            .compactMap { index, content in content.isEmpty ? nil : area.index(of: own.tile(at: index)).map { ($0, content) } }
+        return (bytes.count, map, made)
+    }
+
+    func height(_ tile: Tile) async throws -> (bytes: Int, heights: [Float]) {
+        let bytes = try await get(OpenSources.heights, tile)
+        guard let heights = Terrain.heights(in: bytes) else { throw AreaError.unreachable }
+        return (bytes.count, heights)
+    }
+
+    /// Tries three times.
+    private func get(_ address: String, _ tile: Tile? = nil) async throws -> [UInt8] {
+        let text = tile.map {
+            address.replacingOccurrences(of: "{z}", with: "\($0.z)").replacingOccurrences(of: "{x}", with: "\($0.x)")
+                .replacingOccurrences(of: "{y}", with: "\($0.y)")
+        } ?? address
+        guard let url = URL(string: text) else { throw AreaError.unreachable }
+        for pause in [0, 500, 2000] {
+            if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
+            if let content = try? await web.content(of: url) { return [UInt8](content) }
+            try Task.checkCancellation()
+        }
+        throw AreaError.unreachable
     }
 }

@@ -31,6 +31,10 @@ no network, so it works while iOS has the app awake for a moment only.
   signal.
 - Every tile of a map is complete, also at the map's border, so overlapping maps fit together. In a block a map brings
   only its own tiles, as many bytes as were planned.
+- Every map has close-ups next to it (`<id>.close`, `ShelfMap.hasCloseUps`): the outlines of the houses and the names of
+  the lines at zoom 17, which the watch asks for tile by tile (`tiles`) when somebody looks that close. They are not part
+  of the map: not of its id, its plan or its sizes. The plan says how many maps have them, so that the watch asks again
+  once there are more.
 - A map leaves the watch only when it was removed or replaced by a newer version here. Maps this phone does not know (the app was installed anew)
   stay.
 - `PackingTrial` can find out whether the watch reads packed answers, and packed which way, on answers that do not matter.
@@ -39,13 +43,13 @@ no network, so it works while iOS has the app awake for a moment only.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
   north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.
-- `PretendPhone` (with `WEB`, a folder that keeps what came from the web, and `-make`) is not part of the app: it lets the watch simulator talk to this code
+- `PretendPhone` (with `WEB`, a folder that keeps what came from the web, and `-make`; without `WEB` it has no web at all) is not part of the app: it lets the watch simulator talk to this code
   (`watch/tools/phone_server.py` of the notes repository).
 
 ## Making a map of a place
 
 `MapShelf.make(around:)`, or the watch's request `area`, makes a map of about ten miles by ten in a few seconds, on the
-phone itself (`Sources/Outland/Making`). No server of ours, no account; the two services below learn which tiles are
+phone itself (`Sources/Outland/Making`), with its close-ups. No server of ours, no account; the two services below learn which tiles are
 wanted, nothing else. **The map is named after the place it is of: neither its name nor an address goes into a journal.**
 
 1. `AreaMaker` picks the whole tiles of zoom 12 around the place, two miles or more to every edge in the United States and
@@ -58,10 +62,19 @@ wanted, nothing else. **The map is named after the place it is of: neither its n
 3. `Terrain` reads the pictures (`Inflate` unpacks them) and draws a contour line every 20 m.
 4. `MapMaker` cuts, simplifies and sorts all of it into tiles of at most 4900 bytes, by the rules of the map maker of the
    notes repository (`maps/tools/build_map_pack.py`). A test holds the two together, byte by byte. **Change both.**
+5. The close-ups come from the same tiles of the map (`MapMaker.closeUps`): every ring of the layer `building` that is 5
+   units or larger, as lines of kind 10, so that nothing is drawn along a tile's edge; the longest outlines stay where
+   there is no room. Each tile's houses are turned into bytes while it is read, so that the houses of a city are never held
+   all at once. The Python maker makes none.
+
+A map that has no close-ups (made by an earlier version, or downloaded) gets them by itself once the watch asks for the
+plan: one map at a time, not while a map is being made, from the tiles of the open map only (no heights), within the same
+limits, and after a failure not before ten minutes later.
 
 **Limits of OpenFreeMap for apps** (openfreemap.org/tos, 19 December 2026), kept in `OpenSources`: at most 3000 tiles and
 50 MB for one download, four at a time, each asked for by a person, with a User-Agent that names the app. So nothing here
-may ever fetch a map by itself. Every map shows `OpenSources.credits`.
+may ever fetch a map by itself; the close-ups of a map that a person asked for or downloaded are the one thing fetched
+later. Every map shows `OpenSources.credits`.
 
 It throws an `AreaError` (`unreachable`, `tooLarge`, `nothingThere`, `notKept`) or, stopped, a `CancellationError`. One map
 is made at a time: asking for another place stops the one before, asking for the same one joins it.

@@ -21,6 +21,8 @@ public struct ShelfMap: Equatable, Sendable, Identifiable {
     public var state: State
     /// False when the closest zoom levels did not fit on the watch and come from the phone when they are needed.
     public var isWhole: Bool
+    /// The phone has the outlines of the houses for the watch's closest zoom levels.
+    public var hasCloseUps: Bool
 
     public var id: String { info.id }
 }
@@ -37,7 +39,7 @@ public enum ShelfEvent: Equatable, Sendable {
 ///
 /// `answer` returns within milliseconds and needs no network, so it can run on the link's own queue while iOS has the
 /// app awake only for a moment. Only a map that the watch asks for is made on the side, and the watch goes on asking how
-/// far it is, which keeps the app awake.
+/// far it is, which keeps the app awake; and the close-ups that a map on the shelf lacks.
 public final class MapShelf: Sendable {
     /// No server can have this name, so a request never leaves the phone, whichever app holds the watch.
     public static let host = "outland.invalid"
@@ -78,6 +80,12 @@ public final class MapShelf: Sendable {
         var making: Making?
         /// What the watch has not heard yet.
         var failure: (area: Rectangle, error: AreaError)?
+        /// The files of close-ups, by the id of their map.
+        var close: [String: MapFile] = [:]
+        /// The map whose close-ups are being made, one at a time.
+        var closing: (id: String, task: Task<Void, Never>)?
+        /// When the close-ups of a map last came to nothing.
+        var failed: [String: Date] = [:]
     }
 
     /// One at a time: whoever asks for another place wants that one instead.
@@ -105,7 +113,11 @@ public final class MapShelf: Sendable {
         var state = State()
         if let saved = try? Data(contentsOf: Self.memory(in: folder)),
            let memory = try? JSONDecoder().decode(Memory.self, from: saved) { state.memory = memory }
-        for entry in state.memory.maps { state.files[entry.id] = try? MapFile(Self.file(entry.id, in: folder)) }
+        for entry in state.memory.maps {
+            guard let map = try? MapFile(Self.file(entry.id, in: folder)) else { continue }
+            state.files[entry.id] = map
+            state.close[entry.id] = try? MapFile(Self.closeUps(entry.id, in: folder), isCloseUps: true)
+        }
         state.memory.maps.removeAll { state.files[$0.id] == nil }
         (self.folder, self.room, self.web, self.triesPacking) = (folder, room, web ?? OpenSources.web, triesPacking)
         self.state = Mutex(state)
@@ -119,16 +131,21 @@ public final class MapShelf: Sendable {
             let levels = levels(&state)
             return state.memory.maps.compactMap { entry in
                 guard let file = state.files[entry.id] else { return nil }
+                let close = state.close[entry.id]
+                var info = file.info
+                // A map from elsewhere shows the houses of the open map as well, and has to say so.
+                info.credits += (close?.info.credits ?? []).filter { !file.info.credits.contains($0) }
                 guard let level = levels[entry.id], level > 0 else {
-                    return ShelfMap(info: file.info, isForWatch: entry.isForWatch, state: .onPhone, isWhole: false)
+                    return ShelfMap(info: info, isForWatch: entry.isForWatch, state: .onPhone, isWhole: false,
+                                    hasCloseUps: close != nil)
                 }
                 let wanted = Self.blocks(of: file, &state).through[level - 1]
                 let have = state.memory.watch.blocks[entry.id] ?? 0
                 let here = max(have, state.reached[entry.id] ?? 0)
                 let progress: ShelfMap.State = have >= wanted ? .onWatch
                     : here > 0 || state.reached[entry.id] != nil ? .sending(Double(here) / Double(wanted)) : .waiting
-                return ShelfMap(info: file.info, isForWatch: true, state: progress,
-                                isWhole: level == file.rectangles.count)
+                return ShelfMap(info: info, isForWatch: true, state: progress,
+                                isWhole: level == file.rectangles.count, hasCloseUps: close != nil)
             }
         }
     }
@@ -145,7 +162,8 @@ public final class MapShelf: Sendable {
     @discardableResult
     public func add(_ url: URL) throws(MapError) -> MapInfo { try add(url, isFirst: false) }
 
-    private func add(_ url: URL, isFirst: Bool) throws(MapError) -> MapInfo {
+    /// `closeUps`: its file of close-ups, moved in too, so that both are there at once.
+    private func add(_ url: URL, isFirst: Bool, closeUps: URL? = nil) throws(MapError) -> MapInfo {
         let map = try MapFile(url)
         guard map.isSound else { throw .damaged }
         let id = map.info.id, place = Self.file(id, in: folder)
@@ -156,6 +174,7 @@ public final class MapShelf: Sendable {
             throw .notKept
         }
         let kept = try MapFile(place)
+        let close = closeUps.flatMap { try? install($0, of: id) }
         var older: String?
         change { state in
             state.memory.leaving.remove(id)
@@ -171,8 +190,9 @@ public final class MapShelf: Sendable {
             }
             if isFirst { Self.bring(id, &state) }
             state.files[id] = kept
+            if let close { state.close[id] = close }
         }
-        if let older { try? FileManager.default.removeItem(at: Self.file(older, in: folder)) }
+        if let older { delete(older) }
         return kept.info
     }
 
@@ -182,7 +202,7 @@ public final class MapShelf: Sendable {
             state.memory.maps.removeAll { $0.id == id }
             Self.forget(id, &state)
         }
-        try? FileManager.default.removeItem(at: Self.file(id, in: folder))
+        delete(id)
     }
 
     /// Whether the map belongs on the watch. Without it the phone still hands over what the watch needs on the way.
@@ -292,8 +312,9 @@ public final class MapShelf: Sendable {
                 return Message.Planned(file: file, levels: (0..<level).map { (file.rectangles[$0], through[$0]) },
                                        bytes: (0..<level).reduce(0) { $0 + file.size(ofLevel: $1) })
             }
-            answer = Message.plan(remove: state.memory.leaving.sorted(), maps: maps)
+            answer = Message.plan(remove: state.memory.leaving.sorted(), maps: maps, closeUps: state.close.count)
         }
+        beginCloseUps()
         return answer
     }
 
@@ -315,7 +336,7 @@ public final class MapShelf: Sendable {
         state.withLock { state in
             var room = size - Blocks.header, found: [(Tile, Data)] = []
             for tile in wanted {
-                let content = Self.newest(tile, state.files) ?? Data()
+                let content = Self.newest(tile, tile.z == MapFile.closeUpZoom ? state.close : state.files) ?? Data()
                 room -= content.count + Blocks.tileHeader
                 if room < 0, !found.isEmpty { break }
                 found.append((tile, content))
@@ -366,16 +387,22 @@ public final class MapShelf: Sendable {
     private func run(_ maker: AreaMaker) async throws -> MapInfo {
         let start = Date.now
         do {
-            let file = try await maker.make { [weak self] in self?.isAt($0, maker.area) }
-            let place = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-            defer { try? FileManager.default.removeItem(at: place) }
-            guard (try? file.write(to: place)) != nil, let info = try? add(place, isFirst: true) else { throw AreaError.notKept }
-            tell(.note("Made a map: \(info.bytes / 1000) KB in \(Int(Date.now.timeIntervalSince(start).rounded())) s"))
+            let made = try await maker.make { [weak self] in self?.isAt($0, maker.area) }
+            let place = Self.temporary(), close = Self.temporary()
+            defer {
+                for url in [place, close] { try? FileManager.default.removeItem(at: url) }
+            }
+            // The map counts also when there is no room for its close-ups.
+            let hasClose = (try? made.closeUps.write(to: close)) != nil
+            guard (try? made.map.write(to: place)) != nil,
+                  let info = try? add(place, isFirst: true, closeUps: hasClose ? close : nil) else { throw AreaError.notKept }
+            tell(.note("Made a map: \(info.bytes / 1000) KB in \(Self.seconds(since: start)) s"))
+            tellCloseUps(of: info.id, since: start)
             end(maker.area, nil)
             return info
         } catch {
             let reason = error as? AreaError
-            tell(.note("No map made: \(reason.map { "\($0)" } ?? "stopped") after \(Int(Date.now.timeIntervalSince(start).rounded())) s"))
+            tell(.note("No map made: \(reason.map { "\($0)" } ?? "stopped") after \(Self.seconds(since: start)) s"))
             end(maker.area, reason)
             throw error
         }
@@ -400,7 +427,69 @@ public final class MapShelf: Sendable {
         tell(.changed)
     }
 
+    // MARK: Close-ups
+
+    /// Starts on those of one map that has none: made by an earlier version of the app, or downloaded. Not while a map is
+    /// being made, which needs the same service.
+    private func beginCloseUps() {
+        state.withLock { state in
+            func isDue(_ id: String) -> Bool {
+                state.close[id] == nil && state.failed[id].map { $0.timeIntervalSinceNow < -600 } ?? true
+            }
+            guard state.closing == nil, state.making == nil,
+                  let id = state.memory.maps.first(where: { isDue($0.id) })?.id, let map = state.files[id] else { return }
+            state.closing = (id, Task { await self.makeCloseUps(of: map) })
+        }
+    }
+
+    private func makeCloseUps(of map: MapFile) async {
+        let start = Date.now, id = map.info.id, place = Self.temporary()
+        defer { try? FileManager.default.removeItem(at: place) }
+        do {
+            let file = try await AreaMaker.closeUps(of: map, over: web)
+            guard (try? file.write(to: place)) != nil else { throw AreaError.notKept }
+            try state.withLock { state in
+                // Cancelled when the map was removed meanwhile.
+                try Task.checkCancellation()
+                state.close[id] = try install(place, of: id)
+                state.closing = nil
+            }
+            tellCloseUps(of: id, since: start)
+        } catch {
+            let isStopped = error is CancellationError, failure = error as? AreaError ?? .notKept
+            state.withLock { state in
+                state.closing = nil
+                // Too large it stays: nobody is to download that again and again.
+                if !isStopped { state.failed[id] = failure == .tooLarge ? .distantFuture : .now }
+            }
+            let reason = isStopped ? "stopped" : "\(failure)"
+            tell(.note("No close-ups: \(reason) after \(Self.seconds(since: start)) s"))
+        }
+    }
+
+    private func install(_ file: URL, of id: String) throws -> MapFile {
+        let place = Self.closeUps(id, in: folder)
+        if FileManager.default.fileExists(atPath: place.path) { try FileManager.default.removeItem(at: place) }
+        try FileManager.default.moveItem(at: file, to: place)
+        return try MapFile(place, isCloseUps: true)
+    }
+
+    private func tellCloseUps(of id: String, since start: Date) {
+        let bytes = state.withLock { $0.close[id]?.info.bytes }
+        let seconds = Self.seconds(since: start)
+        tell(.note(bytes.map { "Close-ups: \($0 / 1000) KB in \(seconds) s" } ?? "No close-ups: notKept after \(seconds) s"))
+    }
+
     // MARK: Inside
+
+    private static func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: UUID().uuidString) }
+
+    private static func seconds(since start: Date) -> Int { Int(Date.now.timeIntervalSince(start).rounded()) }
+
+    /// The files of a map that is gone.
+    private func delete(_ id: String) {
+        for file in [Self.file(id, in: folder), Self.closeUps(id, in: folder)] { try? FileManager.default.removeItem(at: file) }
+    }
 
     /// To the watch, before all others: what does not fit is something else then.
     private static func bring(_ id: String, _ state: inout State) {
@@ -453,6 +542,8 @@ public final class MapShelf: Sendable {
     /// The map is gone here, and leaves the watch when it next asks.
     private static func forget(_ id: String, _ state: inout State) {
         (state.files[id], state.blocks[id], state.reached[id]) = (nil, nil, nil)
+        (state.close[id], state.failed[id]) = (nil, nil)
+        if state.closing?.id == id { state.closing?.task.cancel() }
         state.memory.leaving.insert(id)
     }
 
@@ -469,8 +560,11 @@ public final class MapShelf: Sendable {
 
     /// `16.17549.25885,16.17550.25885`
     private static func tiles(_ text: String) -> [Tile]? {
-        let tiles = text.split(separator: ",").prefix(255).map { $0.split(separator: ".").compactMap { UInt16($0) } }
-        guard !tiles.isEmpty, tiles.allSatisfy({ $0.count == 3 && $0[0] <= UInt8.max }) else { return nil }
+        let tiles = text.split(separator: ",").prefix(255).map { $0.split(separator: ".").compactMap { UInt32($0) } }
+        func isTile(_ numbers: [UInt32]) -> Bool {
+            numbers.count == 3 && numbers[0] <= MapFile.closeUpZoom && numbers[1...].allSatisfy { $0 < 1 << numbers[0] }
+        }
+        guard !tiles.isEmpty, tiles.allSatisfy(isTile) else { return nil }
         return tiles.map { Tile(z: Int($0[0]), x: Int($0[1]), y: Int($0[2])) }
     }
 
@@ -492,6 +586,7 @@ public final class MapShelf: Sendable {
         for listener in state.withLock({ Array($0.listeners.values) }) { listener.yield(event) }
     }
 
+    private static func closeUps(_ id: String, in folder: URL) -> URL { folder.appending(path: "\(id).close") }
     private static func memory(in folder: URL) -> URL { folder.appending(path: "shelf.json") }
     private static func file(_ id: String, in folder: URL) -> URL { folder.appending(path: "\(id).outmap") }
 }

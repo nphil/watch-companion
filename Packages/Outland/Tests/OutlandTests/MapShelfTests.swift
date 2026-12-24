@@ -11,13 +11,19 @@ final class Desk {
     private let triesPacking: Bool
 
     init(room: Int = 9_000_000, triesPacking: Bool = false) throws {
-        shelf = try MapShelf(folder: folder, room: room, triesPacking: triesPacking)
+        shelf = try MapShelf(folder: folder, room: room, web: NoWeb(), triesPacking: triesPacking)
         self.triesPacking = triesPacking
     }
 
-    func reopen() throws { shelf = try MapShelf(folder: folder, triesPacking: triesPacking) }
+    func reopen() throws { shelf = try MapShelf(folder: folder, web: NoWeb(), triesPacking: triesPacking) }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
+}
+
+/// Tests never reach the internet.
+struct NoWeb: Web {
+    func content(of url: URL) async throws -> Data { throw URLError(.notConnectedToInternet) }
+    func file(from _: URL, progress _: @escaping @Sendable (Int) -> Void) async throws -> URL { throw URLError(.unsupportedURL) }
 }
 
 struct MapShelfTests {
