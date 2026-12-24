@@ -42,7 +42,10 @@ Linux.
     `LinkOptions.webHosts`; everything else is refused as unknown. Headers and text travel as `WatchObject`, the watch
     apps' own value format. The answer goes out in pieces as large as the watch's own (its message limit minus 38
     bytes): 375 bytes each, as other messages use, would be about ten times slower. The real watch fetched 4.8 MB of
-    maps this way at 7.2 KB/s (2026-12-23).
+    maps this way at 7.2 KB/s (2026-12-23). Now and then an answer hangs for 3 to 8 s, also without any app running; why
+    is not known yet. A piece that the watch confirms after more than 2 s leaves a line in the journal: `Slow answer:
+    5.7 s, there after 5.5 s, sent again 2x`. Late there and sent again: lost on the way. There at once and confirmed
+    late: the watch was busy. `others waiting`: other messages were still on their way when the confirmation came.
     `WebAnswer.packed` sends the content smaller (`Packer`: Base64 letters in six bits instead of eight, wrapped as zlib
     or gzip) with its size before packing in field 5. Which wrapper the watch reads is not known yet; whether it asks for
     packed answers at all is `WebRequest.takesPacked` (field 7).

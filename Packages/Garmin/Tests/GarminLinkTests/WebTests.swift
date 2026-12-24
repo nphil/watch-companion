@@ -51,6 +51,19 @@ struct WebTests {
         #expect(watch.heard.allSatisfy { $0.payload.count + 6 <= 4000 })
     }
 
+    /// The journal says why an answer took long, and nothing about those that did not.
+    @Test func saysWhyAnAnswerWasSlow() {
+        func lines(_ wire: Wire) -> [String] {
+            fetch(wire: wire, answer: .text(String(repeating: "abcdefghij", count: 1000))).events.compactMap {
+                if case .trace(let line, let live) = $0, line.hasPrefix("Slow answer"), live == line { line } else { nil }
+            }
+        }
+        #expect(lines(Wire()).isEmpty)
+        let slow = (1...20).flatMap { lines(Wire(lost: 0.4, seed: $0)) }
+        #expect(!slow.isEmpty)
+        #expect(slow.allSatisfy { $0.contains(/^Slow answer: \d+\.\d s, (there after \d+\.\d s|others waiting), sent again [1-9]\d*x$/) })
+    }
+
     @Test(arguments: Packing.allCases)
     func packsAnAnswer(packing: Packing) throws {
         let long = String(repeating: "Zm9yIHRoZSB3YXRjaA+/", count: 280)

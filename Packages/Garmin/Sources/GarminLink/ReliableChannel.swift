@@ -23,6 +23,11 @@ package struct ReliableChannel: Sendable {
     private var unanswered = 0
     private var repeats = 0  // since the last progress
 
+    /// How often everything unacknowledged was sent again.
+    package private(set) var resends = 0
+    /// When the other side last had everything that was sent.
+    package private(set) var emptied = 0.0
+
     private var expected: UInt8 = 0
     private var received = 0
     private var ackAt: Double?
@@ -83,6 +88,7 @@ package struct ReliableChannel: Sendable {
     package mutating func nextPacket(now: Double) -> [UInt8]? {
         if let due = resendAt, due <= now {
             next = 0
+            resends += 1
             unanswered += 1
             repeats += 1
             timeout = min(timeout * 2, Self.longestTimeout)
@@ -118,5 +124,6 @@ package struct ReliableChannel: Sendable {
         next = max(0, next - count)
         repeats = 0
         resendAt = sent > 0 ? now + timeout : nil
+        if outbox.isEmpty { emptied = now }
     }
 }

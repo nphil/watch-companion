@@ -6,6 +6,8 @@ public struct GarminConversation: WatchConversation {
     private enum Stage { case closed, clearing, registering, greeting, ready }
 
     private static let introductionTime = 20.0
+    /// Seconds the watch may take to confirm a piece of an answer before the journal says why.
+    private static let slow = 2.0
 
     private let phone: Phone
     private let options: LinkOptions
@@ -29,6 +31,10 @@ public struct GarminConversation: WatchConversation {
     /// The watch's own requests whose content it wants to fetch piece by piece, and the newest such content.
     private var transferring: Set<UInt16> = []
     private var transfer: (number: UInt64, bytes: [UInt8]) = (0, [])
+    /// Answers to the watch's web requests: those about to go out, and those it has not confirmed, with the time their last
+    /// piece went out and how often the channel had sent things again by then.
+    private var begun: [UInt16] = []
+    private var unconfirmed: [UInt16: (since: Double, resends: Int)] = [:]
     private var events: [WatchEvent] = []
     /// The abilities the watch listed. No screen needs them yet.
     package private(set) var features: WatchFeatures?
@@ -58,7 +64,7 @@ public struct GarminConversation: WatchConversation {
     public mutating func open(packetSize: Int, now: Double) {
         self.packetSize = packetSize
         (stage, channel, decoder, exchange) = (.clearing, nil, FrameDecoder(), StructuredExchange())
-        (sync, nextSync, transferring) = (nil, nil, [])
+        (sync, nextSync, transferring, begun, unconfirmed) = (nil, nil, [], [], [:])
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
         introductionEnds = now + Self.introductionTime
@@ -117,6 +123,8 @@ public struct GarminConversation: WatchConversation {
                 }
             }
         }
+        for id in begun { unconfirmed[id] = (now, channel?.resends ?? 0) }
+        begun = []
         return channel?.nextPacket(now: now).map { Packet($0) }
     }
 
@@ -226,6 +234,7 @@ public struct GarminConversation: WatchConversation {
     private mutating func sendLarge(_ fields: Fields, answering id: UInt16) {
         let first = exchange.begin(fields.bytes, answering: id, pieceSize: StructuredExchange.largePiece(for: messageLimit))
         send(first.kind, first.payload)
+        if options.isTracing { begun.append(id) }
     }
 
     /// The part of a transfer that the watch asks for (service 7): its number, the place, the most bytes.
@@ -464,7 +473,9 @@ public struct GarminConversation: WatchConversation {
         if kind == .download { perform(try sync?.opened(&reader, now: now) ?? []) }
         if kind == .structuredRequest || kind == .structuredReply, reader.remaining > 0 {
             let receipt = try StructuredExchange.Receipt(&reader)
-            if let more = exchange.nextPiece(of: kind, after: receipt) { send(kind, more) }
+            let more = exchange.nextPiece(of: kind, after: receipt)
+            if kind == .structuredReply { confirmed(receipt.id, hasMore: more != nil, now: now) }
+            if let more { send(kind, more) }
             if kind == .structuredRequest, !receipt.isKept {
                 settings.refused(receipt.id)
                 apps.refused(receipt.id, now: now)
@@ -473,6 +484,17 @@ public struct GarminConversation: WatchConversation {
     }
 
     // MARK: Structured messages
+
+    /// The watch has a piece of an answer. When that took long, the journal says whether the piece was slow to get there
+    /// or the watch slow to say so.
+    private mutating func confirmed(_ id: UInt16, hasMore: Bool, now: Double) {
+        guard let channel, let (since, resends) = unconfirmed[id] else { return }
+        unconfirmed[id] = hasMore ? (now, channel.resends) : nil
+        guard now - since > Self.slow else { return }
+        let arrived = channel.emptied > since ? String(format: "there after %.1f s", channel.emptied - since) : "others waiting"
+        let line = String(format: "Slow answer: %.1f s, ", now - since) + arrived + ", sent again \(channel.resends - resends)x"
+        events.append(.trace(line, live: line))
+    }
 
     /// Returns the number the answer will name.
     @discardableResult
