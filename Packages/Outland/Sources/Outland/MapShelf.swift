@@ -335,7 +335,8 @@ public final class MapShelf: Sendable {
                 return Message.Planned(file: file, levels: (0..<level).map { (file.rectangles[$0], through[$0]) },
                                        bytes: (0..<level).reduce(0) { $0 + file.size(ofLevel: $1) })
             }
-            answer = Message.plan(remove: state.memory.leaving.sorted(), maps: maps,
+            let gone = state.memory.leaving.union(inTheWay(of: maps, &state))
+            answer = Message.plan(remove: gone.sorted(), maps: maps,
                                   routes: routes.map { planRoutes(have: $0, &state) }, closeUps: state.close.count)
         }
         beginCloseUps()
@@ -525,15 +526,14 @@ public final class MapShelf: Sendable {
     /// How many zoom levels of each map belong on the watch: map by map, from far to near, as long as they fit.
     private func levels(_ state: inout State) -> [String: Int] {
         let watch = state.memory.watch
-        // What it holds of maps this phone does not know (the app was installed anew) stays there and takes room.
+        // What it holds of maps this phone does not know stays there and takes room.
         var known = 0
         for (id, count) in watch.blocks {
             guard let file = state.files[id] else { continue }
             let through = Self.blocks(of: file, &state).through
             known += file.rectangles.indices.reduce(0) { through[$1] <= count ? $0 + file.size(ofLevel: $1) : $0 }
         }
-        let strangers = watch.blocks.keys.contains { state.files[$0] == nil && !state.memory.leaving.contains($0) }
-        var left = room - (strangers ? max(0, watch.bytes - known) : 0)
+        var left = room - (hasStrangers(state) ? max(0, watch.bytes - known) : 0)
         var levels: [String: Int] = [:]
         for entry in state.memory.maps where entry.isForWatch {
             guard let file = state.files[entry.id] else { continue }
@@ -547,6 +547,45 @@ public final class MapShelf: Sendable {
             levels[entry.id] = count
         }
         return levels
+    }
+
+    /// The watch holds maps that this phone does not know: the app was installed anew.
+    private func hasStrangers(_ state: State) -> Bool {
+        state.memory.watch.blocks.keys.contains { state.files[$0] == nil && !state.memory.leaving.contains($0) }
+    }
+
+    /// The watch keeps the tiles of a map until it is told to remove it. Where it has more than is planned, because
+    /// another map goes before now, that can leave no room for the plan: such maps have to go, the last in order first,
+    /// and come again as far as they are planned.
+    private func inTheWay(of plan: [Message.Planned], _ state: inout State) -> [String] {
+        let watch = state.memory.watch, planned = Dictionary(plan.map { ($0.file.info.id, $0.bytes) }) { $1 }
+        // Even if none of it were there yet.
+        guard watch.bytes + planned.values.reduce(0, +) > room else { return [] }
+        var strangers = watch.bytes, needed = 0, spare: [(id: String, bytes: Int)] = []
+        for (id, count) in watch.blocks where state.memory.leaving.contains(id) {
+            strangers -= held(count, of: id, &state)
+        }
+        for id in state.memory.maps.map(\.id) where !state.memory.leaving.contains(id) {
+            let bytes = held(watch.blocks[id] ?? 0, of: id, &state), wanted = planned[id] ?? 0
+            strangers -= bytes
+            needed += max(bytes, wanted)
+            if bytes > wanted { spare.append((id, bytes - wanted)) }
+        }
+        // Of a map that was removed here nobody knows the size any more, but it goes anyway.
+        if hasStrangers(state) { needed += max(0, strangers) }
+        var gone: [String] = []
+        while needed > room, let last = spare.popLast() {
+            needed -= last.bytes
+            gone.append(last.id)
+        }
+        return gone
+    }
+
+    /// Bytes in the first blocks of a map; none when its file is gone here.
+    private func held(_ count: Int, of id: String, _ state: inout State) -> Int {
+        guard count > 0, let file = state.files[id] else { return 0 }
+        let blocks = Self.blocks(of: file, &state)
+        return blocks.tiles[..<blocks.starts[min(count, blocks.count)]].reduce(0) { $0 + (file.content(of: $1)?.count ?? 0) }
     }
 
     private static func blocks(of file: MapFile, _ state: inout State) -> Blocks {

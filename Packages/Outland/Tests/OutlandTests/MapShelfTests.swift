@@ -141,6 +141,36 @@ struct MapShelfTests {
         #expect(watch.planned.isEmpty)
     }
 
+    /// The watch keeps a map until it is told to remove it. When a new one needs the room, the last in order makes it.
+    @Test func makesRoomOnAFullWatch() throws {
+        let desk = try Desk(room: 45_000)
+        let first = MadeUpMap(size: { _ in 1000 })
+        let last = MadeUpMap(name: "Last", id: 2, columns: 5000...5001, size: { _ in 1000 })
+        try desk.shelf.add(try first.write())
+        try desk.shelf.add(try last.write())
+        var watch = PretendWatch(desk.shelf)
+        watch.askPlan()
+        watch.load()
+        watch.askPlan()
+        #expect(watch.tiles.count == 40 && watch.removed.isEmpty)
+
+        try desk.shelf.add(try MadeUpMap(name: "New", id: 3, columns: 6000...6001, size: { _ in 1000 }).write())
+        // Asked for where the wearer is, it goes before the others.
+        _ = watch.bytes("area?x=\(6000 * 4 * 255 + 9)&y=\(6470 * 4 * 255 + 9)&app=11")
+        watch.askPlan()
+        #expect(watch.removed == ["00000002"], "the other one is not in the way")
+        #expect(watch.planned.map(\.name) == ["New", "Test", "Last"])
+        #expect(watch.planned.map { $0.levels.map(\.rectangle.z) } == [[14, 15], [14, 15], [14]])
+        watch.tiles = watch.tiles.filter { last.tiles[$0.key] == nil }
+        let before = watch.loaded
+        watch.load()
+        #expect(watch.loaded - before == 24_000 && watch.tiles.count == 44)
+        watch.askPlan()
+        #expect(watch.removed.isEmpty && !desk.shelf.isWaitingForWatch)
+        let hasMore = watch.load(1)
+        #expect(!hasMore)
+    }
+
     /// Maps this phone does not know stay on the watch and take their room.
     @Test func countsStrangersOnTheWatch() throws {
         let desk = try Desk(room: 25_000)
