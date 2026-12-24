@@ -16,22 +16,29 @@ enum WebMessage {
         guard let method = ask.number(2).flatMap({ methods.at($0 &- 1) }), let format = formats.at(ask.number(8) ?? 0)
         else { return nil }
         return WebRequest(id: Int(id), method: method, address: address, headers: headers(ask.data(3) ?? []),
-                          body: ask.data(4) ?? [], format: format, maxBytes: ask.number(5).flatMap { Int(exactly: $0) })
+                          body: ask.data(4) ?? [], format: format, maxBytes: ask.number(5).flatMap { Int(exactly: $0) },
+                          takesPacked: ask.number(7) == 1)
     }
 
     static func answer(_ answer: WebAnswer, to request: WebRequest) -> Fields {
         let (status, code, content): (Status, Int, [UInt8]?) = switch answer {
-        case .text(let text) where text.utf8.count > min(request.maxBytes ?? .max, WatchObject.longestText):
+        case .text(let text) where text.utf8.count > min(request.maxBytes ?? .max, WatchObject.longestText),
+             .packed(let text, _) where text.utf8.count > min(request.maxBytes ?? .max, WatchObject.longestText):
             (.tooLong, 0, nil)
-        case .text(let text): (.ok, 200, WatchObject.text(text).bytes)
+        case .text(let text), .packed(let text, _): (.ok, 200, WatchObject.text(text).bytes)
         case .status(let code), .content(_, let code, _): (.ok, code, nil)
         case .unreachable: (.timedOut, 0, nil)
         }
-        var fields = Fields().with(1, status.rawValue).with(2, UInt64(max(0, code)))
-        if let content { fields = fields.with(3, data: content) }
+        var fields = Fields().with(1, status.rawValue).with(2, UInt64(max(0, code))), unpacked = 0
+        if let content, case .packed(_, let packing) = answer {
+            fields = fields.with(3, data: Packer.pack(content, as: packing))
+            unpacked = content.count
+        } else if let content {
+            fields = fields.with(3, data: content)
+        }
         let format: UInt64 = switch request.format { case .object: 0; case .form: 1; case .text, .raw: 2; case .xml: 3 }
-        // Field 5 is the size before compression: none.
-        return Fields().with(2, Fields().with(2, fields.with(5, 0).with(6, format)))
+        // Field 5 is the size before packing, 0 when it is not packed.
+        return Fields().with(2, Fields().with(2, fields.with(5, UInt64(unpacked)).with(6, format)))
     }
 
     // MARK: The watch's own
@@ -64,7 +71,7 @@ enum WebMessage {
         let (result, status, content, headers): (OwnStatus, Int, [UInt8]?, [String: String]) = switch answer {
         case .content(let bytes, _, _) where bytes.count > request.maxBytes ?? .max: (.tooLong, 0, nil, [:])
         case .content(let bytes, let status, let headers): (.ok, status, bytes, headers)
-        case .text(let text): (.ok, 200, Array(text.utf8), [:])
+        case .text(let text), .packed(let text, _): (.ok, 200, Array(text.utf8), [:])
         case .status(let code): (.ok, code, nil, [:])
         case .unreachable: (.timedOut, 0, nil, [:])
         }

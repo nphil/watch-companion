@@ -245,13 +245,124 @@ struct MapShelfTests {
     }
 }
 
+struct PackingTests {
+    /// Outland on a watch: what it asks, what it can read, and what it says about packed answers.
+    private struct Watch {
+        let shelf: MapShelf
+        var reads: Set<Packing> = []
+        var takesPacked = true
+        var app = 5
+
+        func ask(_ what: String) -> WebAnswer {
+            shelf.answer(WebRequest(id: 1, address: "https://outland.invalid/1/" + what, takesPacked: takesPacked))
+        }
+
+        /// Sends a note, and the one that follows from its answer. What the answer was packed with.
+        @discardableResult
+        func note(_ text: String = "zoom+1x20-20") -> Packing? {
+            guard case .packed(let content, let way) = ask("note?text=\(text)") else { return nil }
+            let bytes = [UInt8](Data(base64Encoded: content)!)
+            #expect(bytes.prefix(2) == [0x4E, 1] && bytes.count == 3)
+            _ = ask(reads.contains(way) ? "note?text=unpacked+\(bytes[2])" : "note?text=error+-400+times+1")
+            return way
+        }
+
+        func plan() { _ = ask("plan?size=5000&have=&used=0&app=\(app)") }
+
+        var packsMaps: Packing? {
+            if case .packed(let text, let way) = ask("block?map=a1b2c3d4&n=0&size=5000"), text.count > 500 { way } else { nil }
+        }
+    }
+
+    private func desk() throws -> Desk {
+        let desk = try Desk()
+        try desk.shelf.add(try MadeUpMap().write())
+        return desk
+    }
+
+    @Test func packsMapsOnceTheWatchHasReadANote() throws {
+        let desk = try desk()
+        var watch = Watch(shelf: desk.shelf, reads: [.zlib])
+        watch.plan()
+        #expect(watch.packsMaps == nil, "never before it is known")
+        #expect(watch.note() == .zlib)
+        #expect(watch.packsMaps == .zlib)
+        #expect(watch.note() == nil, "nothing left to find out")
+        try desk.reopen()
+        watch = Watch(shelf: desk.shelf)
+        #expect(watch.packsMaps == .zlib, "known for good")
+        _ = watch.ask("note?text=error+-104+times+2")
+        #expect(watch.packsMaps == .zlib, "only the phone was away")
+        _ = watch.ask("note?text=error+-403+times+1")
+        #expect(watch.packsMaps == nil, "never again")
+        #expect(watch.note() == nil)
+    }
+
+    @Test func triesTheNextWayAfterARefusal() throws {
+        let desk = try desk()
+        var tried: [Packing?] = []
+        for _ in 0..<4 {
+            let watch = Watch(shelf: desk.shelf, reads: [.smallZlib])
+            watch.plan()
+            tried.append(watch.note())
+            #expect(watch.note() == nil, "one try at a time")
+            try desk.reopen()
+        }
+        #expect(tried == [.zlib, .gzip, .smallZlib, nil])
+        #expect(Watch(shelf: desk.shelf).packsMaps == .smallZlib)
+    }
+
+    /// The app on the watch may be closed before it can say what became of the answer.
+    @Test func givesEachWayThreeTries() throws {
+        let desk = try desk()
+        var tried: [Packing?] = []
+        for _ in 0..<10 {
+            let watch = Watch(shelf: desk.shelf)
+            watch.plan()
+            if case .packed(_, let way) = watch.ask("note?text=map+4B") { tried.append(way) } else { tried.append(nil) }
+            try desk.reopen()
+        }
+        #expect(tried == [.zlib, .zlib, .zlib, .gzip, .gzip, .gzip, .smallZlib, .smallZlib, .smallZlib, nil])
+    }
+
+    @Test func leavesThoseAloneThatCannot() throws {
+        for (takesPacked, app) in [(false, 5), (true, 4)] {
+            let watch = Watch(shelf: try desk().shelf, reads: Set(Packing.allCases), takesPacked: takesPacked, app: app)
+            watch.plan()
+            #expect(watch.note() == nil && watch.packsMaps == nil)
+        }
+    }
+
+    @Test func tellsTheJournal() async throws {
+        let desk = try desk(), watch = Watch(shelf: desk.shelf, reads: [.zlib])
+        var events = desk.shelf.events().makeAsyncIterator(), notes: [String] = []
+        watch.plan()
+        watch.note()
+        while notes.last?.contains("reads packed") != true { if case .note(let text)? = await events.next() { notes.append(text) } }
+        #expect(notes == ["zoom+1x20-20", "The watch asks for packed answers", "unpacked+1", "The watch reads packed answers (zlib)"])
+    }
+
+    /// What an older version of the app wrote down lacks everything about packing.
+    @Test func findsTheMapsOfAnOlderVersion() throws {
+        let desk = try desk(), file = desk.folder.appending(path: "shelf.json")
+        var saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        saved["packing"] = nil
+        var watch = try #require(saved["watch"] as? [String: Any])
+        watch["app"] = nil
+        saved["watch"] = watch
+        try JSONSerialization.data(withJSONObject: saved).write(to: file)
+        try desk.reopen()
+        #expect(desk.shelf.maps.map(\.id) == ["a1b2c3d4"])
+    }
+}
+
 struct MapFileTests {
     /// Written by `maps/tools/build_map_pack.py`, so that the two sides cannot drift apart.
     @Test func readsWhatTheMapMakerWrites() throws {
         let url = try #require(Bundle.module.url(forResource: "tiny", withExtension: "outmap"))
         let map = try MapFile(url)
         #expect(map.isSound && map.info.name == "Tiny" && map.info.region == "Nowhere" && map.info.credits.count == 1)
-        #expect(map.rectangles.map(\.z) == [12, 13, 14, 15, 16])
+        #expect(map.rectangles.map(\.z) == [12, 13, 14, 15])
         #expect(map.look.zoom == 14 && map.route.count > 1)
         let found = map.rectangles.enumerated().flatMap { row, rectangle in
             (0..<rectangle.count).map { rectangle.tile(at: $0) }.filter { map.content(of: $0)?.isEmpty == false }
@@ -344,7 +455,7 @@ struct MapCatalogTests {
     @Test func bringsAMapHome() async throws {
         let desk = try Desk(), url = try #require(Bundle.module.url(forResource: "tiny", withExtension: "outmap"))
         let file = try Data(contentsOf: url)
-        let sha = "c76de12ebc4662c312d03e60efafb8707e97e1b8c90f58b4b1f9b4d432e41eac"
+        let sha = "413cfe27c4a97fd68d7c924140350a8c8a892289907332a8b2caa1e5faf8052f"
         let good = try catalog(entry("Tiny", "Nowhere", sha: sha, bytes: file.count)).maps[0]
         let info = try await desk.shelf.get(good, over: OnePage(data: file))
         #expect(info.name == "Tiny" && desk.shelf.maps.map(\.state) == [.waiting])

@@ -29,9 +29,9 @@ while let line = readLine() {
     case "-watch": shelf.setForWatch(words[1], words[2] == "on"); say("ok")
     default:
         switch shelf.answer(WebRequest(id: 0, address: line)) {
-        case .text(let text): say("200 \(text)")
+        case .text(let text), .packed(let text, _): say("200 \(text)")
         case .status(let status): say("\(status)")
-        case .unreachable: say("0")
+        case .unreachable, .content: say("0")
         }
     }
 }

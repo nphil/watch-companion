@@ -24,6 +24,9 @@ Linux.
     apps' own value format. The answer goes out in pieces as large as the watch's own (its message limit minus 38
     bytes): 375 bytes each, as other messages use, would be about ten times slower. The real watch fetched 4.8 MB of
     maps this way at 7.2 KB/s (2026-12-23).
+    `WebAnswer.packed` sends the content smaller (`Packer`: Base64 letters in six bits instead of eight, wrapped as zlib
+    or gzip) with its size before packing in field 5. Which wrapper the watch reads is not known yet; whether it asks for
+    packed answers at all is `WebRequest.takesPacked` (field 7).
   - The watch's **own requests** (service 2, field 5) come out as `WatchEvent.web` with `Format.raw` when
     `LinkOptions.hasInternet` is on, for the weather and satellite data on `api.gcs.garmin.com` only; its owner's
     contacts, tracking, registrations and logs stay refused. They are passed on as they are, with the watch's own

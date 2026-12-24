@@ -31,6 +31,8 @@ no network, so it works while iOS has the app awake for a moment only.
   only its own tiles, as many bytes as were planned.
 - A map leaves the watch only when it was removed or replaced by a newer version here. Maps this phone does not know (the app was installed anew)
   stay.
+- `PackingTrial` finds out on answers that do not matter whether the watch can read packed ones, and which way; only then
+  are pieces of maps packed (a quarter less on the way). What it finds out comes as `.note` events, for the journal.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
   north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.
@@ -41,5 +43,6 @@ no network, so it works while iOS has the app awake for a moment only.
 ~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/Outland --scratch-path "$CODY_SCRATCH/o"
 ```
 
-`Files/tiny.outmap` is written by the map maker (`maps/tools/build_map_pack.py` of the notes repository) from made-up
-places, so that the two sides cannot drift apart.
+`Files/tiny.outmap` is written by the map maker of the notes repository from made-up places, so that the two sides
+cannot drift apart. Make it again when tiles change, and put its new SHA-256 into the test: `build_map_pack.py
+maps/tools/tiny.geojson --bbox 45.000,10.000,45.010,10.012 --name Tiny --region Nowhere --credit Nobody --out …`

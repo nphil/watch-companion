@@ -49,6 +49,8 @@ public final class MapShelf: Sendable {
         /// Not wanted on the watch any more, but perhaps still there.
         var leaving: Set<String> = []
         var watch = Watch()
+        /// Optional like everything new here: without it in the file the maps must still be found.
+        var packing: PackingTrial?
     }
 
     /// What the watch last said it has.
@@ -57,6 +59,8 @@ public final class MapShelf: Sendable {
         var blocks: [String: Int] = [:]
         var bytes = 0
         var blockSize = 6000
+        /// Outland's build number.
+        var app: Int?
     }
 
     private struct State {
@@ -66,6 +70,9 @@ public final class MapShelf: Sendable {
         /// The furthest block asked for since the last plan.
         var reached: [String: Int] = [:]
         var listeners: [UUID: AsyncStream<ShelfEvent>.Continuation] = [:]
+        /// When an answer was packed to see whether the watch can read it.
+        var triedAt: Date?
+        var hasToldWish = false
     }
 
     private let folder: URL
@@ -189,7 +196,8 @@ public final class MapShelf: Sendable {
         switch path[1] {
         case "plan":
             guard let size, let have = values["have"].flatMap(Self.progress) else { return .status(400) }
-            bytes = plan(have: have, bytes: values["used"].flatMap { Int($0) } ?? 0, size: size)
+            bytes = plan(have: have, bytes: values["used"].flatMap { Int($0) } ?? 0, size: size,
+                         app: values["app"].flatMap { Int($0) })
         case "block":
             guard let size, let map = values["map"], let number = values["n"].flatMap({ Int($0) }) else { return .status(400) }
             bytes = block(number, of: map, size: size)
@@ -201,17 +209,44 @@ public final class MapShelf: Sendable {
         case "note":
             guard let text = values["text"], text.count <= 200, text.allSatisfy(Self.isPlain) else { return .status(400) }
             tell(.note(text))
-            bytes = Message.done
+            return done(with: text, request)
         default:
             bytes = nil
         }
-        return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
+        guard let text = bytes.map({ Data($0).base64EncodedString() }) else { return .status(404) }
+        guard request.takesPacked, text.utf8.count > 500, let way = state.withLock({ $0.memory.packing?.way })
+        else { return .text(text) }
+        return .packed(text, way)
     }
 
-    private func plan(have blocks: [String: Int], bytes: Int, size: Int) -> [UInt8] {
+    /// The answer to a note. Now and then it is packed, to find out whether the watch can read that.
+    private func done(with note: String, _ request: WebRequest) -> WebAnswer {
+        var news: [String] = [], way: Packing?
+        change { state in
+            if !state.hasToldWish {
+                state.hasToldWish = true
+                news.append("The watch \(request.takesPacked ? "asks for" : "does not ask for") packed answers")
+            }
+            var trial = state.memory.packing ?? PackingTrial()
+            if let word = trial.hear(note) { news.append(word) }
+            // Outland says since build 5 what became of it.
+            if request.takesPacked, state.memory.watch.app ?? 0 >= 5, state.triedAt.map({ $0.timeIntervalSinceNow < -600 }) ?? true {
+                way = trial.begin()
+                if way != nil { state.triedAt = Date() }
+            }
+            state.memory.packing = trial
+        }
+        news.forEach { tell(.note($0)) }
+        guard let way, let number = Packing.allCases.firstIndex(of: way) else {
+            return .text(Data(Message.done).base64EncodedString())
+        }
+        return .packed(Data(Message.done + [UInt8(number + 1)]).base64EncodedString(), way)
+    }
+
+    private func plan(have blocks: [String: Int], bytes: Int, size: Int, app: Int?) -> [UInt8] {
         var answer: [UInt8] = []
         change { state in
-            state.memory.watch = Watch(blocks: blocks, bytes: bytes, blockSize: size)
+            state.memory.watch = Watch(blocks: blocks, bytes: bytes, blockSize: size, app: app)
             state.reached = [:]
             state.memory.leaving.formIntersection(blocks.keys)
             let levels = levels(&state)
