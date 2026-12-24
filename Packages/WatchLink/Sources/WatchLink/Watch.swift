@@ -103,6 +103,8 @@ public enum WatchEvent: Equatable, Sendable {
 public enum LinkFailure: Error, Equatable, Sendable {
     /// The watch did not finish the introduction in time.
     case noIntroduction
+    /// The radio took nothing any more, although nobody called the link lost.
+    case blocked
     /// The watch refused to open the conversation, with its own code.
     case refused(UInt8)
     /// The watch ended the conversation, for example because another app took over.

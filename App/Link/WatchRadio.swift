@@ -320,9 +320,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             lastAwake = now
             report(.awake)
         }
-        // Blocked: Core Bluetooth says when it has room again. The second look covers the times it does not.
-        let next = keeper.hasPacket(now: now) ? now + 0.25 : keeper.deadline
-        if let next {
+        // Without room Core Bluetooth says when it has some again; the keeper's looks cover the times it does not.
+        if let next = keeper.deadline {
             alarm.schedule(deadline: .now() + max(0, next - now), leeway: .milliseconds(2))
         } else {
             alarm.schedule(deadline: .distantFuture)
@@ -465,11 +464,13 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             return
         }
         // Before the first write Core Bluetooth can claim to have no room, so the first packet goes out regardless.
-        while !hasWritten || peripheral.canSendWriteWithoutResponse, let packet = keeper.nextPacket(now: Self.now) {
+        while !hasWritten || peripheral.canSendWriteWithoutResponse {
+            guard let packet = keeper.nextPacket(now: Self.now) else { return }
             guard let outbox = outboxes[packet.channel] else { continue }
             hasWritten = true
             peripheral.writeValue(Data(packet.bytes), for: outbox, type: .withoutResponse)
         }
+        keeper.radioIsFull(now: Self.now)
     }
 
     private func obey(_ command: LinkKeeper.Command) {

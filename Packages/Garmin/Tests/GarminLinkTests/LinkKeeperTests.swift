@@ -4,7 +4,7 @@ import WatchLink
 
 /// A phone's Bluetooth in software: it obeys the keeper's commands and tells it what happened.
 private struct Radio {
-    enum Fault { case none, noChannel, dropsAtOnce, silentWatch, refusesWishes, refusesAll }
+    enum Fault { case none, noChannel, dropsAtOnce, silentWatch, refusesWishes, refusesAll, takesOnePacket }
 
     var keeper = LinkKeeper.test()
     var watch = PretendGarmin()
@@ -17,10 +17,15 @@ private struct Radio {
     private(set) var now = 0.0
     private(set) var connections: [Double] = []
     private(set) var refusals = 0
+    /// The radio has no room until then.
+    var isFullUntil = 0.0
+    private(set) var looks = 0
     private(set) var events: [WatchEvent] = []
     private var connectAt: Double?
     private var isConnected = false
     private var wokeAt = 0.0
+    private var sent = 0
+    private var hasRoom: Bool { !(fault == .takesOnePacket && sent > 0) && now >= isFullUntil }
     /// The phone holds a request: a watch that comes near is found.
     var isAsked: Bool { connectAt != nil }
 
@@ -87,18 +92,23 @@ private struct Radio {
         let end = now + seconds
         while true {
             var moved = false
-            while let packet = keeper.nextPacket(now: now) {
+            while hasRoom, let packet = keeper.nextPacket(now: now) {
                 moved = true
+                sent += 1
                 if isConnected, fault != .silentWatch { watch.receive(packet.bytes, now: now) }
+            }
+            if !hasRoom {
+                keeper.radioIsFull(now: now)
+                looks += 1
             }
             while isConnected, let packet = watch.nextPacket(now: now) {
                 moved = true
                 keeper.receive(Packet(packet), now: now)
             }
             events += keeper.takeEvents()
-            if obey() || moved || keeper.hasPacket(now: now) { continue }
+            if obey() || moved || (hasRoom && keeper.hasPacket(now: now)) { continue }
             if let at = connectAt, at <= now, isInRange {
-                (connectAt, isConnected, wokeAt) = (nil, true, now)
+                (connectAt, isConnected, wokeAt, sent) = (nil, true, now, 0)
                 connections.append(now)
                 keeper.connected(now: now)
                 continue
@@ -188,6 +198,43 @@ struct LinkKeeperTests {
         radio.fault = .none
         radio.run(31)
         #expect(radio.keeper.phase == .ready)
+    }
+
+    /// 2026-12-24, 2:09 PM, after an update of the app: the link iOS had kept took one packet and no more, nobody called
+    /// it lost, and the app waited until it was opened anew.
+    @Test func startsOverWhenTheRadioTakesNothing() {
+        var radio = Radio()
+        radio.fault = .takesOnePacket
+        radio.keeper.start()
+        radio.switchBluetooth(on: true)
+        radio.run(5)
+        #expect(radio.keeper.phase == .introducing)
+        radio.fault = .none
+        radio.isFullUntil = 9
+        radio.run(5)
+        #expect(radio.keeper.phase == .ready && radio.connections.count == 1, "a few seconds are nothing")
+
+        radio.fault = .takesOnePacket
+        radio.leave()
+        radio.isInRange = true
+        radio.run(12)
+        #expect(radio.events.contains(.failed(.blocked)))
+        radio.fault = .none
+        radio.run(12)
+        #expect(radio.keeper.phase == .ready)
+        #expect(radio.looks < 200, "it does not spin: \(radio.looks) looks")
+    }
+
+    /// Asleep in between, one look an hour says nothing about the radio.
+    @Test func sleepIsNoStuckRadio() {
+        var keeper = LinkKeeper.test()
+        keeper.start()
+        keeper.radio(isOn: true)
+        keeper.connected(now: 0)
+        keeper.channelsOpened(packetSize: 147, now: 0)
+        _ = keeper.takeCommands()
+        for hour in 1...30 { keeper.radioIsFull(now: Double(hour) * 3600) }
+        #expect(keeper.takeCommands().isEmpty)
     }
 
     @Test func asksAgainWhenTheRequestGotLost() {

@@ -35,6 +35,8 @@ public struct LinkKeeper: Sendable {
     private static let delays = [0, 1, 3, 10, 30, 120, 600.0]
     /// The most failures whose pause the app stays awake for. A bad signal never counts for more.
     private static let fewFailures = 4
+    /// Seconds between two looks at a radio without room, and how many it gets: ten seconds of the app being awake.
+    private static let look = 0.25, mostLooks = 40
 
     public private(set) var phase = Phase.idle
 
@@ -51,6 +53,8 @@ public struct LinkKeeper: Sendable {
     private var readySince: Double?
     /// We asked for the coming loss ourselves.
     private var isRestarting = false
+    /// The radio has no room: how often that was so, and when to look again.
+    private var blocked: (looks: Int, next: Double)?
     private var failures = 0
     private var conversation: (any WatchConversation)?
     private var leftover: (any Sendable)?
@@ -253,6 +257,7 @@ public struct LinkKeeper: Sendable {
 
     /// Call until nil whenever the radio has room, after every report, and at `deadline`.
     public mutating func nextPacket(now: Double) -> Packet? {
+        blocked = nil
         if let end = openingEnds, end <= now {
             openingEnds = nil
             commands.append(.disconnect)
@@ -262,7 +267,18 @@ public struct LinkKeeper: Sendable {
         return conversation?.nextPacket(now: now)
     }
 
-    public var deadline: Double? { openingEnds ?? retryAt ?? conversation?.deadline }
+    /// Call instead of `nextPacket` when the radio has no room. Usually that is over in a moment. But iOS can hand over a
+    /// link that never has room again, as on 2026-12-24 after an update of the app, and does not call it lost.
+    public mutating func radioIsFull(now: Double) {
+        if let blocked, now < blocked.next { return }
+        let looks = (blocked?.looks ?? 0) + 1
+        blocked = looks < Self.mostLooks ? (looks, now + Self.look) : nil
+        guard blocked == nil else { return }
+        events.append(.failed(.blocked))
+        commands.append(.disconnect)
+    }
+
+    public var deadline: Double? { blocked?.next ?? openingEnds ?? retryAt ?? conversation?.deadline }
 
     public mutating func takeCommands() -> [Command] {
         defer { commands.removeAll() }
@@ -295,7 +311,7 @@ public struct LinkKeeper: Sendable {
             events += conversation.installing.map { .apps(.failed(id: $0, .interrupted)) }
             events += conversation.sendingFiles.map { .file(.failed(id: $0, .interrupted)) }
         }
-        (conversation, openingEnds, retryAt, readySince) = (nil, nil, nil, nil)
+        (conversation, openingEnds, retryAt, readySince, blocked) = (nil, nil, nil, nil, nil)
     }
 
     private mutating func collect(now: Double) {
