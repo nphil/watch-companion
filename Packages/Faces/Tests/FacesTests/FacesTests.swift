@@ -207,6 +207,8 @@ struct FaceShelfTests {
         #expect(shelf.choices(for: digits).slots[slot.id] == "event")
         for slot in shelf.designs.flatMap(\.slots) {
             #expect(!slot.name.isEmpty && !FaceShelf.values(of: slot).isEmpty)
+            #expect(FaceValue.grouped(FaceShelf.values(of: slot)).flatMap(\.words).count
+                == FaceShelf.values(of: slot).filter { $0 != "none" }.count)
             #expect(!FaceShelf.values(of: slot).contains { $0.hasPrefix("home") })
         }
     }

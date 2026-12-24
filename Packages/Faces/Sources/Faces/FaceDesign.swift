@@ -101,6 +101,11 @@ public enum FaceValue {
     /// Its name for people. Nil for a value this app has nothing for yet, or does not know: it is not offered.
     public static func title(_ word: String) -> String? { titles[word] }
 
+    /// These words in the groups people look for them in. `none` is in no group.
+    public static func grouped(_ words: [String]) -> [(name: String, words: [String])] {
+        groups.map { group in (group.name, group.values.map(\.key).filter(words.contains)) }.filter { !$0.words.isEmpty }
+    }
+
     /// The watch's words for values of the home, one for each place it has for them.
     static let homeWords = (1...8).map { "home\($0)" }
 
@@ -109,13 +114,16 @@ public enum FaceValue {
     public static func home(_ id: String) -> String { "home:" + id }
     public static func homeID(_ word: String) -> String? { word.hasPrefix("home:") ? String(word.dropFirst(5)) : nil }
 
-    private static let titles = [
-        "none": "Nothing", "pulse": "Heart rate", "energy": "Energy", "stress": "Stress", "steps": "Steps",
-        "floors": "Floors", "calories": "Calories", "distance": "Distance", "recovery": "Recovery",
-        "battery": "Battery", "days": "Days left", "solar": "Solar", "altitude": "Elevation", "climb": "Climb",
-        "pressure": "Pressure", "date": "Date", "weekday": "Weekday", "day": "Day", "month": "Month", "week": "Week",
-        "seconds": "Seconds", "ampm": "AM or PM", "sunrise": "Sunrise", "sunset": "Sunset", "sun": "Next sunrise or sunset",
-        "light": "Daylight left", "weather": "Weather", "temperature": "Temperature", "rain": "Rain", "wind": "Wind",
-        "event": "Next event", "messages": "Messages", "alarms": "Alarms", "moon": "Moon", "zone": "Second city",
+    private static let groups: [(name: String, values: KeyValuePairs<String, String>)] = [
+        ("Body", ["pulse": "Heart rate", "energy": "Energy", "stress": "Stress", "steps": "Steps", "floors": "Floors",
+                  "calories": "Calories", "distance": "Distance", "recovery": "Recovery"]),
+        ("Day", ["event": "Next event", "date": "Date", "weekday": "Weekday", "day": "Day", "month": "Month", "week": "Week",
+                 "seconds": "Seconds", "ampm": "AM or PM", "zone": "Second city", "sun": "Next sunrise or sunset",
+                 "sunrise": "Sunrise", "sunset": "Sunset", "light": "Daylight left", "moon": "Moon"]),
+        ("Weather", ["weather": "Weather", "temperature": "Temperature", "rain": "Rain", "wind": "Wind"]),
+        ("Outdoors", ["altitude": "Elevation", "climb": "Climb", "pressure": "Pressure"]),
+        ("Watch", ["battery": "Battery", "days": "Days left", "solar": "Solar", "messages": "Messages", "alarms": "Alarms"]),
     ]
+    private static let titles = Dictionary(uniqueKeysWithValues: groups.flatMap { $0.values.map { ($0.key, $0.value) } })
+        .merging(["none": "Nothing"]) { $1 }
 }

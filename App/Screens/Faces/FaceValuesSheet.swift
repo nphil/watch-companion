@@ -12,20 +12,12 @@ struct FaceValuesSheet: View {
     var body: some View {
         let order: FaceOrder = book.faces.order(design, minute: book.now)
         let chosen: String? = book.faces.choices(for: design).slots[slot.id]
-        ScrollView {
-            VStack(spacing: 0) {
-                Text(slot.name).font(.head(20)).foregroundStyle(Color.ink).titleSize()
-                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    .padding(.bottom, 14)
-                list(chosen)
-                if slot.takesHome, book.watch.home != .notSetUp { homeList(chosen) }
-            }
-            .padding(.horizontal, 16).padding(.top, 26).padding(.bottom, 24)
-            .buttonStyle(PressStyle())
-            .sensoryFeedback(.selection, trigger: chosen)
+        ScrollViewReader { reader in
+            ScrollView { content(chosen) }
+                // The picture of the values of the home shows the end of the list.
+                .defaultScrollAnchor(Show.asked.page == "facehome" ? .bottom : nil)
+                .onAppear { if Show.asked.page != "facehome" { reader.scrollTo(chosen, anchor: .center) } }
         }
-        // The picture of the values of the home shows the end of the list.
-        .defaultScrollAnchor(Show.asked.page == "facehome" ? .bottom : nil)
         .background(Color.ground)
         .task { await book.readHomeValues() }
         .task(id: order.data) {
@@ -34,9 +26,33 @@ struct FaceValuesSheet: View {
         }
     }
 
-    private func list(_ chosen: String?) -> some View {
+    private func content(_ chosen: String?) -> some View {
+        let words: [String] = words(chosen)
+        return VStack(spacing: 0) {
+            Text(slot.name).font(.head(20)).foregroundStyle(Color.ink).titleSize()
+                .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            ForEach(FaceValue.grouped(words), id: \.name) { group in
+                title(group.name)
+                list(group.words, chosen)
+            }
+            if slot.takesHome, book.watch.home != .notSetUp { homeList(chosen) }
+            if words.contains("none") { list(["none"], chosen).padding(.top, 24) }
+        }
+        .padding(.horizontal, 16).padding(.top, 26).padding(.bottom, 24)
+        .buttonStyle(PressStyle())
+        .sensoryFeedback(.selection, trigger: chosen)
+    }
+
+    /// Quieter than a `SectionTitle`: the sheet's own title is that large.
+    private func title(_ group: String) -> some View {
+        Text(group).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Color.ink2)
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            .padding(.leading, 16).padding(.top, 22).padding(.bottom, 8)
+    }
+
+    private func list(_ words: [String], _ chosen: String?) -> some View {
         Card(inset: 16) {
-            ForEach(words(chosen), id: \.self) { word in
+            ForEach(words, id: \.self) { word in
                 row(word, FaceValue.title(word) ?? "", reading: readings[word], isChosen: word == chosen)
             }
         }
@@ -46,7 +62,7 @@ struct FaceValuesSheet: View {
     @ViewBuilder
     private func homeList(_ chosen: String?) -> some View {
         if let values: [FaceHome] = book.faces.home {
-            SectionTitle("Home Assistant")
+            title("Home Assistant")
             Card(inset: 16) {
                 ForEach(values) { value in
                     let word: String = FaceValue.home(value.id)
@@ -55,7 +71,7 @@ struct FaceValuesSheet: View {
                 if values.isEmpty { chooseThere }
             }
         } else if book.faces.isHomeSilent {
-            SectionTitle("Home Assistant")
+            title("Home Assistant")
             Card(inset: 16) {
                 Text("No answer").foregroundStyle(Color.ink2)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading).padding(.horizontal, 16)
@@ -95,6 +111,7 @@ struct FaceValuesSheet: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 60).contentShape(.rect)
         }
+        .id(word)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
