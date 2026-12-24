@@ -31,10 +31,13 @@ struct HeartGlance: View {
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
+            // Never three rows: the circle has room for two.
             VStack(spacing: 0) {
-                Image(systemName: "heart.fill").font(.system(size: 11)).widgetAccentable()
+                HStack(spacing: 2) {
+                    Image(systemName: "heart.fill").font(.system(size: stamp == nil ? 11 : 8)).widgetAccentable()
+                    if let stamp { Text(stamp).font(.system(size: 10, weight: .medium)).opacity(0.8) }
+                }
                 Text("\(reading.value)").font(.figure(22, .semibold)).privacySensitive()
-                if let stamp { Text(stamp).font(.system(size: 9, weight: .medium)).opacity(0.8) }
             }
             .lineLimit(1).minimumScaleFactor(0.7).padding(6)
         }

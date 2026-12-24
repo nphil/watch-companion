@@ -225,7 +225,7 @@
       default: {
         const h = /^home[1-8]$/.test(word) && D.home && D.home[+word[4] - 1];
         if (!h) return out('--', '--', '');
-        return out(h.name + ' ' + h.value, h.name, h.value, h.name, h.value, [h.value, h.name]);
+        return Object.assign(out(h.name + ' ' + h.value, h.name, h.value, h.name, h.value, [h.value, h.name]), { brief: h.value });
       }
     }
   }
@@ -306,8 +306,24 @@
       cv.rect(x + i, y + j, w, h, c);
   }
   /** the string of a text or time element: several values joined with a space. */
-  function words(refs, form, ctx) {
-    return refs.map((ref) => (isText(ref) ? ref.text : value(ref, ctx)[form])).filter((s) => s !== '').join(' ');
+  /** a `head` with no `sub` row of the same values under it: the name of a house entry has no row of its own there */
+  const alone = (e, elements) => e.form === 'head' && !elements.some((o) => o.draw === 'text' && o.form === 'sub' && String(o.of) === String(e.of));
+  /**
+   * What a text element says, before cutting: several values joined with a space. Where name and state of a house entry
+   * share the line (a `line`, or a head that is alone), one too long for its place goes by its state.
+   */
+  function written(font, e, refs, ctx, lone) {
+    const form = e.form || 'line', say = (brief) => {
+      const s = refs.map((ref) => {
+        if (isText(ref)) return ref.text;
+        const v = value(ref, ctx);
+        if (v.brief === undefined || !(form === 'line' || lone)) return v[form];
+        return brief ? v.brief : v.line;
+      }).filter((word) => word !== '').join(' ');
+      return e.caps ? s.toUpperCase() : s;
+    };
+    const full = say(false);
+    return e.fit && textWidth(font, full) > e.fit ? say(true) : full;
   }
   function fitted(font, s, max, fallback) {
     if (!max || textWidth(font, s) <= max) return s;
@@ -370,7 +386,7 @@
     text(cv, e, ctx, c, grow, r) {
       const font = ctx.fonts[e.font], form = e.form || 'line';
       const fallback = form === 'small' && r.refs.length === 1 && !isText(r.refs[0]) ? value(r.refs[0], ctx).short : undefined;
-      const said = words(r.refs, form, ctx), s = fitted(font, e.caps ? said.toUpperCase() : said, e.fit, fallback);
+      const s = fitted(font, written(font, e, r.refs, ctx, r.lone), e.fit, fallback);
       const w = textWidth(font, s), [ax, ay] = e.at;
       const x = e.align === 'left' ? ax : e.align === 'right' ? ax - w : ax - Math.floor(w / 2), y = ay - Math.floor(font.lineHeight / 2);
       r.box = [x, y + 4, w, font.lineHeight - 8];
@@ -644,6 +660,7 @@
     for (const r of resolve(design, choices)) {
       const e = r.el;
       if (!visibleNow(e.when, ctx)) continue;
+      r.lone = alone(e, design.whole || design.elements);        // `whole`: all of them, when only some are drawn
       const c = e.paper ? PAPER : INK;
       if (e.low && low) {
         const [x, y] = e.at, pct = Math.round(data.battery), font = ctx.fonts[e.font || 's'], s = pct + '%';
@@ -849,7 +866,7 @@
   }
 
   globalThis.FaceEngine = {
-    render, encode, values, answer, check, resolve, value,
+    render, encode, values, answer, check, resolve, value, written, alone,
     VALUES, ICONS, textWidth,
     /** the icon a value brings with it, if it has one */
     symbol: (word) => SYMBOL[word],
