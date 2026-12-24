@@ -9,7 +9,8 @@ import WatchLink
 //
 // Each line of input is an address the watch asked for; the answer is one line, the status and the text. A line that
 // starts with a dash does what a person does in the app: `-maps`, `-add <map file>`, `-remove <id>`,
-// `-watch <id> on|off`, `-make <latitude> <longitude>`. ROOM in the environment makes the watch smaller, WEB names a folder
+// `-watch <id> on|off`, `-make <latitude> <longitude>`, `-route <file>` (a route as JSON; its id is the file's name
+// without ending), `-routes`, `-unroute <id>`. ROOM in the environment makes the watch smaller, WEB names a folder
 // that keeps what maps are made from; without it there is no web, so that no test reaches the internet by itself.
 func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
 let arguments = CommandLine.arguments.dropFirst()
@@ -28,6 +29,15 @@ while let line = readLine() {
     let words = line.split(separator: " ").map(String.init)
     switch words.first {
     case "-maps": say(shelf.maps.map { "\($0.id) \($0.info.name) \($0.state) whole=\($0.isWhole) close=\($0.hasCloseUps)" }.joined(separator: "; "))
+    case "-routes": say(shelf.routes.map { "\($0.id) \($0.name) \($0.state)" }.joined(separator: "; "))
+    case "-route":
+        do {
+            let file = URL(filePath: words.dropFirst().joined(separator: " "))
+            let route = try JSONDecoder().decode(Route.self, from: Data(contentsOf: file))
+            await shelf.addRoute(route, id: file.deletingPathExtension().lastPathComponent)
+            say("ok")
+        } catch { say("no route: \(error)") }
+    case "-unroute": shelf.removeRoute(words.dropFirst().joined(separator: " ")); say("ok")
     case "-add": try add(words[1]); say("ok")
     case "-remove": shelf.remove(words[1]); say("ok")
     case "-watch": shelf.setForWatch(words[1], words[2] == "on"); say("ok")

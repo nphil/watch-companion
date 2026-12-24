@@ -34,8 +34,8 @@ public enum ShelfEvent: Equatable, Sendable {
     case note(String)
 }
 
-/// The maps on the phone, and the phone's answers to Outland on the watch (`watch/outland/PHONE.md` of the notes
-/// repository). One instance per app.
+/// The maps and routes on the phone, and the phone's answers to Outland on the watch (`watch/outland/PHONE.md` of the
+/// notes repository). One instance per app.
 ///
 /// `answer` returns within milliseconds and needs no network, so it can run on the link's own queue while iOS has the
 /// app awake only for a moment. Only a map that the watch asks for is made on the side, and the watch goes on asking how
@@ -47,7 +47,7 @@ public final class MapShelf: Sendable {
     static let sizes = 1000...30_000
 
     /// What the shelf remembers between launches.
-    private struct Memory: Codable {
+    struct Memory: Codable {
         struct Entry: Codable { var id: String, isForWatch: Bool }
         var maps: [Entry] = []
         /// Not wanted on the watch any more, but perhaps still there.
@@ -55,6 +55,10 @@ public final class MapShelf: Sendable {
         var watch = Watch()
         /// Optional like everything new here: without it in the file the maps must still be found.
         var trial: PackingTrial?
+        /// Newest first.
+        var routes: [RouteShelf.Entry]?
+        /// Routes, by their content, that are not wanted on the watch any more, but perhaps still there.
+        var leavingRoutes: Set<String>?
     }
 
     /// What the watch last said it has.
@@ -65,10 +69,14 @@ public final class MapShelf: Sendable {
         var blockSize = 6000
         /// Outland's build number.
         var app: Int?
+        /// Finished pieces per route.
+        var routes: [String: Int]?
+        var hasAsked: Bool?
     }
 
-    private struct State {
+    struct State {
         var memory = Memory()
+        var routes = RouteShelf()
         var files: [String: MapFile] = [:]
         var blocks: [String: (size: Int, blocks: Blocks)] = [:]
         /// The furthest block asked for since the last plan.
@@ -89,21 +97,21 @@ public final class MapShelf: Sendable {
     }
 
     /// One at a time: whoever asks for another place wants that one instead.
-    private struct Making {
+    struct Making {
         var area: Rectangle
         var task: Task<MapInfo, any Error>
         var listeners: [@Sendable (Double) -> Void]
         var share = 0.0
     }
 
-    private let folder: URL
+    let folder: URL
     private let web: any Web
     /// What the maps may take on the watch.
     private let room: Int
     private let triesPacking: Bool
-    private let state: Mutex<State>
+    let state: Mutex<State>
 
-    /// Opens the shelf. A map whose file is gone or damaged is left out.
+    /// Opens the shelf. A map or route whose file is gone or damaged is left out.
     ///
     /// The watch gives an app 10 MB: 9 for maps, the rest for pieces fetched on the way. `web` is where maps are made from.
     /// `triesPacking` lets it find out on the real watch whether that reads packed answers (`PackingTrial`): only when its
@@ -119,8 +127,10 @@ public final class MapShelf: Sendable {
             state.close[entry.id] = try? MapFile(Self.closeUps(entry.id, in: folder), isCloseUps: true)
         }
         state.memory.maps.removeAll { state.files[$0.id] == nil }
+        Self.loadRoutes(&state, in: folder)
         (self.folder, self.room, self.web, self.triesPacking) = (folder, room, web ?? OpenSources.web, triesPacking)
         self.state = Mutex(state)
+        beginRouteWork()
     }
 
     // MARK: What the screens ask for
@@ -150,10 +160,11 @@ public final class MapShelf: Sendable {
         }
     }
 
-    /// Something waits for the watch to ask: a map to load or to delete. A good moment to open Outland there.
+    /// Something waits for the watch to ask: a map or route to load or to delete. A good moment to open Outland there.
     public var isWaitingForWatch: Bool {
-        maps.contains { $0.state != .onWatch && $0.state != .onPhone } || state.withLock { state in
-            state.memory.leaving.contains { state.memory.watch.blocks[$0] != nil }
+        let routes = routes
+        return maps.contains { $0.state != .onWatch && $0.state != .onPhone } || state.withLock { state in
+            state.memory.leaving.contains { state.memory.watch.blocks[$0] != nil } || Self.areRoutesWaiting(routes, state)
         }
     }
 
@@ -179,30 +190,37 @@ public final class MapShelf: Sendable {
         change { state in
             state.memory.leaving.remove(id)
             if !state.memory.maps.contains(where: { $0.id == id }) {
+                var changed = [kept]
                 if let index = state.memory.maps.firstIndex(where: { state.files[$0.id]?.info.isSameArea(as: kept.info) == true }) {
                     let before = state.memory.maps[index].id
                     state.memory.maps[index].id = id
+                    changed += [state.files[before]].compactMap { $0 }
                     Self.forget(before, &state)
                     older = before
                 } else {
                     state.memory.maps.append(.init(id: id, isForWatch: true))
                 }
+                Self.mapsChanged(changed, &state)
             }
             if isFirst { Self.bring(id, &state) }
             state.files[id] = kept
             if let close { state.close[id] = close }
         }
         if let older { delete(older) }
+        beginRouteWork()
         return kept.info
     }
 
     /// Deletes a map here, and on the watch when it next asks.
     public func remove(_ id: String) {
         change { state in
+            let changed = [state.files[id]].compactMap { $0 }
             state.memory.maps.removeAll { $0.id == id }
             Self.forget(id, &state)
+            Self.mapsChanged(changed, &state)
         }
         delete(id)
+        beginRouteWork()
     }
 
     /// Whether the map belongs on the watch. Without it the phone still hands over what the watch needs on the way.
@@ -249,8 +267,9 @@ public final class MapShelf: Sendable {
         let bytes: [UInt8]?
         switch path[1] {
         case "plan":
-            guard let size, let have = values["have"].flatMap(Self.progress) else { return .status(400) }
-            bytes = plan(have: have, bytes: values["used"].flatMap { Int($0) } ?? 0, size: size,
+            let routes = values["routes"].map(Self.progress)
+            guard let size, let have = values["have"].flatMap(Self.progress), routes != .some(nil) else { return .status(400) }
+            bytes = plan(have: have, routes: routes ?? nil, bytes: values["used"].flatMap { Int($0) } ?? 0, size: size,
                          app: values["app"].flatMap { Int($0) })
         case "block":
             guard let size, let map = values["map"], let number = values["n"].flatMap({ Int($0) }) else { return .status(400) }
@@ -263,7 +282,8 @@ public final class MapShelf: Sendable {
                   (0..<Int(MapPlace.around)).contains(x), (0..<Int(MapPlace.around)).contains(y) else { return .status(400) }
             bytes = Message.area(area(around: Point(Double(x), Double(y))))
         case "route":
-            bytes = state.withLock { $0.files[values["map"] ?? ""].flatMap { Message.route($0.route) } }
+            guard let size, let id = values["id"], let number = values["n"].flatMap({ Int($0) }) else { return .status(400) }
+            bytes = routeAnswer(id, from: number, size: size)
         case "note":
             guard let text = values["text"], text.count <= 200, text.allSatisfy(Self.isPlain) else { return .status(400) }
             tell(.note(text))
@@ -299,11 +319,14 @@ public final class MapShelf: Sendable {
         return .packed(Data(Message.done + [PackingTrial.number(of: way)]).base64EncodedString(), way)
     }
 
-    private func plan(have blocks: [String: Int], bytes: Int, size: Int, app: Int?) -> [UInt8] {
+    /// `routes`: nil when the watch says nothing about them, which one of an older Outland does not.
+    private func plan(have blocks: [String: Int], routes: [String: Int]?, bytes: Int, size: Int, app: Int?) -> [UInt8] {
         var answer: [UInt8] = []
         change { state in
-            state.memory.watch = Watch(blocks: blocks, bytes: bytes, blockSize: size, app: app)
+            state.memory.watch = Watch(blocks: blocks, bytes: bytes, blockSize: size, app: app, routes: routes,
+                                       hasAsked: true)
             state.reached = [:]
+            state.routes.reached = [:]
             state.memory.leaving.formIntersection(blocks.keys)
             let levels = levels(&state)
             let maps = state.memory.maps.compactMap { entry -> Message.Planned? in
@@ -312,7 +335,8 @@ public final class MapShelf: Sendable {
                 return Message.Planned(file: file, levels: (0..<level).map { (file.rectangles[$0], through[$0]) },
                                        bytes: (0..<level).reduce(0) { $0 + file.size(ofLevel: $1) })
             }
-            answer = Message.plan(remove: state.memory.leaving.sorted(), maps: maps, closeUps: state.close.count)
+            answer = Message.plan(remove: state.memory.leaving.sorted(), maps: maps,
+                                  routes: routes.map { planRoutes(have: $0, &state) }, closeUps: state.close.count)
         }
         beginCloseUps()
         return answer
@@ -482,7 +506,7 @@ public final class MapShelf: Sendable {
 
     // MARK: Inside
 
-    private static func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: UUID().uuidString) }
+    static func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: UUID().uuidString) }
 
     private static func seconds(since start: Date) -> Int { Int(Date.now.timeIntervalSince(start).rounded()) }
 
@@ -534,7 +558,7 @@ public final class MapShelf: Sendable {
     }
 
     /// Every map shows a tile completely, so any will do; the newest knows most.
-    private static func newest(_ tile: Tile, _ files: [String: MapFile]) -> Data? {
+    static func newest(_ tile: Tile, _ files: [String: MapFile]) -> Data? {
         let found = files.values.compactMap { file in file.content(of: tile).map { (info: file.info, content: $0) } }
         return found.max { ($0.info.made, $0.info.id) < ($1.info.made, $1.info.id) }?.content
     }
@@ -572,7 +596,7 @@ public final class MapShelf: Sendable {
         character.isASCII && (character.isLetter || character.isNumber || " +.,:=-_".contains(character))
     }
 
-    private func change(_ body: (inout State) -> Void) {
+    func change(_ body: (inout State) -> Void) {
         let saved = state.withLock { state in
             body(&state)
             return try? JSONEncoder().encode(state.memory)
@@ -582,7 +606,7 @@ public final class MapShelf: Sendable {
         tell(.changed)
     }
 
-    private func tell(_ event: ShelfEvent) {
+    func tell(_ event: ShelfEvent) {
         for listener in state.withLock({ Array($0.listeners.values) }) { listener.yield(event) }
     }
 

@@ -67,7 +67,6 @@ struct MapFile: Sendable {
     let rectangles: [Rectangle]
     /// Where to look first.
     let look: (place: Place, zoom: Int)
-    let route: [Place]
 
     static let closestZoom = 16
     /// The one zoom level of a file of close-ups.
@@ -83,8 +82,7 @@ struct MapFile: Sendable {
     private let before: [Int]
 
     private struct Description: Decodable {
-        struct Route: Decodable { var points: [Int] }
-        var name: String, region: String?, made: String, bbox: [Double], look: [Int], credits: [String], route: Route?
+        var name: String, region: String?, made: String, bbox: [Double], look: [Int], credits: [String]
         var own: Bool?
     }
 
@@ -121,11 +119,9 @@ struct MapFile: Sendable {
             bytes: data.count,
             bounds: MapBounds(south: text.bbox[0], west: text.bbox[1], north: text.bbox[2], east: text.bbox[3]),
             credits: text.credits, isOwn: text.own ?? false)
-        let points = text.route?.points ?? []
-        guard (text.look[..<2] + points).allSatisfy(Self.everywhere.contains), (1...Self.closestZoom).contains(text.look[2])
+        guard text.look[..<2].allSatisfy(Self.everywhere.contains), (1...Self.closestZoom).contains(text.look[2])
         else { throw .damaged }
         look = (Place(x: text.look[0], y: text.look[1]), text.look[2])
-        route = stride(from: 0, to: points.count - 1, by: 2).map { Place(x: points[$0], y: points[$0 + 1]) }
     }
 
     /// The directory only ever goes forward. Worth asking once, when the file is new.

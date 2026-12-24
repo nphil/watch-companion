@@ -9,6 +9,12 @@ enum Message {
         var bytes: Int
     }
 
+    /// The routes of a plan: what to remove by content, and what belongs on the watch.
+    struct Routes {
+        var remove: [String]
+        var planned: [(key: String, content: String, pieces: Int)]
+    }
+
     static let done: [UInt8] = start("N")
 
     /// What became of the map that the watch asked for.
@@ -27,11 +33,10 @@ enum Message {
         return start("A") + state
     }
 
-    /// `closeUps`: how many maps have them.
-    static func plan(remove: [String], maps: [Planned], closeUps: Int) -> [UInt8] {
+    /// `routes`: nil for a watch that did not ask about them. `closeUps`: how many maps have them.
+    static func plan(remove: [String], maps: [Planned], routes: Routes?, closeUps: Int) -> [UInt8] {
         var out = start("P")
-        out.append(UInt8(min(remove.count, 255)))
-        for id in remove.prefix(255) { out.append(big: UInt32(id, radix: 16) ?? 0) }
+        append(remove, to: &out)
         out.append(UInt8(min(maps.count, 255)))
         for map in maps.prefix(255) {
             out.append(big: UInt32(map.file.info.id, radix: 16) ?? 0)
@@ -52,9 +57,24 @@ enum Message {
             out.append(UInt8(name.utf8.count))
             out += name.utf8
         }
+        if let routes {
+            append(routes.remove, to: &out)
+            out.append(UInt8(min(routes.planned.count, 255)))
+            for route in routes.planned.prefix(255) {
+                out.append(big: UInt32(route.key, radix: 16) ?? 0)
+                out.append(big: UInt32(route.content, radix: 16) ?? 0)
+                out.append(UInt8(route.pieces))
+            }
+        }
         out.append(UInt8(truncatingIfNeeded: closeUps))
         out.append(1)  // this phone makes maps when asked for an `area`
         return out
+    }
+
+    /// Ids to remove: how many, then each.
+    private static func append(_ ids: [String], to out: inout [UInt8]) {
+        out.append(UInt8(min(ids.count, 255)))
+        for id in ids.prefix(255) { out.append(big: UInt32(id, radix: 16) ?? 0) }
     }
 
     static func tiles(_ tiles: [(Tile, Data)]) -> [UInt8] {
@@ -72,19 +92,22 @@ enum Message {
         return out
     }
 
-    /// Nil when there is none.
-    static func route(_ route: [MapFile.Place]) -> [UInt8]? {
-        guard let first = route.first else { return nil }
-        var out = start("R")
-        out.append(big: UInt16(route.count))
-        out.append(big: UInt32(first.x))
-        out.append(big: UInt32(first.y))
-        for (from, to) in zip(route, route.dropFirst()) {
-            out.append(big: Int16(clamping: to.x - from.x))
-            out.append(big: Int16(clamping: to.y - from.y))
+    /// Pieces of a route from number `from` on: as many as fit into `size` bytes, at least one.
+    static func route(_ pieces: [Data], from: Int, size: Int) -> [UInt8] {
+        var room = size - 4, count = 0
+        for piece in pieces[from...] {
+            room -= 2 + piece.count
+            if room < 0, count > 0 { break }
+            count += 1
+        }
+        var out = start("R", 2)
+        out += [UInt8(from), UInt8(count)]
+        for piece in pieces[from..<from + count] {
+            out.append(big: UInt16(piece.count))
+            out += piece
         }
         return out
     }
 
-    private static func start(_ kind: Character) -> [UInt8] { [kind.asciiValue ?? 0, 1] }
+    private static func start(_ kind: Character, _ version: UInt8 = 1) -> [UInt8] { [kind.asciiValue ?? 0, version] }
 }

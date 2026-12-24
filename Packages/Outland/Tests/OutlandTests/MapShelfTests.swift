@@ -218,16 +218,6 @@ struct MapShelfTests {
                 "one always comes")
     }
 
-    @Test func handsOverTheRoute() throws {
-        let desk = try Desk()
-        try desk.shelf.add(try MadeUpMap().write())
-        var reader = Reader(PretendWatch(desk.shelf).bytes("route?map=a1b2c3d4")!)
-        reader.expect("R")
-        let (count, x, y, steps) = (reader.number(2), reader.number(4), reader.number(4), [UInt8](reader.take(8)))
-        #expect(count == 3 && x == 100_000 && y == 200_000 && reader.isAtEnd)
-        #expect(steps == [0, 10, 0xFF, 0xF6, 0x01, 0x86, 0xFC, 0x22])
-    }
-
     @Test func passesOnWhatTheWatchMeasured() async throws {
         let desk = try Desk()
         var events = desk.shelf.events().makeAsyncIterator()
@@ -247,7 +237,7 @@ struct MapShelfTests {
             #expect(watch.ask(bad) == .status(400), "\(bad)")
         }
         for missing in ["", "other", "block?map=a1b2c3d4&n=999&size=6000", "block?map=a1b2c3d4&n=-1&size=6000",
-                        "block?map=ffffffff&n=0&size=6000", "route?map=ffffffff"] {
+                        "block?map=ffffffff&n=0&size=6000"] {
             #expect(watch.ask(missing) == .status(404), "\(missing)")
         }
         #expect(desk.shelf.answer(WebRequest(id: 1, address: "https://outland.invalid/2/plan?size=6000&have=")) == .status(404))
@@ -369,7 +359,7 @@ struct MapFileTests {
         let map = try MapFile(url)
         #expect(map.isSound && map.info.name == "Tiny" && map.info.region == "Nowhere" && map.info.credits.count == 1)
         #expect(map.rectangles.map(\.z) == [12, 13, 14, 15])
-        #expect(map.look.zoom == 14 && map.route.count > 1)
+        #expect(map.look.zoom == 14)
         let found = map.rectangles.enumerated().flatMap { row, rectangle in
             (0..<rectangle.count).map { rectangle.tile(at: $0) }.filter { map.content(of: $0)?.isEmpty == false }
         }
