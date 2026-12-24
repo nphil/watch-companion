@@ -5,5 +5,8 @@ let package = Package(
     name: "WatchLink",
     platforms: [.iOS("27.0"), .macOS("26.0")],
     products: [.library(name: "WatchLink", targets: ["WatchLink"])],
-    targets: [.target(name: "WatchLink")]
+    dependencies: [.package(path: "../WatchData")],
+    targets: [
+        .target(name: "WatchLink", dependencies: [.product(name: "WatchData", package: "WatchData")]),
+    ]
 )

@@ -12,11 +12,11 @@ let package = Package(
     dependencies: [.package(path: "../WatchLink"), .package(path: "../WatchData"), .package(path: "../WatchStore")],
     targets: [
         .target(name: "GarminLink", dependencies: [watchLink]),
-        .target(name: "GarminFiles", dependencies: ["GarminLink", watchData]),
+        .target(name: "GarminFiles", dependencies: ["GarminLink", watchData, watchLink]),
         .target(name: "PretendGarmin", dependencies: ["GarminLink", watchLink]),
         .testTarget(name: "GarminLinkTests", dependencies: ["GarminLink", "PretendGarmin", watchLink]),
         .testTarget(name: "GarminFilesTests", dependencies: [
-            "GarminFiles", "GarminLink", watchData, .product(name: "WatchStore", package: "WatchStore"),
+            "GarminFiles", "GarminLink", watchData, watchLink, .product(name: "WatchStore", package: "WatchStore"),
         ]),
     ]
 )

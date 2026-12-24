@@ -33,6 +33,9 @@ public final class Pages: Sendable {
                      otherwise: try store.latest(.utcOffset).map { Int($0.value) * 60 } ?? phoneOffset)
     }
 
+    /// The whole recording of an activity. Nil for one without.
+    public func recording(ofActivity id: String) throws -> Activity? { try store.recording(ofActivity: id) }
+
     /// The offset the watch's clock has now.
     public func offsetNow() throws -> Int { try store.latest(.utcOffset).map { Int($0.value) * 60 } ?? phoneOffset }
 

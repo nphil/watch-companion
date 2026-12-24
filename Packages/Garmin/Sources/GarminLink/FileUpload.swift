@@ -1,7 +1,7 @@
 import WatchLink
 
 /// Sends one file to the watch: asks for a place, then where to start, then piece by piece. Every piece carries the
-/// checksum of everything up to its end, and the watch says after each where to go on.
+/// checksum of everything up to its end, and the watch says after each where to go on. Apps and routes go this way.
 struct FileUpload: Sendable {
     typealias Step = (kind: Message.Kind, payload: [UInt8])
 
@@ -21,6 +21,17 @@ struct FileUpload: Sendable {
     private(set) var arrived = 0
     private(set) var failure: InstallFailure?
     private(set) var deadline: Double?
+    /// The watch's last answer: its status, or when it turned the message itself down its verdict.
+    private(set) var status = (code: 0, isOutright: false)
+
+    /// How far it got, for the one who tells why it failed.
+    var step: RouteFailure.Step {
+        switch stage {
+        case .asking: .place
+        case .starting: .start
+        case .sending, .done: .piece
+        }
+    }
 
     init(_ bytes: [UInt8]) {
         self.bytes = bytes
@@ -39,14 +50,18 @@ struct FileUpload: Sendable {
     }
 
     /// The watch's answer to a step. Nil: nothing to send, see `isDone` and `failure`.
-    mutating func answered(_ kind: Message.Kind, _ verdict: Verdict?, _ reader: inout ByteReader,
+    mutating func answered(_ kind: Message.Kind, _ verdict: UInt8, _ reader: inout ByteReader,
                            now: Double) throws(ByteReader.Truncated) -> Step? {
         guard failure == nil, stage != .done else { return nil }
-        guard verdict == .ok else { return fail(.refused) }
+        guard verdict == Verdict.ok.rawValue else {
+            status = (Int(verdict), true)
+            return fail(.refused)
+        }
         deadline = now + Self.patience
         switch (stage, kind) {
         case (.asking, .createFile):
-            switch try reader.read(UInt8.self) {
+            status = (Int(try reader.read(UInt8.self)), false)
+            switch status.code {
             case 0: break
             case 2, 5: return fail(.noRoom)
             case 4: return fail(.noPlace)
@@ -60,13 +75,15 @@ struct FileUpload: Sendable {
             payload.append(little: UInt16(0))
             return (.upload, payload)
         case (.starting, .upload):
-            let status = try reader.read(UInt8.self), offset = Int(try reader.read(UInt32.self))
-            guard status == 0 else { return fail(status == 3 ? .noRoom : .refused) }
+            let code = try reader.read(UInt8.self), offset = Int(try reader.read(UInt32.self))
+            status = (Int(code), false)
+            guard code == 0 else { return fail(code == 3 ? .noRoom : .refused) }
             stage = .sending
             return piece(from: offset)
         case (.sending, .fileData):
-            let status = try reader.read(UInt8.self), offset = Int(try reader.read(UInt32.self))
-            switch status {
+            let code = try reader.read(UInt8.self), offset = Int(try reader.read(UInt32.self))
+            status = (Int(code), false)
+            switch code {
             case 0: complaints = 0
             case 1, 3, 4: complaints += 1  // again, or from somewhere else
             default: return fail(.refused)

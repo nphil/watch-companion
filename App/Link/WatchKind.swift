@@ -12,6 +12,14 @@ struct AppStoreAddresses: Sendable {
     let picture: @Sendable (String, Data) throws -> URL?
 }
 
+/// A brand's own file for a route.
+struct RouteFiles: Sendable {
+    /// The file a watch takes, and how many points of the line it holds.
+    let write: @Sendable (Route, Date) -> (bytes: [UInt8], points: Int)
+    /// Nil for anything that is not such a file.
+    let read: @Sendable ([UInt8]) -> Route?
+}
+
 /// One brand of watch as the app needs it: how to find it, how to talk to it and how to read its data.
 struct WatchKind: Sendable {
     /// A watch the app looks for.
@@ -45,6 +53,8 @@ struct WatchKind: Sendable {
     let appFile: AppShop.Reader?
     /// Nil for a brand without a store.
     let appStore: AppStoreAddresses?
+    /// Nil for a brand whose watches take no routes.
+    let routes: RouteFiles?
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The
     /// ones the watch may take badly come last.
     let pagesForReport: [Int]

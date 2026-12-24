@@ -94,6 +94,33 @@ targets:
               - $(URL_SCHEME)
               # Home Assistant's pairing link.
               - librewatch
+        # GPX and FIT course files opened in the app or shared to it from other apps come in as routes. A file from
+        # another app is read once, so it may come as a copy.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Route
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.topografix.gpx
+              - com.garmin.fit
+        LSSupportsOpeningDocumentsInPlace: false
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX route
+            UTTypeConformsTo:
+              - public.xml
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - gpx
+              public.mime-type:
+                - application/gpx+xml
+          - UTTypeIdentifier: com.garmin.fit
+            UTTypeDescription: FIT file
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - fit
         NSCameraUsageDescription: Scans the code of a source.
         NSLocalNetworkUsageDescription: Reaches your Home Assistant at home.
         # Plain http for the address at home: IP addresses and .local names.

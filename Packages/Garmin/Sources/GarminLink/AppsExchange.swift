@@ -151,8 +151,8 @@ struct AppsExchange: Sendable {
         return true
     }
 
-    /// The answer to a step of sending a file. `verdict` is nil for one we do not know.
-    mutating func answered(_ kind: Message.Kind, _ verdict: Verdict?, _ reader: inout ByteReader,
+    /// The answer to a step of sending a file.
+    mutating func answered(_ kind: Message.Kind, _ verdict: UInt8, _ reader: inout ByteReader,
                            now: Double) throws(ByteReader.Truncated) {
         guard let step = try upload?.file.answered(kind, verdict, &reader, now: now) else { return settle(now: now) }
         outbox.append(.send(step.kind, step.payload))

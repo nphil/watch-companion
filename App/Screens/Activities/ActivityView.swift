@@ -49,6 +49,7 @@ struct ActivityView: View {
         }
         .background(Color.ground)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { more }
         .task {
             guard page == nil else { return }
             let id = row.id
@@ -61,6 +62,24 @@ struct ActivityView: View {
         }
         .sensoryFeedback(.selection, trigger: isHeld)
         .settles("hike", "run", when: page != nil)
+    }
+
+    private var more: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if page?.hasRoute == true {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Save as route", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
+                        Task { await saveRoute() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func saveRoute() async {
+        let id = row.id
+        guard let activity = await book.read({ try $0.recording(ofActivity: id) }) ?? nil else { return }
+        await book.routes.save(activity, named: row.title)
     }
 
     private var times: String {

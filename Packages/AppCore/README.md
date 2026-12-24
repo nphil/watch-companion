@@ -11,6 +11,10 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   each opened page in `settings-answers.json`, for Share report.
 - `AppList`: the page Apps: what the watch lists put together with what the sources offer, and what each app's one
   button says.
+- `GPX`: a GPX file as a `Route`: its tracks (all segments), else its planned routes; waypoints and heights where given.
+  Nil for anything broken or without a line.
+- `RouteShelf`: the routes kept on the iPhone (list, whole line, the watch's own file they came in), which are waiting
+  to go to the watch and which watch has them.
 - `PhoneRing`: how the iPhone rings when the watch looks for it (alarm or notification), for how long, and when the
   person is asked to allow alarms.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command

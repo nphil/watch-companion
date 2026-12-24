@@ -32,6 +32,8 @@ struct RootView: View {
         .onChange(of: link.watchID) { if $1 == nil { isIn = false } }
         .onChange(of: link.phase, initial: true) { book.noteConnection() }
         .task { await showAsked() }
+        // A file another app opens in this one, or shares to it. The app's own links are `HomeOffer`'s.
+        .onOpenURL { if $0.isFileURL { book.routes.open($0) } }
     }
 
     private var places: some View {
@@ -53,6 +55,7 @@ struct RootView: View {
             }
         }
         .id(book.isSample)
+        .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
     }
 
@@ -67,6 +70,8 @@ struct RootView: View {
         await book.lookAround(state, day: SampleWatch.pictureDay)
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
+        case "routes": book.routes.request = .list
+        case "route": book.routes.request = book.routes.routes?.first.map { .route($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap": place = .apps
         case "watch", "battery", "home", "health", "test", "settings", "choices", "wheel", "reorder",
              "remove": place = .watch

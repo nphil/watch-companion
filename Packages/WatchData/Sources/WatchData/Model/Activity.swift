@@ -1,7 +1,7 @@
 import Foundation
 
 /// The numbers are what the store keeps (they follow the FIT profile); each brand maps its own onto them.
-public struct Sport: RawRepresentable, Hashable, Sendable {
+public struct Sport: RawRepresentable, Hashable, Codable, Sendable {
     public var rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
 

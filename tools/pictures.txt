@@ -16,6 +16,10 @@ hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run
 run-light -sample normal -page run look=light
+routes-dark -sample normal -page routes
+route-dark -sample normal -page route
+route-light -sample normal -page route look=light
+route-sending -sample normal -page route.60
 watch-dark -sample normal -page watch
 watch-light -sample normal -page watch look=light
 battery-dark -sample normal -page battery

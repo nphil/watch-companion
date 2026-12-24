@@ -25,6 +25,7 @@ public struct GarminConversation: WatchConversation {
     private var nextSync: (marksSynced: Bool, wish: @Sendable (WatchPiece) -> PieceWish)?
     private var settings: SettingsExchange
     private var apps = AppsExchange()
+    private var routes = RouteExchange()
     /// The watch's own requests whose content it wants to fetch piece by piece, and the newest such content.
     private var transferring: Set<UInt16> = []
     private var transfer: (number: UInt64, bytes: [UInt8]) = (0, [])
@@ -84,6 +85,7 @@ public struct GarminConversation: WatchConversation {
         if let end = sync?.deadline, end <= now { perform(FileSync.failure) }
         settings.expire(now: now)
         apps.expire(now: now)
+        routes.expire(now: now)
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
         } else if channel?.isDead(now: now) == true {
@@ -92,17 +94,24 @@ public struct GarminConversation: WatchConversation {
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
         }
-        if let next = nextSync, !apps.isInstalling {
+        if let next = nextSync, !isSendingFiles {
             startSync(marksSynced: next.marksSynced, wish: next.wish, now: now)
         }
-        // One question about the settings and one about the apps at a time, after a sync. An app on its way goes first.
+        // One question about the settings and one about the apps at a time, after a sync. A file on its way goes first,
+        // an app before a route.
         if stage == .ready, sync == nil {
-            if !apps.isUploading, let (job, message) = settings.next() {
+            if !apps.isUploading, !routes.isSending, let (job, message) = settings.next() {
                 settings.sent(job, as: ask(message), now: now)
             }
-            while let step = apps.next(number: .random(in: 1 ... .max), now: now) {
+            while !routes.isSending, let step = apps.next(number: .random(in: 1 ... .max), now: now) {
                 switch step {
                 case .ask(let message): apps.asked(as: ask(message))
+                case .send(let kind, let payload): send(kind, payload)
+                case .tell(let event): tell(event)
+                }
+            }
+            while !apps.isInstalling, let step = routes.next(number: .random(in: 1 ... .max), now: now) {
+                switch step {
                 case .send(let kind, let payload): send(kind, payload)
                 case .tell(let event): tell(event)
                 }
@@ -113,17 +122,20 @@ public struct GarminConversation: WatchConversation {
 
     public func hasPacket(now: Double) -> Bool {
         stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true
-            || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading) || apps.isDue(now: now)
-                || (nextSync != nil && !apps.isInstalling))))
+            || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading && !routes.isSending)
+                || (apps.isDue(now: now) && !routes.isSending) || (routes.isDue && !apps.isInstalling)
+                || (nextSync != nil && !isSendingFiles))))
     }
 
     public var deadline: Double? {
-        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline, apps.deadline].compactMap(\.self).min()
+        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline, apps.deadline, routes.deadline]
+            .compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
         defer { events.removeAll(keepingCapacity: true) }
         return events + settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
+            + routes.takeEvents().map(WatchEvent.route)
     }
 
     // MARK: Settings and calendar
@@ -157,6 +169,15 @@ public struct GarminConversation: WatchConversation {
     public mutating func openApp(id: String) { if stage == .ready { apps.open(id) } }
     public var installing: [String] { apps.installing }
 
+    // MARK: Routes
+
+    public mutating func sendRoute(_ route: RouteFile) { if stage == .ready { routes.send(route) } }
+    public mutating func cancelRoute(id: String) { routes.cancel(id) }
+    public var sendingRoutes: [String] { routes.sending }
+
+    /// An app or a route is on its way: a sync waits.
+    private var isSendingFiles: Bool { apps.isInstalling || routes.isSending }
+
     // MARK: Requests
 
     public mutating func askBattery() {
@@ -176,7 +197,7 @@ public struct GarminConversation: WatchConversation {
     /// Offers the watch's FIT files; its other files are of no use to the app.
     public mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double) {
         guard stage == .ready, sync == nil else { return }
-        guard !apps.isInstalling else { return nextSync = (marksSynced, wish) }
+        guard !isSendingFiles else { return nextSync = (marksSynced, wish) }
         nextSync = nil
         sync = FileSync(resuming: cutOff, marksSynced: marksSynced) { $0.kind.type == 128 ? wish($0.piece) : .ignore }
         cutOff = nil
@@ -246,6 +267,9 @@ public struct GarminConversation: WatchConversation {
         (stage, channel, control, introductionEnds) = (.closed, nil, [], nil)
         events += settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
         events += apps.installing.map { .apps(.failed(id: $0, .interrupted)) }
+        events += routes.takeEvents().map(WatchEvent.route)
+        events += routes.sending.map { .route(.failed(id: $0, .interrupted)) }
+        routes = RouteExchange()
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
         events.append(.failed(failure))
@@ -422,9 +446,12 @@ public struct GarminConversation: WatchConversation {
 
     private mutating func receiveAnswer(_ reader: inout ByteReader, now: Double) throws(ByteReader.Truncated) {
         let kind = Message.Kind(rawValue: try reader.read())
-        let verdict = Verdict(rawValue: try reader.read())
-        if [.createFile, .upload, .fileData].contains(kind) { return try apps.answered(kind, verdict, &reader, now: now) }
-        guard verdict == .ok else {
+        let raw = try reader.read(UInt8.self)
+        if [.createFile, .upload, .fileData].contains(kind) {
+            guard routes.isSending else { return try apps.answered(kind, raw, &reader, now: now) }
+            return try routes.answered(kind, raw, &reader, now: now)
+        }
+        guard Verdict(rawValue: raw) == .ok else {
             if kind == .download, sync != nil { perform(FileSync.failure) }
             return
         }

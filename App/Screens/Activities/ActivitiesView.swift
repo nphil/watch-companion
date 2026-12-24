@@ -14,7 +14,10 @@ struct ActivitiesView: View {
     @State private var answer: String?
     @Namespace private var zoom
 
-    private enum Place { case training }
+    private enum Place: Hashable {
+        case training, routes
+        case route(String)
+    }
 
     private struct Wanted: Equatable {
         var edition: Book.Edition
@@ -30,20 +33,12 @@ struct ActivitiesView: View {
                         PageTitle("Activities").padding(.bottom, 16)
                         if let rows {
                             if rows.isEmpty {
+                                routes
                                 Text("No activities").font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 180)
                             } else {
                                 WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
                                 if let hero { ring(hero, size).padding(.top, 26) }
-                                if let training {
-                                    let (title, value) = training.headline(book.words)
-                                    Card {
-                                        Button { path.append(Place.training) } label: {
-                                            Row("gauge.with.needle", title, value, isLink: true)
-                                        }
-                                        .buttonStyle(PressStyle())
-                                    }
-                                    .padding(.top, 20)
-                                }
+                                links.padding(.top, 20)
                                 earlier(rows)
                             }
                         }
@@ -56,7 +51,7 @@ struct ActivitiesView: View {
             .background(Color.ground)
             .modifier(Answer(text: $answer))
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Place.self) { _ in TrainingView(book: book) }
+            .navigationDestination(for: Place.self) { destination($0) }
             .navigationDestination(for: ActivityRow.self) { row in
                 ActivityView(book: book, row: row, known: hero?.row.id == row.id ? hero : nil)
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
@@ -65,7 +60,56 @@ struct ActivitiesView: View {
         .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
         .task(id: chosen) { await show() }
         .settles("acts", "activity", when: isDrawn)
+        .onChange(of: book.routes.request, initial: true) { follow() }
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
+    }
+
+    private var routes: some View {
+        Card { routesRow }
+    }
+
+    private var routesRow: some View {
+        let count: Int = book.routes.routes?.count ?? 0
+        return Button { path.append(Place.routes) } label: {
+            Row("point.topleft.down.to.point.bottomright.curvepath", "Routes", count > 0 ? "\(count)" : "",
+                isLink: true)
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private var links: some View {
+        Card {
+            if let training {
+                let (title, value) = training.headline(book.words)
+                Button { path.append(Place.training) } label: {
+                    Row("gauge.with.needle", title, value, isLink: true)
+                }
+                .buttonStyle(PressStyle())
+            }
+            routesRow
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ place: Place) -> some View {
+        switch place {
+        case .training: TrainingView(book: book)
+        case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
+        case .route(let id): RouteView(book: book, id: id)
+        }
+    }
+
+    /// A file was opened, or an activity saved as a route.
+    private func follow() {
+        guard let request = book.routes.request else { return }
+        book.routes.request = nil
+        switch request {
+        case .list:
+            path = NavigationPath([Place.routes])
+        case .route(let id):
+            if path.isEmpty { path.append(Place.routes) }
+            path.append(Place.route(id))
+        }
     }
 
     /// The week and the chosen activity's ring are there, or it is known that there are none.

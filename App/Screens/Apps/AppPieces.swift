@@ -41,6 +41,8 @@ enum GetPhase: Equatable {
 struct GetButton: View {
     var phase: GetPhase
     var isSmall = false
+    /// What waiting is called, where "Waiting for watch" does not say it.
+    var waiting: String?
     var get: () -> Void
     /// Nil leaves out the cross.
     var stop: (() -> Void)?
@@ -116,7 +118,7 @@ struct GetButton: View {
     }
 
     private func words(_ share: Double?) -> some View {
-        let text: String = share.map { "\(Int(($0 * 100).rounded()))%" } ?? (isSmall ? "Waiting" : "Waiting for watch")
+        let text: String = share.map { "\(Int(($0 * 100).rounded()))%" } ?? waiting ?? (isSmall ? "Waiting" : "Waiting for watch")
         return Text(text).font(.system(isSmall ? .footnote : .subheadline, weight: .semibold)).monospacedDigit()
             .foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
     }

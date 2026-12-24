@@ -1,7 +1,7 @@
 import GarminLink
 import WatchLink
 
-/// The apps on the pretend watch. The list looks like the real one's (2026-12-23).
+/// The apps on the pretend watch, and the files it is sent. The list looks like the real one's (2026-12-23).
 package struct PretendApps: Sendable {
     package struct Entry: Equatable, Sendable {
         package var id: [UInt8]
@@ -30,6 +30,9 @@ package struct PretendApps: Sendable {
     package var stallsAt: Int?
     package var takesFiles = true
     package var answers = true
+    /// Courses, the files a route goes as: whether it takes them at all, and what it says when asked where to start.
+    package var takesCourses = true
+    package var startStatus: UInt8 = 0
 
     /// Files that arrived whole.
     package private(set) var files: [[UInt8]] = []
@@ -45,14 +48,15 @@ package struct PretendApps: Sendable {
         switch message.kind {
         case .createFile:
             guard let size = try? reader.read(UInt32.self), let kind = try? reader.take(2) else { return nil }
-            let status: UInt8 = !takesFiles || Array(kind) != [255, 17] ? 3 : size > freeBytes ? 2 : freePlaces == 0 ? 4 : 0
+            let isTaken = Array(kind) == [255, 17] ? takesFiles : Array(kind) == [128, 6] && takesCourses
+            let status: UInt8 = !isTaken ? 3 : size > freeBytes ? 2 : freePlaces == 0 ? 4 : 0
             if status == 0 { incoming = (Int(size), [], false) }
             return [status, 77, 0] + kind + [5, 0]
         case .upload:
             guard let file = incoming, let index = try? reader.read(UInt16.self), index == 77,
                   let size = try? reader.read(UInt32.self), size == file.size else { return [1] + Array(repeating: 0, count: 10) }
             incoming?.isOpen = true
-            return [0, 0, 0, 0, 0] + Self.little(file.size) + [0, 0]
+            return [startStatus, 0, 0, 0, 0] + Self.little(file.size) + [0, 0]
         default:
             guard let file = incoming, file.isOpen, let flags = try? reader.read(UInt8.self), flags == 0,
                   let checksum = try? reader.read(UInt16.self), let offset = try? reader.read(UInt32.self) else {

@@ -497,6 +497,24 @@ extension WatchRadio: AppsLink {
     }
 }
 
+extension WatchRadio: RoutesLink {
+    func sendRoute(_ file: RouteFile) async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                done.resume(returning: keeper.sendRoute(file, now: Self.now))
+                work()
+            }
+        }
+    }
+
+    func cancelRoute(id: String) async {
+        queue.async { [self] in
+            keeper.cancelRoute(id: id, now: Self.now)
+            work()
+        }
+    }
+}
+
 extension WatchRadio: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
         let kept = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []

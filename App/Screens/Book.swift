@@ -54,6 +54,7 @@ final class Book {
     private var sampleSettings = SampleSettings()
     private var sampleHasCalendar = false
     private var sampleApps: AppsModel?
+    private var sampleRoutes: RoutesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
@@ -62,6 +63,8 @@ final class Book {
     var isSample: Bool { sample != nil }
     var apps: AppsModel { sampleApps ?? link.apps }
     var takesApps: Bool { isSample || link.kind.appFile != nil }
+    var routes: RoutesModel { sampleRoutes ?? link.routes }
+    var takesRoutes: Bool { isSample || link.kind.routes != nil }
     var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : link.dataVersion) }
 
     /// Now, on the watch's clock.
@@ -117,7 +120,11 @@ final class Book {
         prepareSample(state, day: day)
         let made = await preparing?.watch.value
         let held = Show.asked.page == "app" ? Show.asked.value.map { $0 / 100 } : nil
-        if made != nil { sampleApps = await SampleApps.model(state, held: held) }
+        if let made {
+            sampleApps = await SampleApps.model(state, held: held)
+            let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
+            sampleRoutes = await SampleRoutes.model(made.pages, state, held: share)
+        }
         sample = made
         preparing = nil
         sampleSettings = SampleSettings()
@@ -139,7 +146,7 @@ final class Book {
                                 maker: built.map { "\($0.timeIntervalSince1970)" })
     }
 
-    func stopLookingAround() { (sample, sampleApps) = (nil, nil) }
+    func stopLookingAround() { (sample, sampleApps, sampleRoutes) = (nil, nil, nil) }
 
     // MARK: The watch's settings
 

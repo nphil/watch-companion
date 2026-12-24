@@ -1,0 +1,93 @@
+import AppCore
+import ScreenData
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The routes on this iPhone, newest first.
+struct RoutesView: View {
+    var book: Book
+    var open: (String) -> Void
+    @State private var isPicking = false
+
+    private static let files: [UTType] = ["gpx", "fit"].compactMap { UTType(filenameExtension: $0) }
+
+    var body: some View {
+        @Bindable var model: RoutesModel = book.routes
+        content
+            .background(Color.ground)
+            .navigationTitle("Routes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { adding }
+            .fileImporter(isPresented: $isPicking, allowedContentTypes: Self.files) { result in
+                if case .success(let url) = result { book.routes.open(url) }
+            }
+            .modifier(Answer(text: $model.answer))
+            .settles("routes", when: model.routes != nil)
+    }
+
+    private var adding: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Add route", systemImage: "plus") { isPicking = true }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let routes: [SavedRoute] = book.routes.routes ?? []
+        if routes.isEmpty {
+            Text("No routes").font(.head(20)).foregroundStyle(Color.ink2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            list(routes)
+        }
+    }
+
+    private func list(_ routes: [SavedRoute]) -> some View {
+        List {
+            ForEach(routes) { route in line(route) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func line(_ route: SavedRoute) -> some View {
+        Button { open(route.id) } label: { RouteRow(route: route, words: book.words) }
+            .buttonStyle(PressStyle())
+            .listRowBackground(Color.clear)
+            .listRowSeparatorTint(Color.hair)
+            .swipeActions {
+                Button("Delete", role: .destructive) { book.routes.delete(route.id) }
+            }
+    }
+}
+
+private struct RouteRow: View {
+    var route: SavedRoute
+    var words: Words
+
+    var body: some View {
+        HStack(spacing: 14) {
+            LinePicture(line: route.line)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(route.name).foregroundStyle(Color.ink)
+                figures.font(.subheadline).foregroundStyle(Color.ink2).monospacedDigit()
+            }
+            Spacer(minLength: 8)
+            Chevron()
+        }
+        .padding(.vertical, 6).frame(minHeight: 64).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var figures: some View {
+        HStack(spacing: 12) {
+            Text(words.distance(route.distance))
+            if let ascent: Double = route.ascent {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Ascent")
+                    Text(words.height(ascent))
+                }
+            }
+        }
+    }
+}

@@ -60,6 +60,13 @@ Linux.
     the list.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
   - `AppStore` is the maker's store asked by an app's ID, without a login, for the address of its picture.
+  - **Routes** (`RouteExchange`, the same `FileUpload`): a course file of kind 128/6 (the one line to change for
+    another try), one at a time, after a sync and after an app. A refusal is told apart by the step: asked for a
+    place, the start, or a piece, with the watch's number. **Not yet proven on the real watch.**
+- **`GarminFiles`** also writes a route as a FIT course (`CourseFile`): file type 6, course with name and sport, one
+  lap, timer start and stop, records with position, distance and height, waypoints near the line as course points.
+  Distances are of the whole line; the line is then thinned to at most 2,000 points that stay within 3 m of it
+  (more only for a line too long for that). Names are cut to 31 bytes of Latin letters.
 - **`GarminFiles`**: turns those FIT files into `WatchData`'s `WatchReport`. `GarminReader` is its `WatchReader`;
   raise its `version` when it learns or fixes something, so that the app reads its kept files again.
 - **`PretendGarmin`**: a pretend watch for tests, which behaves as ours does in the recordings. `PretendSettings`
@@ -126,6 +133,8 @@ Sleep stages of the real watch reach the screen (2026-12-23), but were not compa
 No HRV or activity file has been read yet.
 Find my phone from the watch has not been seen in a recording: how long it asks for, and what the watch shows while
 it waits, are unknown.
+No route has been sent to the real watch: whether it takes kind 128/6 this way, lists the course and needs anything
+more in the file is unknown. The journal line "Route: …" says which.
 Settings pages of the real watch parse without unknown row kinds, and the app has changed a value on it. Untried
 there: menu actions, lists to put in order (none seen yet: the pages behind "Edit" and "Add" have not been read, and
 which items may be moved or removed is a guess), action rows, choice confirmations and the calendar answer. Those

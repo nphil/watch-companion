@@ -112,7 +112,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A row **Recovery, 34 h**, which opens Training.
+4. A card with the row **Recovery, 34 h**, which opens Training, and the row **Routes** with how many there are. Without activities the Routes row stands above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 
 ### One activity
@@ -123,8 +123,16 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - **Finger on the bars** (the outer third of the ring): the hand follows, the dot walks the route, the map leans in, and the three figures below change from the whole (Distance 11.1 mi, Climb 2,620 ft, Time 5 h 39 m) to the moment (6.2 mi, Elevation 4,120 ft, 3 h 10 m). Letting go brings the whole back. Inside the ring the page scrolls as normal.
 - Below: name, day and times, three figures, "Heart rate zones" with the time in each of the same four steps and colours, counted from the same readings, then rows: speed or pace, heart rate, calories.
 - VoiceOver: adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %.
+- An activity with a route has one menu in the bar: **Save as route**, which opens the new route.
 
 **Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
+
+### Routes
+Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come in as GPX or course files opened in the app or shared to it, picked with **Add route** (+), or from an activity.
+- **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent. Swipe to delete. Empty: "No routes". A file that cannot be read answers "Not a route file".
+- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, the height profile with its lowest and highest height where the file has heights, and one button. A route without heights has neither ascent nor profile.
+- **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app it says "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once on the watch, the bar has a menu with **Send again**. A new name makes it "Send to watch" again. A brand whose watches take no routes shows no button.
+- On the watch the route is listed under its courses (not yet proven on the real watch).
 
 ## Apps
 Only there when a watch takes apps. With two watches, one line under the title says which one the page is about.
@@ -297,8 +305,10 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Recovery, Earlier, No activities |
-| One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch |
+| Activities | Recovery, Routes, Earlier, No activities |
+| Routes | Add route, No routes, Delete, Not a route file, Not saved |
+| One route | Name, Distance, Ascent, Send to watch, Sends when connected, Waiting for watch, On watch, Not accepted, No answer, More, Send again |
+| One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch; More, Save as route |
 | Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |

@@ -33,7 +33,9 @@ source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
 echo 'import Foundation
 extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") }
-    static var cachesDirectory: URL { URL(filePath: "/tmp") } }' > linux.swift
+    static var cachesDirectory: URL { URL(filePath: "/tmp") }
+    func startAccessingSecurityScopedResource() -> Bool { false }
+    func stopAccessingSecurityScopedResource() {} }' > linux.swift
 # shellcheck disable=SC2086
 "$swiftc" -emit-sil -wmo -o /dev/null -module-name App -swift-version 6 -strict-concurrency=complete $modules linux.swift \
     $(grep -rL '^import SwiftUI' "$root/App" --include='*.swift')

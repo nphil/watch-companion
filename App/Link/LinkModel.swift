@@ -43,6 +43,7 @@ final class LinkModel {
     let trial = Trial()
     let settings = SettingsModel()
     let apps: AppsModel
+    let routes: RoutesModel
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
@@ -81,6 +82,8 @@ final class LinkModel {
         apps = AppsModel(shop: shop, shelf: shelf, web: URLSessionWeb(), link: radio,
                          cache: folder.appending(path: "watch.json"),
                          pictures: kind.appStore.map(StorePictures.init)) { journal.note($0) }
+        let kept = URL.applicationSupportDirectory.appending(path: "routes", directoryHint: .isDirectory)
+        routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0) }
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }
@@ -141,6 +144,7 @@ final class LinkModel {
         changes?.cancel()
         settings.reset()
         apps.forgetWatch()
+        routes.meet(serial: nil)
         dataVersion += 1
         UserDefaults.standard.removeObject(forKey: Key.watch)
         UserDefaults.standard.removeObject(forKey: Key.serial)
@@ -207,6 +211,7 @@ final class LinkModel {
         lastSync = known?.synced ?? lastSync
         if let serial = UserDefaults.standard.string(forKey: Key.serial) {
             apps.meet(serial: serial, product: known?.device.productID)
+            routes.meet(serial: serial)
         }
         guard store !== self.store else { return }
         self.store = store
@@ -276,6 +281,7 @@ final class LinkModel {
             settings.runs(software: watch.firmware)
             UserDefaults.standard.set(watch.serial, forKey: Key.serial)
             apps.meet(serial: watch.serial, product: watch.productNumber)
+            routes.meet(serial: watch.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
@@ -293,6 +299,7 @@ final class LinkModel {
         case .event(.ready):
             isFirstPairing = false
             apps.watchIsReady()
+            routes.watchIsReady()
         case .event(.sync(let event)):
             receive(event)
         case .event(.syncWanted):
@@ -303,6 +310,8 @@ final class LinkModel {
             journal.note("Calendar: the watch asked")
         case .event(.apps(let event)):
             apps.heard(event)
+        case .event(.route(let event)):
+            routes.heard(event)
         case .event(.web(let request)):
             // Answered by the radio; its address can hold a position.
             if request.format != .raw { lastWeb = .now }
