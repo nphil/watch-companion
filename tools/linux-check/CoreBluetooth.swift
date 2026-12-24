@@ -4,7 +4,7 @@ public typealias CFAbsoluteTime = Double
 
 open class CBUUID: NSObject { public init(string: String) {} }
 public struct CBError: Error {
-    public enum Code: Int { case invalidParameters = 1 }
+    public enum Code: Int { case invalidParameters = 1, connectionTimeout = 6, connectionFailed = 10, encryptionTimedOut = 15 }
     public var code: Code { .invalidParameters }
 }
 public enum CBManagerState: Int { case unknown, resetting, unsupported, unauthorized, poweredOff, poweredOn }
@@ -74,4 +74,3 @@ public let CBCentralManagerOptionRestoreIdentifierKey = ""
 public let CBCentralManagerRestoredStatePeripheralsKey = ""
 public let CBConnectPeripheralOptionEnableAutoReconnect = ""
 public let CBConnectPeripheralOptionRequiresANCS = ""
-public let CBConnectPeripheralOptionStartDelayKey = ""
