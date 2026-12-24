@@ -63,7 +63,7 @@ private struct AroundRow: View {
     private func busy(_ phase: GetPhase) -> some View {
         Row(symbol: Image(systemName: "location"), title: "Map around me") {
             GetButton(phase: phase, isSmall: true, waiting: "Locating", get: start,
-                      stop: { book.apps.stopAround() })
+                      stop: book.apps.isAroundOurs ? { book.apps.stopAround() } : nil)
         }
     }
 

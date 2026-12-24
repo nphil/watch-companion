@@ -46,6 +46,8 @@ final class AppsModel {
     }
 
     private(set) var aroundJob: AroundJob?
+    /// The job was started here, so it can be stopped here: the watch can ask for a map as well.
+    var isAroundOurs: Bool { aroundTask != nil }
     /// A short answer for the pages to show.
     var answer: String?
     /// Nil for a brand without a store, and for made-up data, which asks no network.
@@ -109,7 +111,9 @@ final class AppsModel {
             Task { [weak self] in
                 for await event in events {
                     switch event {
-                    case .changed: self?.maps = shelf.maps
+                    case .changed:
+                        self?.maps = shelf.maps
+                        self?.heard(making: shelf.making)
                     case .note(let text): self?.note("Outland: \(text)")
                     }
                 }
@@ -375,6 +379,12 @@ final class AppsModel {
             (aroundTask, aroundJob) = (nil, .failed(failure))
             note("Outland: map not made, \(failure.reason)", .problem)
         }
+    }
+
+    /// How far the map is that the watch asked for.
+    private func heard(making share: Double?) {
+        guard aroundTask == nil else { return }
+        if let share { aroundJob = .making(share) } else if case .making = aroundJob { aroundJob = nil }
     }
 
     private func made(_ run: Int, _ share: Double) {

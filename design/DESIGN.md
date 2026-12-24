@@ -302,7 +302,7 @@ Widgets, Lock Screen, Control Center, Siri. The same drawings and inks as the ap
 - **Locked iPhone:** health values, bars and the line are hidden where the person has iOS hide them. The watch's battery is not.
 - **Control Center, Lock Screen, Action button:** Find watch, Sync. They work without opening the app.
 - **Siri and Shortcuts:** find the watch, sync, one of five values as a short sentence with its number for the shortcut, use a face by name.
-- **On its way to the watch** (app, map or route with more than 20 seconds to go): sign, name, time left, share, a bar; then "On watch" with a tick for ten minutes. In the Dynamic Island the sign and a small ring; held, the same as on the Lock Screen. One at a time, no sound.
+- **On its way to the watch** (app, map or route with more than 20 seconds to go): sign, name, time left, share, a bar; then "On watch" with a tick for ten minutes. In the Dynamic Island the sign and a small ring; held, the same as on the Lock Screen. One at a time, no sound. A map made on this iPhone is called "Map around me" there: its own name says where its owner is.
 
 The pictures `widgets-*` and `activity-*` show all of it at real size.
 

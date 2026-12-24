@@ -101,7 +101,8 @@ final class Transfers {
             Self.phase(app.button).map { (Transfer(.app, id: app.id, name: app.name), $0) }
         }
         let maps = link.apps.maps.compactMap { map in
-            Self.phase(map.state).map { (Transfer(.map, id: map.id, name: map.info.name), $0) }
+            // One made here is named after where its owner is: that is nobody else's to read on the Lock Screen.
+            Self.phase(map.state).map { (Transfer(.map, id: map.id, name: map.info.isOwn ? "Map around me" : map.info.name), $0) }
         }
         let routes = (link.routes.routes ?? []).compactMap { route in
             Self.phase(route, link.routes.progress[route.id]).map { (Transfer(.route, id: route.id, name: route.name), $0) }
