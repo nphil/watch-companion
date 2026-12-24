@@ -29,6 +29,7 @@ jobs:
       - run: swift test --package-path Packages/ScreenData
       - run: swift test --package-path Packages/AppSources
       - run: swift test --package-path Packages/Outland
+      - run: swift test --package-path Packages/Diagnostics
       - run: SWIFTC=swiftc tools/linux_check.sh
 
   brand:

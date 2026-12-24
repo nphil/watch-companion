@@ -296,7 +296,11 @@ public struct GarminConversation: WatchConversation {
         let shown = message.kind == .fileData || Self.isPrivate(message) ? "\(message.payload.count) bytes"
             : message.payload.prefix(96).map { String(format: "%02x", $0) }.joined()
                 + (message.payload.count > 96 ? "… (\(message.payload.count))" : "")
-        events.append(.trace("\(direction) \(message.kind) \(shown)"))
+        // Away from the phone go only the kind and the size, of an answer also its first three bytes, which say to what
+        // and with what result: everything else can hold a name or a place.
+        let live = message.kind == .answer ? message.payload.prefix(3).map { String(format: "%02x", $0) }.joined() + " " : ""
+        events.append(.trace("\(direction) \(message.kind) \(shown)",
+                             live: "\(direction) \(message.kind) \(live)(\(message.payload.count) bytes)"))
     }
 
     /// The watch's settings, the owner's calendar and web addresses, which can hold a position, go into the journal by
@@ -509,7 +513,10 @@ public struct GarminConversation: WatchConversation {
         } else if options.hasInternet, let (request, wantsTransfer) = WebMessage.ownRequest(fields, id: piece.id) {
             answer(kind)
             if wantsTransfer { transferring.insert(piece.id) }
-            if options.isTracing { events.append(.trace(WebMessage.outline(request, wantsTransfer: wantsTransfer))) }
+            if options.isTracing {
+                let line = WebMessage.outline(request, wantsTransfer: wantsTransfer)  // names and sizes only
+                events.append(.trace(line, live: line))
+            }
             events.append(.web(request))  // the app answers
         } else if let ask = fields[7]?[1] {
             answer(kind)

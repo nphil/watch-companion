@@ -1,3 +1,4 @@
+import Diagnostics
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking  // Linux
@@ -32,6 +33,14 @@ enum WatchInternet {
         else { return .unreachable }
         let headers = kept.reduce(into: [String: String]()) { $0[$1] = web.value(forHTTPHeaderField: $1) }
         return .content([UInt8](data), status: web.statusCode, headers: headers)
+    }
+
+    /// How much to make of it in the journal.
+    static func level(_ answer: WebAnswer) -> LogLevel {
+        switch answer {
+        case .content(_, let status, _), .status(let status): status < 400 ? .normal : .problem
+        default: .problem
+        }
     }
 
     /// For the journal: the path, which holds no position, and what came of it.

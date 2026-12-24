@@ -19,7 +19,7 @@ enum SampleRoutes {
             _ = try? await shelf.add(route)
         }
         let link = SampleRouteLink(isAway: state == .away, held: held)
-        let model = RoutesModel(shelf: shelf, link: link, files: WatchKind.all.compactMap(\.routes).first) { _ in }
+        let model = RoutesModel(shelf: shelf, link: link, files: WatchKind.all.compactMap(\.routes).first) { _, _ in }
         link.model = model
         model.meet(serial: "sample")
         await model.reload()

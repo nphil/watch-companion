@@ -424,11 +424,15 @@ struct SettingsTests {
                           end: Date(timeIntervalSince1970: 1600)),
         ])
         run.run()
-        let traced = run.events.compactMap { if case .trace(let line) = $0 { line } else { nil } }.joined()
+        let traced = run.events.compactMap { if case .trace(let line, _) = $0 { line } else { nil } }.joined()
         for word in ["System", "Trail Watch", "Dentist"] {
             let hex = Array(word.utf8).map { String(format: "%02x", $0) }.joined()
             #expect(!traced.contains(hex), "\(word)")
         }
+        // The lines that may leave the phone hold no message's bytes at all, so no name either.
+        let live = run.events.compactMap { if case .trace(_, let live) = $0 { live } else { nil } }
+        #expect(!live.isEmpty)
+        #expect(live.allSatisfy { $0.wholeMatch(of: /[<>] [^()]+ ([0-9a-f]{6} )?\(\d+ bytes\)/) != nil })
     }
 
     // MARK: A lost link

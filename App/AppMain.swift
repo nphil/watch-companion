@@ -21,6 +21,7 @@ struct AppMain: App {
                 if LinkModel.shared.phase == .ready { Task { await LinkModel.shared.syncNow() } }
             }
             LinkModel.shared.journal.note("App is \(phase)")
+            if phase == .background { Logs.shared.leaving() }
         }
     }
 }

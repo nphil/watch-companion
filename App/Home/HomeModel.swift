@@ -50,7 +50,7 @@ final class HomeModel {
                 case .unsupportedVersion: "Update needed"
                 case nil: "Could not save"
                 }
-                return LinkModel.shared.journal.note("Home Assistant: pairing failed")
+                return LinkModel.shared.journal.note("Home Assistant: pairing failed", .problem)
             }
             await refresh()
             await withBackgroundTime("home") { [service] in
@@ -95,7 +95,10 @@ final class HomeModel {
 
     private func refresh() async {
         let now = await service.snapshot
-        if now.state != state { LinkModel.shared.journal.note("Home Assistant: \(now.state)") }
+        if now.state != state {
+            let isStuck = if case .needsAttention = now.state { true } else { false }
+            LinkModel.shared.journal.note("Home Assistant: \(now.state)", isStuck ? .problem : .normal)
+        }
         (state, kinds) = (now.state, now.kinds)
     }
 }

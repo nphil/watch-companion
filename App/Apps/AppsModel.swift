@@ -1,5 +1,6 @@
 import AppCore
 import AppSources
+import Diagnostics
 import Foundation
 import Observation
 import Outland
@@ -48,7 +49,7 @@ final class AppsModel {
     @ObservationIgnored private let link: any AppsLink
     /// Where the watch's list is kept, so that it is there while the watch is away. Nil keeps none.
     @ObservationIgnored private let cache: URL?
-    @ObservationIgnored private let note: (String) -> Void
+    @ObservationIgnored private let write: (String, LogLevel) -> Void
     @ObservationIgnored private let inbox: AsyncStream<Message>.Continuation
     @ObservationIgnored private var progress: [String: AppProgress] = [:]
     @ObservationIgnored private var product: Int?
@@ -69,9 +70,9 @@ final class AppsModel {
     private static let wishLasts: TimeInterval = 120
 
     init(shop: AppShop?, shelf: MapShelf?, web: any Web, link: any AppsLink, cache: URL?, pictures: StorePictures? = nil,
-         note: @escaping (String) -> Void) {
+         note: @escaping (String, LogLevel) -> Void) {
         self.pictures = pictures
-        (self.shop, self.shelf, self.web, self.link, self.cache, self.note) = (shop, shelf, web, link, cache, note)
+        (self.shop, self.shelf, self.web, self.link, self.cache, write) = (shop, shelf, web, link, cache, note)
         let (messages, inbox) = AsyncStream.makeStream(of: Message.self)
         self.inbox = inbox
         maps = shelf?.maps ?? []
@@ -153,7 +154,7 @@ final class AppsModel {
             installs += 1
             Task { await link.askApps() }
         case .failed(_, let failure):
-            note("Apps: not installed, \(failure.rawValue)")
+            note("Apps: not installed, \(failure.rawValue)", .problem)
             wish = nil
         case .removed(let id):
             note("Apps: deleted")
@@ -165,12 +166,12 @@ final class AppsModel {
                 await link.askApps()
             }
         case .notRemoved:
-            note("Apps: not deleted")
+            note("Apps: not deleted", .problem)
             answer = "Not deleted"
         case .opened:
             note("Apps: opened")
         case .notOpened(let id):
-            note("Apps: not opened")
+            note("Apps: not opened", .problem)
             // The watch does not let every phone open an app; its owner always can.
             if let name = list.app(id)?.name { answer = "Open \(name) on watch" }
         }
@@ -317,6 +318,8 @@ final class AppsModel {
     }
 
     // MARK: Inside
+
+    private func note(_ text: String, _ level: LogLevel = .normal) { write(text, level) }
 
     /// Takes over what the shop knows now.
     func read() async {

@@ -1,5 +1,6 @@
 import AlarmKit
 import AppCore
+import Diagnostics
 import struct SwiftUI.Color
 import UIKit
 import UserNotifications
@@ -71,7 +72,7 @@ final class Ringer {
                 let answer = try await AlarmManager.shared.requestAuthorization()
                 note("Ring: alarms \(answer == .authorized ? "allowed" : "refused")")
             } catch {
-                note("Ring: alarm permission, \(Self.code(error))")
+                note("Ring: alarm permission, \(Self.code(error))", .problem)
             }
         }
     }
@@ -109,7 +110,7 @@ final class Ringer {
                 // Stopped while it was being set: it must not ring after all.
                 if alarm == id { isSettingAlarm = false } else { Self.remove(id) }
             } catch {
-                note("Ring: alarm not set, \(Self.code(error))")
+                note("Ring: alarm not set, \(Self.code(error))", .problem)
                 guard alarm == id else { return }
                 (alarm, isSettingAlarm) = (nil, false)
                 notify(titled: name)
@@ -131,7 +132,7 @@ final class Ringer {
         Task {
             let center = UNUserNotificationCenter.current()
             let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return note("Ring: notifications not allowed") }
+            guard status == .authorized || status == .provisional else { return note("Ring: notifications not allowed", .problem) }
             let content = UNMutableNotificationContent()
             content.title = name
             content.body = "Find iPhone"
@@ -140,7 +141,7 @@ final class Ringer {
             do {
                 try await center.add(UNNotificationRequest(identifier: Self.notification, content: content, trigger: nil))
             } catch {
-                return note("Ring: notification, \(Self.code(error))")
+                return note("Ring: notification, \(Self.code(error))", .problem)
             }
             if ringing == nil { removeNotification() }
         }
@@ -176,7 +177,7 @@ final class Ringer {
         return "\(error.domain) \(error.code)"
     }
 
-    private func note(_ text: String) { LinkModel.shared.journal.note(text) }
+    private func note(_ text: String, _ level: LogLevel = .normal) { LinkModel.shared.journal.note(text, level) }
 }
 
 private struct NoMetadata: AlarmMetadata {}

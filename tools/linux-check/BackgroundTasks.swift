@@ -1,6 +1,9 @@
 @_exported import Foundation
 
-open class BGTask: NSObject { open func setTaskCompleted(success: Bool) {} }
+open class BGTask: NSObject {
+    open var expirationHandler: (() -> Void)?
+    open func setTaskCompleted(success: Bool) {}
+}
 open class BGTaskRequest: NSObject { open var earliestBeginDate: Date? }
 open class BGAppRefreshTaskRequest: BGTaskRequest { public init(identifier: String) {} }
 open class BGTaskScheduler: NSObject, @unchecked Sendable {

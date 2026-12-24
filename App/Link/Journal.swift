@@ -1,3 +1,4 @@
+import Diagnostics
 import Foundation
 import Observation
 
@@ -20,8 +21,12 @@ final class Journal {
         lines = text.split(separator: "\n").suffix(500).map(String.init)
     }
 
-    func note(_ text: String, at date: Date = .now) {
-        let line = "\(date.formatted(Self.stamp)) \(text)"
+    /// Writes a line, and hands it to the live log. `live` is said instead there, where what must not leave the phone is
+    /// in `text`: names, places, health values, what notifications and the calendar say, addresses with tokens.
+    func note(_ text: String, _ level: LogLevel = .normal, live: String? = nil, at date: Date = .now) {
+        let stamp = date.formatted(Self.stamp)
+        Logs.shared.add("\(stamp) \(level == .problem ? "! " : "")\(live ?? text)", level)
+        let line = "\(stamp) \(text)"
         lines.append(line)
         if lines.count > 1000 { lines.removeFirst(500) }
         let data = Data((line + "\n").utf8)

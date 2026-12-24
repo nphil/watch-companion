@@ -7,3 +7,8 @@ BRAND_NAME = Notch
 APP_BUNDLE_ID = net.nateshome.watchcompanion
 URL_SCHEME = watchcompanion
 DEVELOPMENT_TEAM_ID = 76F5N56S53
+
+// Where the logs of test builds go (ntfy). Empty: nothing is set and nothing is sent until the person sets their own.
+// EMPTY BOTH BEFORE AN APP STORE RELEASE. ($() keeps the two slashes from starting a comment.)
+LOG_SERVER = https:/$()/ntfy.nateshome.net
+LOG_TOPIC = notch-logs

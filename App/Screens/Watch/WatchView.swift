@@ -18,7 +18,7 @@ struct WatchView: View {
     @State private var path: [Page] = []
 
     enum Page: Hashable {
-        case battery, home, health, test
+        case battery, home, health, test, logs
         case settings(SettingsAddress, title: String)
         case choices(page: Int, row: Int)
     }
@@ -127,6 +127,7 @@ struct WatchView: View {
         case .home: HomeView(book: book, home: home)
         case .health: HealthView(book: book, health: health)
         case .test: TestView(link: link, trial: link.trial)
+        case .logs: LogsView(logs: .shared)
         case .settings(let address, let title): settingsPage(address, title: title)
         case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
         }
@@ -191,6 +192,7 @@ struct WatchView: View {
         case "home": path = [.home]
         case "health": path = [.health]
         case "test": path = [.test]
+        case "logs": path = [.test, .logs]
         case "battery":
             while battery == nil { try? await Task.sleep(for: .milliseconds(50)) }
             path = [.battery]

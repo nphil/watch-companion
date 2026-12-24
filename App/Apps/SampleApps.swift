@@ -26,7 +26,7 @@ enum SampleApps {
         _ = try? await shop?.add(trail.absoluteString)
         let shelf = try? MapShelf(folder: folder.appending(path: "maps"), room: 1_000_000)
         if let shelf { await fill(shelf, over: web) }
-        let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil) { _ in }
+        let model = AppsModel(shop: shop, shelf: shelf, web: web, link: link, cache: nil) { _, _ in }
         link.model = model
         model.meet(serial: "sample", product: watchNumber)
         model.heard(.list(link.apps))

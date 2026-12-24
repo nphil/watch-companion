@@ -6,6 +6,7 @@ import WatchStore
 struct TestView: View {
     let link: LinkModel
     let trial: Trial
+    private let logs = Logs.shared
     @State private var readings: Readings?
     @State private var files: [URL] = []
 
@@ -17,7 +18,8 @@ struct TestView: View {
                 Section {
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
                     ReadSettings(link: link)
-                    ShareLink("Share report", items: [link.journal.file] + [link.settingsAnswers].compactMap(\.self) + files)
+                    report
+                    NavigationLink("Logs", value: WatchView.Page.logs)
                     Button("Reconnect") { link.reconnect() }
                     Button("Start over", role: .destructive) { trial.startOver() }
                 }
@@ -33,6 +35,17 @@ struct TestView: View {
         .animation(.snappy, value: trial.passed)
         .navigationTitle("Test").navigationBarTitleDisplayMode(.inline)
         .settles("test")
+    }
+
+    /// To the log server when one is set; else by hand.
+    @ViewBuilder
+    private var report: some View {
+        let documents: [URL] = [link.journal.file] + [link.settingsAnswers].compactMap(\.self)
+        if logs.config != nil {
+            SendReportRow(logs: logs, documents: documents, watchFiles: files)
+        } else {
+            ShareLink("Share report", items: documents + files)
+        }
     }
 }
 

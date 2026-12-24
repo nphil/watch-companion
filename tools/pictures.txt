@@ -42,6 +42,8 @@ health-light -sample normal -page health look=light
 health-refused -sample normal -page health.1
 test-dark -sample normal -page test
 test-light -sample normal -page test look=light
+logs-dark -sample normal -page logs
+logs-refused -sample normal -page logs.1
 new-dark -sample new -page new
 new-light -sample new -page new look=light
 today-430 -sample normal -page today.430

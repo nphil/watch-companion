@@ -56,7 +56,9 @@ final class HealthModel {
                 } catch is CancellationError {
                     // Time ran out; the rest goes next time.
                 } catch {
-                    await LinkModel.shared.journal.note("Health: \(error)")
+                    let code = error as NSError
+                    await LinkModel.shared.journal.note("Health: \(error)", .problem,
+                                                        live: "Health: \(code.domain) \(code.code)")
                 }
             }
             await refresh()

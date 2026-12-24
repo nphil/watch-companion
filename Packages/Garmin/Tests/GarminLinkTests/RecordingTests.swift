@@ -81,7 +81,7 @@ struct RecordingTests {
         #expect(events.contains(.battery(Battery(percent: 100))))
         let identity = events.compactMap { if case .identified(let watch) = $0 { watch } else { nil } }.first
         #expect(identity?.productNumber == 4585 && identity?.firmware == "12.25" && identity?.model == "45SOL")
-        #expect(events.contains { if case .trace(let line) = $0 { line.hasPrefix("< device information ") } else { false } })
+        #expect(events.contains { if case .trace(let line, _) = $0 { line.hasPrefix("< device information ") } else { false } })
 
         let heard = fromWatch.filter { $0.kind != .answer }
         let answers = fromPhone.filter { $0.kind == .answer }

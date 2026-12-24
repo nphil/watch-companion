@@ -1,6 +1,7 @@
 import AppCore
 @preconcurrency import CoreBluetooth
 import AppSources
+import Diagnostics
 import Foundation
 import Outland
 import WatchLink
@@ -19,7 +20,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         case found(UUID, kind: String, isPairing: Bool)
         /// Whether iOS shares this phone's notifications with the watch.
         case sharesNotifications(Bool)
-        case note(String)
+        /// A line of the journal, and what the live log says of it where that is not the same (`Journal.note`).
+        case note(String, LogLevel = .normal, live: String? = nil)
         /// The watch has introduced itself and its data is at hand.
         case store(WatchStore, KnownWatch?)
         /// Everything of a sync is stored.
@@ -131,7 +133,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         report(.search(.running))
         if let find = search.held(by: central) { return found(find, how: "held by iOS") }
         if !central.isScanning {
-            report(.note("No watch among what iOS holds (\(search.candidates(heldBy: central))), looking for broadcasts"))
+            // The names of the devices iOS holds can be the owner's: they stay on the phone.
+            report(.note("No watch among what iOS holds (\(search.candidates(heldBy: central))), looking for broadcasts",
+                         live: "No watch among what iOS holds, looking for broadcasts"))
             central.scanForPeripherals(withServices: nil)
         }
         // iOS can take a watch back at any moment, and from then on it is silent.
@@ -143,7 +147,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func found(_ find: WatchSearch.Find, how: String) {
         endSearch()
         peripheral = find.watch
-        report(.note("Found \(find.watch.name ?? "a watch") \(how)\(find.isPairing ? ", pairing" : "")"))
+        let pairing = find.isPairing ? ", pairing" : ""
+        report(.note("Found \(find.watch.name ?? "a watch") \(how)\(pairing)", live: "Found a watch \(how)\(pairing)"))
         report(.found(find.watch.identifier, kind: find.kind.id, isPairing: find.isPairing))
     }
 
@@ -307,7 +312,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             Task { [self, number = conversationNumber] in
                 await withBackgroundTime("Watch's internet") { [self] in
                     let answer = await WatchInternet.fetch(request)
-                    report(.note(WatchInternet.words(request, answer)))
+                    report(.note(WatchInternet.words(request, answer), WatchInternet.level(answer)))
                     queue.async { [self] in
                         guard number == conversationNumber else { return }
                         keeper.answerWeb(request, with: answer, now: Self.now)
@@ -342,7 +347,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         case .sync(.received(let piece, let bytes)):
             filing.async { [self, number = conversationNumber] in
                 let isSafe = filed?.keep(piece, bytes) ?? false
-                if !isSafe { report(.note("Sync: could not store \(piece.name)")) }
+                if !isSafe { report(.note("Sync: could not store \(piece.name)", .problem)) }
                 queue.async { [self] in
                     guard number == conversationNumber else { return }
                     keeper.stored(isSafe, now: Self.now)
@@ -370,7 +375,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                 report(.store(store, store.knownWatch))
             } catch {
                 filed = nil
-                report(.note("Cannot open the watch's data: \(error)"))
+                let code = error as NSError
+                report(.note("Cannot open the watch's data: \(error)", .problem,
+                             live: "Cannot open the watch's data: \(code.domain) \(code.code)"))
             }
             queue.async { [self, filed] in store = filed }
         }
@@ -415,7 +422,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     }
 
     private func connect(_ central: CBCentralManager, _ options: [String: Any]? = nil) {
-        guard let watch = findPeripheral(central) else { return report(.note("iOS does not know this watch yet")) }
+        guard let watch = findPeripheral(central) else { return report(.note("iOS does not know this watch yet", .problem)) }
         watch.state == .connected ? linked(watch) : central.connect(watch, options: options)
     }
 
@@ -448,7 +455,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     }
 
     private func channelFailed(_ reason: String) {
-        report(.note(reason))
+        report(.note(reason, .problem))
         keeper.channelFailed()
         work()
     }

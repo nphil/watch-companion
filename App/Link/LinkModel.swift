@@ -1,5 +1,6 @@
 import AppCore
 import AppSources
+import Diagnostics
 import Foundation
 import Observation
 import Outland
@@ -81,9 +82,9 @@ final class LinkModel {
         let journal = journal
         apps = AppsModel(shop: shop, shelf: shelf, web: URLSessionWeb(), link: radio,
                          cache: folder.appending(path: "watch.json"),
-                         pictures: kind.appStore.map(StorePictures.init)) { journal.note($0) }
+                         pictures: kind.appStore.map(StorePictures.init)) { journal.note($0, $1) }
         let kept = URL.applicationSupportDirectory.appending(path: "routes", directoryHint: .isDirectory)
-        routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0) }
+        routes = RoutesModel(shelf: RouteShelf(folder: kept), link: radio, files: kind.routes) { journal.note($0, $1) }
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }
@@ -250,7 +251,7 @@ final class LinkModel {
             // Answers to a search that was stopped meanwhile say nothing any more.
             if watchID == nil, search != .idle, search != state {
                 search = state
-                journal.note("Search: \(state)")
+                journal.note("Search: \(state)", state == .running ? .normal : .problem)
             }
         case .found(let watch, let kind, let isPairing):
             guard watchID == nil, search != .idle, let kind = WatchKind.all.first(where: { $0.id == kind }) else { return }
@@ -266,8 +267,8 @@ final class LinkModel {
         case .sharesNotifications(let shares):
             sharesNotifications = shares
             journal.note("Notifications shared by iOS: \(shares)")
-        case .note(let text):
-            journal.note(text)
+        case .note(let text, let level, let live):
+            journal.note(text, level, live: live)
         case .store(let store, let known):
             adopt(store, known)
         case .synced(let time):
@@ -285,11 +286,11 @@ final class LinkModel {
         case .event(.battery(let battery)):
             self.battery = battery.percent
             trial.batteryWasRead()
-        case .event(.trace(let line)):
+        case .event(.trace(let line, let live)):
             // A map takes thousands of messages, which would push everything else out of the journal.
-            if Date.now.timeIntervalSince(lastWeb) > 2 { journal.note(line) }
+            if Date.now.timeIntervalSince(lastWeb) > 2 { journal.note(line, .detail, live: live) }
         case .event(.failed(let failure)):
-            journal.note("Conversation ended: \(failure)")
+            journal.note("Conversation ended: \(failure)", .problem)
         case .event(.find(let result)):
             ringingUntil = result == .ringing ? .now.addingTimeInterval(Double(Self.ringSeconds)) : nil
         case .event(.ringPhone(let seconds)):
@@ -322,11 +323,11 @@ final class LinkModel {
     private func receive(_ event: SettingsEvent) {
         switch event {
         case .answer(let page, let isValues, let bytes):
-            journal.note("Settings: \(isValues ? "values of page" : "page") \(page), \(bytes.count) bytes")
+            journal.note("Settings: \(isValues ? "values of page" : "page") \(page), \(bytes.count) bytes", .detail)
         case .lost(let page):
-            journal.note("Settings: link lost over page \(page)")
+            journal.note("Settings: link lost over page \(page)", .problem)
         case .unavailable(let address):
-            journal.note("Settings: no answer for page \(address.map { String($0.page) } ?? "one")")
+            journal.note("Settings: no answer for page \(address.map { String($0.page) } ?? "one")", .problem)
         default:
             break
         }
@@ -342,17 +343,17 @@ final class LinkModel {
             break
         case .received(let piece, let bytes):
             fetching?.done += 1
-            journal.note("Sync: got \(piece.name), \(bytes.count) bytes")
+            journal.note("Sync: got \(piece.name), \(bytes.count) bytes", .detail)
         case .skipped(let piece):
             fetching?.done += 1
-            journal.note("Sync: the watch kept \(piece.name)")
+            journal.note("Sync: the watch kept \(piece.name)", .detail)
         case .finished:
             fetching = nil
             journal.note("Sync: finished")
             trial.filesWereFetched()
         case .failed:
             fetching = nil
-            journal.note("Sync: cut off")
+            journal.note("Sync: cut off", .problem)
         }
     }
 }

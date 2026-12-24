@@ -41,3 +41,12 @@ public struct UIBackgroundTaskIdentifier: Equatable, Sendable {
 
 // In Foundation on Apple's systems.
 public func clock_gettime_nsec_np(_ clock: Int32) -> UInt64 { 0 }
+public final class NSFileCoordinator: NSObject {
+    public struct ReadingOptions: OptionSet, Sendable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let forUploading = ReadingOptions(rawValue: 1)
+    }
+    public func coordinate(readingItemAt url: URL, options: ReadingOptions, error: UnsafeMutablePointer<NSError?>?,
+                           byAccessor reader: (URL) -> Void) {}
+}

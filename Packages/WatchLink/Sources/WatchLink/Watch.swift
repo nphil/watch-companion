@@ -92,8 +92,9 @@ public enum WatchEvent: Equatable, Sendable {
     case route(RouteEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
-    /// One line for each message, both ways, while `isTracing` is on.
-    case trace(String)
+    /// One line for each message, both ways, while `isTracing` is on. `live` is the same without anything a message
+    /// holds, for a log that leaves the phone.
+    case trace(String, live: String)
 }
 
 public enum LinkFailure: Error, Equatable, Sendable {

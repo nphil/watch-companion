@@ -10,7 +10,13 @@ enum Awakening {
     static func arrange() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: task, using: .main) { task in
             ask()
-            task.setTaskCompleted(success: true)
+            // What the log still has to send goes inside this moment, which is there anyway.
+            nonisolated(unsafe) let task = task
+            let sending = Task { @MainActor in
+                await Logs.shared.wakeEnds()
+                task.setTaskCompleted(success: true)
+            }
+            task.expirationHandler = { sending.cancel() }
         }
         ask()
     }

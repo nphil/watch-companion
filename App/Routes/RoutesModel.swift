@@ -1,4 +1,5 @@
 import AppCore
+import Diagnostics
 import Foundation
 import Observation
 import WatchData
@@ -42,9 +43,9 @@ final class RoutesModel {
     /// Nil for a brand whose watches take no routes.
     @ObservationIgnored private let files: RouteFiles?
     /// Never a name or a place.
-    @ObservationIgnored private let note: (String) -> Void
+    @ObservationIgnored private let note: (String, LogLevel) -> Void
 
-    init(shelf: RouteShelf, link: any RoutesLink, files: RouteFiles?, note: @escaping (String) -> Void) {
+    init(shelf: RouteShelf, link: any RoutesLink, files: RouteFiles?, note: @escaping (String, LogLevel) -> Void) {
         (self.shelf, self.link, self.files, self.note) = (shelf, link, files, note)
         Task { await reload() }
     }
@@ -176,9 +177,9 @@ final class RoutesModel {
             progress[id] = share
             return
         case .sent(let id):
-            if let done = sending[id] { note(Self.words(done)) }
+            if let done = sending[id] { note(Self.words(done), .normal) }
         case .failed(_, let failure):
-            note(Self.words(failure))
+            note(Self.words(failure), .problem)
         }
         let id = switch event {
         case .sending(let id, _), .sent(let id), .failed(let id, _): id

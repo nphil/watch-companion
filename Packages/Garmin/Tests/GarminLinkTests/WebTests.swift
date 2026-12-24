@@ -115,7 +115,7 @@ struct WebTests {
             if case .web(let request) = event { phone.answerWeb(request, with: answer) }
         }
         return (events.compactMap { if case .web(let request) = $0 { request } else { nil } },
-                events.compactMap { if case .trace(let line) = $0 { line } else { nil } }, watch)
+                events.compactMap { if case .trace(let line, _) = $0 { line } else { nil } }, watch)
     }
 
     @Test func passesWeatherOnAndBringsTheAnswerBack() {
@@ -172,7 +172,7 @@ struct WebTests {
     @Test func keepsAddressesOutOfTheJournal() {
         let address = Array("17549".utf8).map { String($0, radix: 16) }.joined()
         for hosts: Set<String> in [["maps.invalid"], []] {
-            let lines = fetch(hosts: hosts).events.compactMap { if case .trace(let line) = $0 { line } else { nil } }
+            let lines = fetch(hosts: hosts).events.compactMap { if case .trace(let line, _) = $0 { line } else { nil } }
             #expect(!lines.isEmpty)
             #expect(!lines.contains { $0.contains(address) || $0.contains("17549") })
         }

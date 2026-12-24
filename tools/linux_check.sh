@@ -28,6 +28,7 @@ done
 # What the screens show, and each brand's modules.
 modules=$*
 source() { name=$1; dir=$2; shift 2; module "$name" -swift-version 6 $modules "$@" $(find "$root/Packages/$dir/Sources/$name" -name '*.swift'); }
+source Diagnostics Diagnostics
 source ScreenData ScreenData
 source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
