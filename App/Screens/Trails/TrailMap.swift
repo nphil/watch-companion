@@ -208,7 +208,7 @@ final class TrailMapKeeper: NSObject {
         map.removeOverlays(all)
         var paths: [MKPolyline] = [], tracks: [MKPolyline] = [], walkedPaths: [MKPolyline] = [], walkedTracks: [MKPolyline] = []
         for trail in page.trails {
-            let line = Self.line(trail.line)
+            let line = Self.line(trail.wholeLine)
             switch (trail.kind == .track, page.walked.contains(trail.id)) {
             case (false, false): paths.append(line)
             case (true, false): tracks.append(line)
@@ -232,7 +232,7 @@ final class TrailMapKeeper: NSObject {
             if let before { map.setCamera(before, animated: !UIAccessibility.isReduceMotionEnabled) }
             return before = nil
         }
-        let line = Self.line(page.line ?? trail.line)
+        let line = Self.line(page.line ?? trail.wholeLine)
         one = [lines([line], .chosenEdge), lines([line], .chosen)].compactMap(\.self)
         map.addOverlays(one, level: .aboveRoads)
         guard isNew else { return }

@@ -68,7 +68,7 @@ struct DrawPage: View {
 
     private var title: some View {
         VStack(spacing: 1) {
-            Text(saved?.name ?? "New route").font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
+            Text(name).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
                 .lineLimit(1).minimumScaleFactor(0.75)
             if drawing.hasWay {
                 HStack(spacing: 5) {

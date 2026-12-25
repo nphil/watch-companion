@@ -75,11 +75,13 @@ public struct Trail: Identifiable, Sendable {
     public let isOpenEnded: Bool
     /// A road or a car park is about as near to its end as to its start: one may as well walk it the other way round.
     public let canStartAtEnd: Bool
-    /// The line for a map on a phone: 80 points at most, the first and the last of the whole one among them.
+    /// The line for a small picture and for measuring: 80 points at most, the first and the last of the whole one among them.
     public let line: [MapPlace]
     public let box: TrailRegion
     /// The whole line.
     let way: [MapPlace]
+    /// The whole line, for a map that somebody zooms into.
+    public var wholeLine: [MapPlace] { way }
     /// A ring: any of its places can be the first.
     let isRing: Bool
 
