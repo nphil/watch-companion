@@ -40,7 +40,10 @@ private extension NoticeKind {
         switch self {
         case .message: "a person wrote to or called the owner, by text, chat, e-mail or phone"
         case .code: "a code to sign in or to confirm something"
-        case .alarm: "something is wrong or needs a look now: smoke, water, doors, cameras, severe weather, health, safety, an unusual sign-in, a machine that stopped"
+        case .alarm: """
+            something is wrong or needs a look now: smoke, water, doors, cameras, severe weather, health, safety, \
+            an unusual sign-in, a machine that stopped
+            """
         case .delivery: "a parcel, food or a ride on its way"
         case .plan: "an appointment, a reminder, a calendar event, a booking, travel"
         case .money: "a payment, a transfer, a bill, a bank account"

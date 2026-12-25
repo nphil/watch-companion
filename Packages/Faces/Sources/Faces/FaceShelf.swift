@@ -44,6 +44,26 @@ public struct FaceStatus: Equatable, Sendable {
     public var asked: Date?
     /// What the watch said about drawing the face it has, for the journal: "deco.3 took 1240 ms". Nil when all is well.
     public var trouble: String?
+    /// How far the heart rate it shows was from its sensor's, for the journal. Only when it has just measured that.
+    public var pulse: String?
+}
+
+/// The heart rate that faces show against the one the watch's sensor had in the same second (`FORMAT.md` in the notes
+/// repository, "The pulse"): `pulse=60+6+25+10` are the looks, how many were apart, all gaps together and the widest.
+struct FacePulse: Codable, Equatable {
+    var looks, apart, sum, widest: Int
+
+    init?(_ asked: [String: String]) {
+        let numbers = (asked["pulse"] ?? "").split(separator: "+").map { Int($0) ?? -1 }
+        guard numbers.count == 4, numbers.allSatisfy({ $0 >= 0 }) else { return nil }
+        (looks, apart, sum, widest) = (numbers[0], numbers[1], numbers[2], numbers[3])
+    }
+
+    var words: String {
+        guard apart > 0 else { return "the sensor's in all \(looks) looks" }
+        let mean = (Double(sum) / Double(apart) * 10).rounded() / 10
+        return "apart from the sensor's in \(apart) of \(looks) looks, by \(mean) on average, \(widest) at most"
+    }
 }
 
 /// What the watch says about a face it could not draw as it is (`FORMAT.md` in the notes repository, "A design that
@@ -88,6 +108,7 @@ public final class FaceShelf: Sendable {
         /// As the watch said it: the design's ID, a dot, and the number the phone wrote into it. Empty: the plain time.
         var face: String, build: Int, at: Date
         var fuse: FaceFuse?
+        var pulse: FacePulse?
         /// When it said so without asking for anything.
         var seen: Date?
         /// The design that is really to be seen there.
@@ -214,7 +235,7 @@ public final class FaceShelf: Sendable {
             let memory = state.memory
             let report = memory.report
             var status = FaceStatus(chosen: memory.chosen, shown: report?.design, asked: report.map { max($0.at, $0.seen ?? $0.at) },
-                                    trouble: report?.fuse?.words)
+                                    trouble: report?.fuse?.words, pulse: report?.pulse?.words)
             guard let wanted = memory.wanted, memory.chosen != nil else { return status }
             let refused: FaceStatus.Stage = memory.isTooSlow == true ? .tooSlow : .refused
             status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? refused : .waiting
@@ -297,7 +318,7 @@ public final class FaceShelf: Sendable {
               parts.path == "/1/now" else { return .status(404) }
         let asked = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
         let report = Report(face: asked["face"] ?? "", build: asked["build"].flatMap(Int.init) ?? 1, at: now,
-                            fuse: FaceFuse(asked))
+                            fuse: FaceFuse(asked), pulse: FacePulse(asked))
         var bytes: [UInt8]?
         change { state in
             state.memory.report = report
@@ -330,7 +351,7 @@ public final class FaceShelf: Sendable {
     public func shows(_ name: String, now: Date = .now) {
         change { state in
             var report = state.memory.report ?? Report(face: name, build: 1, at: now)
-            (report.face, report.fuse, report.seen) = (name, nil, now)
+            (report.face, report.fuse, report.pulse, report.seen) = (name, nil, nil, now)
             state.memory.report = report
             if let wanted = state.memory.wanted, wanted.name == name {
                 (state.memory.there, state.memory.isRefused) = (wanted, false)

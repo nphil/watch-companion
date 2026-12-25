@@ -261,7 +261,8 @@ private struct NoticeRow: View {
                     Text(book.words.time(notice.time)).monospacedDigit().layoutPriority(1)
                 }
                 .font(.subheadline).foregroundStyle(Color.ink2)
-                Text(notice.title.isEmpty ? notice.text : notice.title).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(notice.title.isEmpty ? notice.text : notice.title).font(.body.weight(.medium))
+                    .foregroundStyle(Color.ink).lineLimit(1)
                 if !notice.title.isEmpty, !notice.text.isEmpty {
                     Text(notice.text).font(.subheadline).foregroundStyle(Color.ink2).lineLimit(2)
                 }

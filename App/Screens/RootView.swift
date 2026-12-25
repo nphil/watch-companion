@@ -107,8 +107,8 @@ struct RootView: View {
         case "workouts": book.workouts.request = .list
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
-        case "watch", "battery", "home", "health", "history", "test", "logs", "notices", "settings", "choices", "wheel", "reorder",
-             "remove", "controls", "faces", "face", "facevalues", "facehome", "facesending", "facefirst": place = .watch
+        case "watch", "battery", "home", "health", "history", "test", "logs", "notices", "notifications", "notificationsnew",
+             "noticelog", "settings", "choices", "wheel", "reorder", "remove", "controls", "faces", "face", "facevalues", "facehome", "facesending", "facefirst": place = .watch
         default: break
         }
     }

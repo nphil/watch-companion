@@ -350,6 +350,22 @@ struct FaceShelfTests {
         #expect(shelf.status.stage == .onWatch && shelf.status.shown == "opera" && shelf.status.trouble == "\(watch.face) took 600 ms")
     }
 
+    @Test(arguments: [
+        ("60+0+0+0", "the sensor's in all 60 looks"),
+        ("60+6+25+10", "apart from the sensor's in 6 of 60 looks, by 4.2 on average, 10 at most"),
+        ("60+6", nil), ("60+-1+2+3", nil), ("", nil),
+    ])
+    func tellsHowFarTheHeartRateIsFromTheSensors(said: String, words: String?) {
+        let shelf = open()
+        let watch = PretendWatch()
+        watch.fuse = "&pulse=\(said)"
+        watch.ask(shelf)
+        #expect(shelf.status.pulse == words)
+        watch.fuse = ""
+        watch.ask(shelf)
+        #expect(shelf.status.pulse == nil)
+    }
+
     @Test func anOlderWatchFaceGetsNoDesignItCannotDraw() async throws {
         let list = Data(#"{"format":1,"faces":[{"face":1,"id":"new","name":"New","needs":3,"elements":[{"draw":"disc","at":[88,88],"radius":3}]},{"face":1,"id":"old","name":"Old","needs":1,"elements":[]}]}"#.utf8)
         let shelf = open()

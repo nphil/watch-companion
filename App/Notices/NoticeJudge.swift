@@ -38,8 +38,8 @@ struct NoticeJudge: Sendable {
         return try await withThrowingTaskGroup(of: String.self) { group in
             group.addTask {
                 let session = LanguageModelSession(model: model, instructions: instructions)
-                return try await session.respond(to: question, options: GenerationOptions(temperature: 0, maximumResponseTokens: 12))
-                    .content
+                let options = GenerationOptions(temperature: 0, maximumResponseTokens: 12)
+                return try await session.respond(to: question, options: options).content
             }
             group.addTask {
                 try await Task.sleep(for: Self.patience)

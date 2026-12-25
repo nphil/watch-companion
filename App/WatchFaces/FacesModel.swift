@@ -99,6 +99,7 @@ final class FacesModel {
                 note("Faces: \(status.stage)", [.refused, .tooSlow].contains(status.stage) ? .problem : .normal)
             }
             if let trouble = status.trouble, trouble != self.status.trouble { note("Faces: \(trouble)", .problem) }
+            if let pulse = status.pulse, pulse != self.status.pulse { note("Faces: the heart rate shown is \(pulse)", .normal) }
             self.status = status
         }
         handOver()

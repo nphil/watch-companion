@@ -536,7 +536,8 @@ extension LinkModel: NoticeLink {
     }
 
     private func isOn(_ spot: WatchKind.NoticeSwitch) -> Bool? {
-        guard settings.isLive(spot.page), case .toggle(let isOn, _) = settings.page(spot.page)?.row(spot.row)?.control else { return nil }
+        guard settings.isLive(spot.page), case .toggle(let isOn, _) = settings.page(spot.page)?.row(spot.row)?.control
+        else { return nil }
         return isOn
     }
 
