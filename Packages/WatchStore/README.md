@@ -20,6 +20,9 @@ try store.activities(limit: 20); try store.recording(ofActivity: id)
 try store.recovery()                                // Recovery?: measured, minutes (then), end; UTC seconds
 try store.trainingLoad(weeks: 8, before: now)       // [WeekLoad]: week (its Monday), load, optimal band
 try store.vo2Max(from: a, to: b)                    // [Point]: ml/kg/min
+try store.readiness(); try store.loadRatio()        // every day's score; chronic load and ratio
+try store.raceTimes(); try store.fitnessAge()
+try store.stepStreak(through: day)                  // days in a row with the step goal reached
 try store.days(from: a, through: b); try store.nights(from: a, through: b)       // spans of local days
 try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
 try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
@@ -67,8 +70,13 @@ try store.fileURLs()                                // the raw files, for sharin
     week `before` lies in; weeks without data are left out.
   - `vo2Max(from:to:)`: the last value of each local day. Cycling has a value of its own, given only when the
     watch never gave another.
-- Not stored: the other training values of the kept files (readiness score, training status, race predictions,
-  endurance and hill scores, acclimatization, sleep need, thresholds).
+  - `readiness()`: one a day, oldest first: score (0 to 100), sleep score, recovery minutes, the week's HRV and
+    that day's usual band. The day's last score counts; what only an earlier one of the day said is kept. Its
+    recovery time also feeds `recovery()`.
+  - `loadRatio()`, `raceTimes()`, `fitnessAge()`: the newest of each the watch gave.
+  - `stepStreak(through:)`: counted from the day records; a day still under way does not end the run.
+- Not stored: the other training values of the kept files (training status, endurance and hill scores,
+  acclimatization, sleep need, thresholds).
 
 ## Who has what
 
