@@ -143,6 +143,8 @@ struct SampleReader: WatchReader {
                 activeCalories: Int(world.calories[i] - before.calories)))
             result.climbTotals.append(ClimbTotal(
                 time: time, day: day, ascent: (world.floors[i] - before.floors) * 3.05, descent: 0))
+            // Only for the look at long stretches: the other states keep the days they always had.
+            if state == .years { result.intensityTotals.append(IntensityTotal(time: time, day: day, moderate: Int(steps / 350))) }
             if let night = world.nights.first(where: { Double(t) >= $0.start && Double(t) < $0.end }), t % 10 == 0 {
                 result.breathing.append(Sample(time: time, value: night.breathing + 0.3 * sin(Double(t) / 9)))
                 result.bloodOxygen.append(Sample(time: time, value: BloodOxygen(percent: night.oxygen)))
