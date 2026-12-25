@@ -111,6 +111,10 @@ struct SampleTrails: TrailSource, WaySource, LoopSource {
 
     /// For the pictures: along the first trail, and a bit beside it.
     static var touches: [MapPlace] {
+        // The summit everybody climbs there, from the end of the road.
+        if Show.asked.hasRealMap {
+            return [MapPlace(latitude: 38.57042, longitude: -78.30035), MapPlace(latitude: 38.55163, longitude: -78.31456)]
+        }
         let line = around[0].line
         let last = line[line.count * 6 / 10]
         return [line[line.count / 20], line[line.count * 3 / 10], last,

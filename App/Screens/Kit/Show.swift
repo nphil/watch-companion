@@ -1,12 +1,14 @@
 import Foundation
 import ScreenData
 
-/// What the pictures ask for at launch: `-sample normal -page today`. In a release build it is always empty.
+/// What the pictures ask for at launch: `-sample normal -page today`, and `-map real` to look for trails on the real map
+/// instead of the made-up one. In a release build it is always empty.
 struct Show: Sendable {
     var sample: SampleWatch.State?
     /// The design's page name, and after a dot a value for it.
     var page: String?
     var value: Double?
+    var hasRealMap = false
 
     static let asked: Show = {
         var show = Show()
@@ -20,6 +22,7 @@ struct Show: Sendable {
             show.page = String(words[0])
             show.value = words.count > 1 ? Double(words[1]) : nil
         }
+        show.hasRealMap = after("-map") == "real"
         #endif
         return show
     }()

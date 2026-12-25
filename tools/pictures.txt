@@ -84,6 +84,12 @@ draw-dark -sample normal -page draw wait=25
 draw-light -sample normal -page draw look=light wait=25
 draw-loop -sample normal -page drawloop wait=25
 draw-large -sample normal -page draw text=accessibility-large wait=25
+# With the real map of a national park: these need the internet, and what they show changes with it.
+real-trails -sample normal -page trails -map real wait=120
+real-loops -sample normal -page trailsloops -map real wait=240
+real-trail -sample normal -page trail -map real wait=120
+real-draw -sample normal -page draw -map real wait=120
+real-drawloop -sample normal -page drawloop -map real wait=120
 workouts-dark -sample normal -page workouts
 workout-dark -sample normal -page workout
 workout-light -sample normal -page workout look=light

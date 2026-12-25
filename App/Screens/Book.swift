@@ -5,6 +5,7 @@ import Foundation
 import HomeLink
 import Observation
 import ScreenData
+import Trails
 import WatchStore
 
 /// What every page reads from: the chosen watch, or made-up data while someone looks around without one.
@@ -177,7 +178,10 @@ final class Book {
                 mapRoutes.add(first.id, isWatchThere: true)
             }
             (sampleApps, sampleRoutes, sampleMapRoutes) = (apps, routes, mapRoutes)
-            sampleTrails = TrailsModel(source: SampleTrails(), spot: {
+            let tiles = URL.temporaryDirectory.appending(path: "trails", directoryHint: .isDirectory)
+            let source: any TrailSource & WaySource & LoopSource =
+                Show.asked.hasRealMap ? TrailFinder(keeping: tiles) : SampleTrails()
+            sampleTrails = TrailsModel(source: source, spot: {
                 if Show.asked.page == "trailsrefused" { throw AroundFailure.notAllowed }
                 return (SampleTrails.place.latitude, SampleTrails.place.longitude)
             }) { _, _ in }
