@@ -15,7 +15,7 @@ public struct TrendMonth: Equatable, Sendable, Identifiable {
     static func all(_ days: ClosedRange<Int>) -> [TrendMonth] {
         var months: [TrendMonth] = [], day = days.lowerBound
         while day <= days.upperBound {
-            let next = Days.next(Days.month(day), .month), (year, month) = ActivityLog.month(of: day)
+            let next = Days.nextMonth(Days.month(day)), (year, month) = ActivityLog.month(of: day)
             months.append(TrendMonth(id: year * 12 + month, days: day...min(next - 1, days.upperBound)))
             day = next
         }
@@ -451,8 +451,33 @@ extension Words {
         guard let change = mark.change else { return nil }
         guard mark.isReal else { return "usual" }
         let isTime = measure == .sleep || measure == .activityTime
-        let size = isTime ? value(abs(change), of: measure, spoken: true) : figures(abs(change), of: measure)[0].number
+        let size = isTime ? spokenValue(abs(change), of: measure) : figures(abs(change), of: measure)[0].number
         return "\(size) \(change < 0 ? "below" : "above") usual"
+    }
+
+    /// A value with its unit written out, for the ear: "48 beats per minute", "7 hours 47 minutes".
+    public func spokenValue(_ value: Double, of measure: TrendMeasure) -> String {
+        let places = measure == .breathing || measure == .vo2Max || measure == .activityDistance ? 1 : 0
+        let amount = number(value / size(of: measure), places: places)
+        let unit: String
+        switch measure {
+        case .sleep, .activityTime:
+            let m = Int(value.rounded())
+            let rest = "\(m % 60) \(m % 60 == 1 ? "minute" : "minutes")"
+            return m < 60 ? rest : "\(m / 60) \(m < 120 ? "hour" : "hours") \(rest)"
+        case .activityDistance: unit = isImperial ? "miles" : "kilometers"
+        case .activityClimb: unit = isImperial ? "feet" : "meters"
+        case .restingHeart: unit = "beats per minute"
+        case .hrv: unit = "milliseconds"
+        case .steps: unit = "steps"
+        case .floors: unit = "floors"
+        case .activeMinutes: unit = "minutes"
+        case .calories: unit = "calories"
+        case .breathing: unit = "breaths per minute"
+        case .oxygen: unit = "percent"
+        case .sleepScore, .stress, .energy, .load, .vo2Max: return amount
+        }
+        return "\(amount)\u{A0}\(unit)"
     }
 
     /// Round values for the scale of a graph, at most `count` of them, in the unit the iPhone is set to.

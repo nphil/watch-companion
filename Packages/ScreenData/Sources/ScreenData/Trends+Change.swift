@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether the newest values differ from the usual by more than chance.
+/// What is usual, and how far from it the newest values must be to differ by more than chance.
 ///
 /// The rule: the average of the newest values must lie further from the median of the year before than twice the
 /// spread such averages have there (the spread of rolling averages of as many values, never less than that of single
@@ -10,7 +10,6 @@ struct Change: Equatable {
     var usual: Double
     /// How far from the usual a difference stops being chance.
     var reach: Double
-    var isReal: Bool
 
     /// Neither list is empty; `before` is oldest first.
     init(recent: [Double], before: [Double], floor: Double) {
@@ -29,9 +28,7 @@ struct Change: Equatable {
         }
         // The usual value itself is less sure the fewer days it is the middle of.
         let unsure = (usualSpread * usualSpread + 1.57 * single * single / Double(m)).squareRoot()
-        let value = recent.reduce(0, +) / Double(n)
         reach = max(floor, 2 * unsure)
-        isReal = abs(value - usual) > reach
     }
 
     /// The median deviation from the median, scaled to what a standard deviation would be; the mean deviation where

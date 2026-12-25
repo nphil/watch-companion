@@ -81,7 +81,7 @@ extension Words {
     }
 
     func spoken(_ value: Double, lowest: Double? = nil, of measure: TrendMeasure) -> String {
-        lowest.map { "\(number($0)) to \(number(value))" } ?? self.value(value, of: measure, spoken: true)
+        lowest.map { "\(number($0)) to \(number(value))" } ?? spokenValue(value, of: measure)
     }
 
     /// "November 2025"; the running month by its days, "Dec 1 to Dec 22".

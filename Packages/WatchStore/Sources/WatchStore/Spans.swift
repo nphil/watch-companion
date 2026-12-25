@@ -14,7 +14,7 @@ public struct DayClock: Equatable, Sendable {
 /// What a long stretch needs of one sleep.
 public struct NightFacts: Equatable, Sendable {
     public var day: LocalDay
-    public var start, end, utcOffset, asleepMinutes: Int
+    public var asleepMinutes: Int
     public var score: Int?
     public var respiration, spo2: Double?
 }
@@ -44,15 +44,15 @@ extension WatchStore {
         try database.read { db in
             var result: [NightFacts] = []
             let rows = try Row.fetchCursor(db, sql: """
-                SELECT day, start, "end", sleepMinutes, sleepScore, json_extract(text, '$.utcOffset'),
-                    json_extract(text, '$.averageRespiration'), json_extract(text, '$.averageSpO2')
+                SELECT day, sleepMinutes, sleepScore, json_extract(text, '$.averageRespiration'),
+                    json_extract(text, '$.averageSpO2')
                 FROM (SELECT day, start, "end", sleepMinutes, sleepScore, CAST(record AS TEXT) AS text FROM night
                     WHERE day BETWEEN ? AND ? AND nap = 0 AND deleted = 0)
                 WHERE json_extract(text, '$.stages') NOT IN ('', '[]') ORDER BY day, "end" - start
                 """, arguments: [from.daysSince1970, through.daysSince1970])
             while let row = try rows.next() {
-                let night = NightFacts(day: LocalDay(daysSince1970: row[0]), start: row[1], end: row[2], utcOffset: row[5],
-                                       asleepMinutes: row[3], score: row[4], respiration: row[6], spo2: row[7])
+                let night = NightFacts(day: LocalDay(daysSince1970: row[0]), asleepMinutes: row[1], score: row[2],
+                                       respiration: row[3], spo2: row[4])
                 // The longest of a day comes last.
                 if result.last?.day == night.day { result[result.count - 1] = night } else { result.append(night) }
             }
