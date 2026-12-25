@@ -110,6 +110,8 @@ final class LinkModel {
         }
         faces = FacesModel(shelf: faceShelf, web: URLSessionWeb()) { journal.note($0, $1) }
         faces.follow(is12Hour: Words().hasHalves, hasCalendar: PhoneCalendar.shared.isOn)
+        faces.reach(by: FacesModel.Way(hands: radio, app: { [apps] in apps.app(for: AppsModel.faces)?.onWatch?.id },
+                                       values: { await FaceValues.now(for: faceShelf) }))
         settings.source = self
         Task { for await report in reports { self.receive(report) } }
     }
@@ -388,6 +390,7 @@ final class LinkModel {
             journal.note("Calendar: the watch asked")
         case .event(.apps(let event)):
             apps.heard(event)
+            if case .list = event { faces.handOver() }
         case .event(.file(let event)):
             routes.heard(event)
             workouts.heard(event)

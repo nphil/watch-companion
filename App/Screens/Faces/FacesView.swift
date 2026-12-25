@@ -66,7 +66,8 @@ private struct FaceMark: View {
             if isShown {
                 Label("On watch", systemImage: "checkmark").foregroundStyle(Color.energy)
             } else if isChosen {
-                Label("Waiting", systemImage: "clock").foregroundStyle(Color.sun)
+                let isSending: Bool = book.faces.isSending
+                Label(isSending ? "Sending" : "Waiting", systemImage: isSending ? "arrow.up" : "clock").foregroundStyle(Color.sun)
             }
         }
         .font(.system(.footnote, weight: .semibold)).labelStyle(CloseLabel())

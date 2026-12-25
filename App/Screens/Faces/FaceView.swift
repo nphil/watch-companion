@@ -33,6 +33,7 @@ struct FaceView: View {
             if Show.asked.page == "facevalues" { choose(design.slots.last?.id ?? slot) }
             if Show.asked.page == "facehome" { choose(design.slots.first(where: \.takesHome)?.id ?? slot) }
         }
+        .task { await book.faces.watchFace() }
         .settles("face", "facevalues", "facehome", "facesending", "facefirst", when: !zones.isEmpty)
     }
 
@@ -139,7 +140,7 @@ private struct FaceZones: View {
         let width: CGFloat = zone.w * pixel, height: CGFloat = zone.h * pixel
         let middle = CGPoint(x: (zone.x + zone.w / 2) * pixel, y: (zone.y + zone.h / 2) * pixel)
         return Button { choose(zone.slot) } label: {
-            outline(isRound: zone.w == zone.h, isChosen: zone.slot == chosen)
+            outline(isRound: zone.round == true, isChosen: zone.slot == chosen)
                 .frame(width: width, height: height)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)

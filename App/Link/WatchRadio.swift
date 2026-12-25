@@ -53,8 +53,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// How strong the watch was heard last, in dBm: it tells a loss by distance from others.
     private var signal: (strength: Int, at: Double)?
     private var signalAsked = -Double.infinity
-    private var finding: CheckedContinuation<Bool, Never>?
-    private var findNumber = 0
+    private let finding = OpenQuestion<Bool>()
+    private let telling = OpenQuestion<Bool>()
+    private let reading = OpenQuestion<[String: String]>()
     private let phone: Phone
     private var kind: WatchKind
     private var keeper: LinkKeeper
@@ -202,18 +203,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
 
     /// Makes the watch ring or vibrate. False when none answered that it does.
     func findWatch(seconds: Int) async -> Bool {
-        await withCheckedContinuation { done in
-            queue.async { [self] in
-                answerFind(false)
-                guard keeper.findWatch(seconds: seconds) else { return done.resume(returning: false) }
-                finding = done
-                findNumber += 1
-                queue.asyncAfter(deadline: .now() + 10) { [self, number = findNumber] in
-                    if number == findNumber { answerFind(false) }
-                }
-                work()
-            }
-        }
+        await wait(for: finding, seconds: 10) { $0.findWatch(seconds: seconds) } ?? false
     }
 
     func stopFinding() {
@@ -267,22 +257,18 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         work()
     }
 
-    /// On `filing`, because the calendar can take a moment.
-    private func answerFace(_ request: WebRequest, home: [FaceHome]) {
-        filing.async { [self, number = conversationNumber] in
-            let event = PhoneCalendar.next().map { FaceValues.Event(at: $0.minuteOfDay, name: $0.title) }
-            let answer = faces.answer(request, values: FaceValues(event: event, home: home))
+    /// Asks the watch something, and waits for the event with its answer. Nil without one. `ask` is false when no watch
+    /// is there.
+    private func wait<Answer: Sendable>(for question: OpenQuestion<Answer>, seconds: Double,
+                                        _ ask: @escaping @Sendable (inout LinkKeeper) -> Bool) async -> Answer? {
+        await withCheckedContinuation { done in
             queue.async { [self] in
-                guard number == conversationNumber else { return }
-                keeper.answerWeb(request, with: answer, now: Self.now)
+                question.end(nil)
+                guard ask(&keeper) else { return done.resume(returning: nil) }
+                question.begin(done, seconds: seconds, on: queue)
                 work()
             }
         }
-    }
-
-    private func answerFind(_ isRinging: Bool) {
-        finding?.resume(returning: isRinging)
-        finding = nil
     }
 
     /// Fetches everything that is not stored yet, and tells the watch what is: without that it hides new health data.
@@ -391,22 +377,15 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                 }
             }
         case .web(let request) where URL(string: request.address)?.host() == FaceShelf.host:
-            // A face that shows a value of the home has it asked for first; the watch waits a few seconds.
-            if faces.holdsHome {
-                Task { [self, number = conversationNumber] in
-                    await withBackgroundTime("Watch face") { [self] in
-                        let start = Date.now
-                        let home = await HomeModel.shared.faceValues() ?? []
-                        let seconds = Date.now.timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))
-                        report(.note("Watch face: \(home.count) values of the home after \(seconds) s"))
-                        queue.async { [self] in
-                            guard number == conversationNumber else { return }
-                            answerFace(request, home: home)
-                        }
+            Task { [self, number = conversationNumber] in
+                await withBackgroundTime("Watch face") { [self] in
+                    let answer = faces.answer(request, values: await FaceValues.now(for: faces))
+                    queue.async { [self] in
+                        guard number == conversationNumber else { return }
+                        keeper.answerWeb(request, with: answer, now: Self.now)
+                        work()
                     }
                 }
-            } else {
-                answerFace(request, home: [])
             }
         case .web(let request):
             // Here and now, with no network: it has to work in a moment of background time.
@@ -419,7 +398,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         case .battery(let battery):
             filing.async { [self] in try? filed?.remember(battery: battery.percent) }
         case .find(let result):
-            answerFind(result != .failed)
+            finding.end(result != .failed)
+        case .apps(.told(_, let isKept)):
+            telling.end(isKept)
+        case .apps(.options(_, let options)):
+            reading.end(options)
         case .settings(.answer(let page, let isValues, let bytes)):
             filing.async { [self] in try? answers.keep(page: page, isValues: isValues, bytes: bytes) }
         case .calendar(let request):
@@ -539,7 +522,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
         (signal, signalAsked) = (nil, -.infinity)
         forgetChannels()
-        answerFind(false)
+        finding.end(nil)
+        telling.end(nil)
+        reading.end(nil)
         let loss: LinkKeeper.Loss = switch (error as? CBError)?.code {
         case .connectionTimeout, .encryptionTimedOut, .connectionFailed: .signal
         case .invalidParameters: .refused
@@ -558,6 +543,36 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private static func describe(_ error: any Error) -> String {
         let error = error as NSError
         return "\(error.localizedDescription) [\(error.domain) \(error.code)]"
+    }
+}
+
+/// A question whose answer comes as an event. Only one is open: a new one, its time or the end of the link ends it
+/// without an answer. Touched on the radio's queue only.
+private final class OpenQuestion<Answer: Sendable>: @unchecked Sendable {
+    private var done: CheckedContinuation<Answer?, Never>?
+    private var number = 0
+
+    func begin(_ done: CheckedContinuation<Answer?, Never>, seconds: Double, on queue: DispatchQueue) {
+        self.done = done
+        number += 1
+        queue.asyncAfter(deadline: .now() + seconds) { [self, number] in
+            if number == self.number { end(nil) }
+        }
+    }
+
+    func end(_ answer: Answer?) {
+        done?.resume(returning: answer)
+        done = nil
+    }
+}
+
+extension WatchRadio: FaceHands {
+    func tellApp(id: String, _ options: [String: String]) async -> Bool {
+        await wait(for: telling, seconds: 15) { $0.tellApp(id: id, options, now: Self.now) } ?? false
+    }
+
+    func options(ofApp id: String) async -> [String: String]? {
+        await wait(for: reading, seconds: 2) { $0.askOptions(id: id, now: Self.now) }
     }
 }
 

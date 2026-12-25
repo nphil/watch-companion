@@ -6,7 +6,9 @@ import UIKit
 /// Where on the watch a chosen value stands, in its pixels.
 struct FaceZone: Decodable, Hashable, Identifiable {
     var slot: String
+    /// Can reach past the display: it is never moved, so that it stays around its value.
     var x, y, w, h: Double
+    var round: Bool?
     var id: Self { self }
 }
 

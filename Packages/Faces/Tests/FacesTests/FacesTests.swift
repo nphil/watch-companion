@@ -1,5 +1,6 @@
 import AppSources
 import Foundation
+import Synchronization
 import Testing
 import WatchLink
 @testable import Faces
@@ -82,7 +83,14 @@ private final class PretendWatch {
     func ask(_ shelf: FaceShelf, event: FaceValues.Event? = nil, home: [FaceHome] = []) -> Bool {
         let request = WebRequest(id: 1, address: "https://face.invalid/1/now?face=\(face)&build=\(build)\(fuse)")
         values = nil
-        guard case .text(let text) = shelf.answer(request, values: FaceValues(event: event, home: home)), let data = Data(base64Encoded: text) else { return false }
+        guard case .text(let text) = shelf.answer(request, values: FaceValues(event: event, home: home)) else { return false }
+        return take(text)
+    }
+
+    /// Reads an answer, or a parcel, which is the same.
+    @discardableResult
+    func take(_ text: String) -> Bool {
+        guard let data = Data(base64Encoded: text) else { return false }
         var rest = [UInt8](data)[3...], hasFace = false
         while let kind = rest.popFirst() {
             let length = Int(rest.removeFirst()) << 8 | Int(rest.removeFirst()), body = Array(rest.prefix(length))
@@ -92,6 +100,35 @@ private final class PretendWatch {
             if takesFaces { face = String(decoding: body[3..<3 + Int(body[2])], as: UTF8.self) + ".\(body[1])" }
         }
         return hasFace
+    }
+}
+
+/// The options of the watch face on the watch, which takes a face out of them after it was asked `asks` times.
+private final class PretendHands: FaceHands, CustomTestStringConvertible {
+    let keeps: Bool, isOld: Bool
+    let state: Mutex<(options: [String: String], asksLeft: Int)>
+    var testDescription: String { keeps ? "an old watch face" : "keeps nothing" }
+
+    init(keeps: Bool = true, isOld: Bool = false, asks: Int = 1) {
+        (self.keeps, self.isOld) = (keeps, isOld)
+        state = Mutex((isOld ? [:] : ["face": "", "shown": "dial.1"], asks))
+    }
+
+    func tellApp(id: String, _ options: [String: String]) async -> Bool {
+        if keeps, !isOld { state.withLock { $0.options.merge(options) { $1 } } }
+        return keeps
+    }
+
+    func options(ofApp id: String) async -> [String: String]? {
+        state.withLock { state in
+            if state.asksLeft < .max { state.asksLeft -= 1 }
+            if state.asksLeft <= 0, let text = state.options["face"], !text.isEmpty {
+                let watch = PretendWatch()
+                watch.take(text)
+                state.options = ["face": "", "shown": watch.face]
+            }
+            return state.options
+        }
     }
 }
 
@@ -118,6 +155,91 @@ struct FaceShelfTests {
         #expect(shelf.status.stage == .onWatch && shelf.status.shown == "opera")
         #expect(open().status.stage == .onWatch)
         #expect(!watch.ask(open()))
+    }
+
+    @Test func aFaceIsThereAtOnceWhenTheWatchDoesNotHaveToAsk() throws {
+        let shelf = open()
+        let watch = PretendWatch()
+        #expect(shelf.parcel() == nil)
+        shelf.use("opera")
+        let parcel = try #require(shelf.parcel(values: FaceValues(event: .init(at: 600, name: "Walk"))))
+        #expect(watch.take(parcel.text) && watch.face == parcel.name && watch.values?.first == 1)
+        // It is the same one until the watch said that it shows it, also when it asks by itself in between.
+        #expect(shelf.parcel()?.name == parcel.name && shelf.status.stage == .waiting && shelf.status.asked == nil)
+        shelf.gave(parcel)
+        shelf.shows(parcel.name)
+        #expect(shelf.status.stage == .onWatch && shelf.status.shown == "opera" && shelf.status.asked != nil)
+        #expect(shelf.parcel() == nil && !watch.ask(shelf) && open().status.stage == .onWatch)
+
+        shelf.set(isBlack: false, of: "opera")
+        let next = try #require(shelf.parcel())
+        #expect(next.name != parcel.name)
+        shelf.gave(next)
+        watch.take(next.text)
+        #expect(!watch.ask(shelf) && watch.face == next.name && shelf.status.stage == .onWatch)
+        // What it shows besides ends nothing: its owner picked another face there.
+        shelf.shows("")
+        #expect(shelf.status.shown == nil && shelf.parcel()?.name == next.name)
+    }
+
+    @Test func handingOverEndsWhenTheWatchShowsTheFace() async throws {
+        let shelf = open()
+        shelf.use("opera")
+        let hands = PretendHands(asks: 3), moves = Mutex<[Double]>([])
+        let end = await shelf.handOver(to: hands, app: "a", values: FaceValues(), pause: .milliseconds(1)) { share in
+            moves.withLock { $0.append(share) }
+        }
+        #expect(end == .shown && shelf.status.stage == .onWatch)
+        let shares = moves.withLock { $0 }
+        #expect(shares == shares.sorted() && shares.count == 4 && shares.allSatisfy { $0 < 1 })
+        #expect(await shelf.handOver(to: hands, app: "a", values: FaceValues()) { _ in } == nil)
+    }
+
+    /// One that is not picked on the watch, or sleeps, takes it later: a look then finds out.
+    @Test func aFaceThatDoesNotRunKeepsWhatItWasHanded() async throws {
+        let shelf = open()
+        shelf.use("opera")
+        let hands = PretendHands(asks: .max)
+        let end = await shelf.handOver(to: hands, app: "a", values: FaceValues(), patience: .milliseconds(30),
+                                       pause: .milliseconds(5)) { _ in }
+        #expect(end == .kept && shelf.status.stage == .waiting)
+        await shelf.look(by: hands, app: "a")
+        #expect(shelf.status.stage == .waiting)
+        hands.state.withLock { $0.asksLeft = 0 }
+        await shelf.look(by: hands, app: "a")
+        #expect(shelf.status.stage == .onWatch)
+    }
+
+    /// The watch keeps nothing, or runs a watch face from before this way: it gets the face when it asks, as ever.
+    @Test(arguments: [PretendHands(keeps: false), PretendHands(isOld: true)])
+    private func aWatchThatTakesNoneThisWayStillAsks(_ hands: PretendHands) async throws {
+        let shelf = open()
+        let watch = PretendWatch()
+        shelf.use("opera")
+        #expect(await shelf.handOver(to: hands, app: "a", values: FaceValues(), pause: .milliseconds(1)) { _ in } == .refused)
+        #expect(shelf.status.stage == .waiting && watch.ask(shelf) && !watch.ask(shelf) && shelf.status.stage == .onWatch)
+    }
+
+    @Test func aNewChoiceEndsTheHandingOverBeforeIt() async throws {
+        let shelf = open()
+        shelf.use("opera")
+        let hands = PretendHands(asks: .max)
+        let task = Task { await shelf.handOver(to: hands, app: "a", values: FaceValues()) { _ in } }
+        try await Task.sleep(for: .milliseconds(20))
+        task.cancel()
+        #expect(await task.value == nil && shelf.status.stage == .waiting)
+    }
+
+    @Test func aFaceTheWatchGaveUpIsNotHandedOverAgain() throws {
+        let shelf = open()
+        let watch = PretendWatch()
+        shelf.use("opera")
+        watch.ask(shelf)
+        watch.fuse = "&bad=\(watch.face)"
+        watch.ask(shelf)
+        #expect(shelf.status.stage == .tooSlow && shelf.parcel() == nil)
+        shelf.use("opera")
+        #expect(shelf.parcel() != nil)
     }
 
     @Test func aChangeOfTheFaceOnTheWatchFollowsByItself() throws {

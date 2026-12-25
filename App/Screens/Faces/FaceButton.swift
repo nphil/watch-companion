@@ -23,8 +23,9 @@ struct FaceButton: View {
     private func phase(_ step: FacesModel.Step) -> GetPhase {
         switch step {
         case .ask: .ask("Use this face")
-        case .moving(let share): .moving(share)
-        case .waitingForWatch, .away, .soon, .choose: .waiting
+        case .moving(let share), .sending(let share): .moving(share)
+        case .soon(let end): .until(end, of: FacesModel.rhythm)
+        case .waitingForWatch, .away, .raise, .choose: .waiting
         case .onWatch: .done("On watch")
         case .refused: .failed("Not accepted")
         case .tooSlow: .failed("Too slow for this watch")
@@ -35,13 +36,13 @@ struct FaceButton: View {
     private func waiting(_ step: FacesModel.Step) -> String? {
         switch step {
         case .away: "Sends when connected"
-        case .soon: "Within 5 minutes"
+        case .raise: "Raise your wrist"
         case .choose: "Choose it on watch"
         default: nil
         }
     }
 
-    /// Only while the watch's half is on its way: a face itself is one short answer.
+    /// Only while the watch's half is on its way: a face itself is there in a moment.
     private func stop(_ step: FacesModel.Step) -> (() -> Void)? {
         switch step {
         case .moving, .waitingForWatch: { book.stopFace() }

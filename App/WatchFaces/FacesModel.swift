@@ -17,10 +17,14 @@ final class FacesModel {
         /// The watch's half is on its way.
         case moving(Double)
         case waitingForWatch
+        /// The face itself is.
+        case sending(Double)
+        /// The watch has it, and draws it when someone looks.
+        case raise
         /// It goes over once the watch is there.
         case away
-        /// The watch asks every five minutes.
-        case soon
+        /// It goes over when the watch asks, at this time at the latest.
+        case soon(Date)
         /// The watch never asked: its owner has to pick the app's watch face there, once.
         case choose
         case onWatch
@@ -31,8 +35,18 @@ final class FacesModel {
         case failed(AppFailure)
     }
 
-    /// The watch asks every five minutes. After two of them without a word it shows another watch face.
-    private static let silence: TimeInterval = 11 * 60
+    /// How the radio reaches the app's watch face on the watch.
+    struct Way {
+        var hands: any FaceHands
+        /// Its ID. Nil: it is not on the watch.
+        var app: @MainActor () -> String?
+        /// What only the phone knows.
+        var values: @Sendable () async -> FaceValues
+    }
+
+    /// The watch asks this often at least. After two times without a word it shows another watch face.
+    nonisolated static let rhythm: TimeInterval = 5 * 60
+    private static let silence = 2 * rhythm + 60
     private static let listAge: TimeInterval = 6 * 3600
 
     private(set) var designs: [FaceDesign] = []
@@ -54,6 +68,16 @@ final class FacesModel {
     @ObservationIgnored private let note: (String, LogLevel) -> Void
     /// Since when the watch is there. Nil while it is away.
     private var connected: Date?
+    @ObservationIgnored private var way: Way?
+    /// How far a face is that goes over without being asked for. Nil: none does.
+    private var share: Double?
+    /// The watch keeps the chosen face and did not say yet that it shows it.
+    private var isKept = false
+    @ObservationIgnored private var handing: Task<Void, Never>?
+    /// The face that was handed over last, whatever came of it.
+    @ObservationIgnored private var handed: String?
+    /// The watch did not take that one. A watch face that asked since then runs, and may take it now.
+    @ObservationIgnored private var isRefused = false
     @ObservationIgnored private var loaded: (address: URL, at: Date)?
 
     init(shelf: FaceShelf, web: any Web, note: @escaping (String, LogLevel) -> Void) {
@@ -69,12 +93,67 @@ final class FacesModel {
     private func take() {
         let (designs, status) = (shelf.designs, shelf.status)
         if designs != self.designs { self.designs = designs }
+        if isRefused, status.asked != self.status.asked { handed = nil }
         if status != self.status {
             if status.stage != self.status.stage {
                 note("Faces: \(status.stage)", [.refused, .tooSlow].contains(status.stage) ? .problem : .normal)
             }
             if let trouble = status.trouble, trouble != self.status.trouble { note("Faces: \(trouble)", .problem) }
             self.status = status
+        }
+        handOver()
+    }
+
+    // MARK: To the watch, without waiting to be asked
+
+    func reach(by way: Way) {
+        self.way = way
+        handOver()
+    }
+
+    /// Gives the chosen face to the watch, once: where that does not work, the watch gets it when it asks.
+    func handOver() {
+        guard status.stage == .waiting, connected != nil, let way, let app = way.app(), let name = shelf.parcel()?.name else {
+            if status.stage != .waiting { (isKept, handed) = (false, nil) }
+            return
+        }
+        guard name != handed else { return }
+        handing?.cancel()
+        (handed, isRefused, isKept, share) = (name, false, false, 0.05)
+        handing = Task { [shelf] in
+            // Several touches in a row make one.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let values = await way.values(), start = Date.now
+            let end = await shelf.handOver(to: way.hands, app: app, values: values) { [weak self] share in
+                await self?.moved(name, share)
+            }
+            guard !Task.isCancelled else { return }
+            (share, isKept, isRefused) = (nil, end == .kept, end == .refused)
+            let seconds = Date.now.timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))
+            note("Faces: \(name) handed over, \(end.map { "\($0)" } ?? "nothing to do") after \(seconds) s",
+                 end == .refused ? .problem : .normal)
+            take()
+        }
+    }
+
+    private func moved(_ name: String, _ share: Double) {
+        if name == handed, self.share != nil { self.share = share }
+    }
+
+    var isSending: Bool { share != nil }
+
+    /// Until the face that goes over now is there, or stays behind.
+    func settle() async { await handing?.value }
+
+    /// Finds out when the watch shows what it was handed, for as long as someone looks at the face's page. It takes that
+    /// when its owner looks at it or picks the app's watch face, and says so only when asked.
+    func watchFace() async {
+        while !Task.isCancelled {
+            if isKept, status.stage == .waiting, connected != nil, let way, let app = way.app() {
+                await shelf.look(by: way.hands, app: app)
+            }
+            try? await Task.sleep(for: .seconds(2))
         }
     }
 
@@ -140,9 +219,11 @@ final class FacesModel {
         case .waiting: break
         }
         guard let connected else { return .away }
+        if let share { return .sending(share) }
         guard let asked = status.asked else { return .choose }
+        if isKept { return now.timeIntervalSince(asked) > Self.rhythm + 60 ? .choose : .raise }
         let isSilent = min(now.timeIntervalSince(asked), now.timeIntervalSince(connected)) > Self.silence
-        return isSilent ? .choose : .soon
+        return isSilent ? .choose : .soon(asked + Self.rhythm)
     }
 
     // MARK: What the screens do
@@ -211,6 +292,12 @@ final class FacesModel {
     }
 
     func watch(isThere: Bool) {
-        if isThere { connected = connected ?? .now } else { connected = nil }
+        if isThere {
+            connected = connected ?? .now
+            handOver()
+        } else {
+            handing?.cancel()
+            (connected, share, handed) = (nil, nil, nil)
+        }
     }
 }

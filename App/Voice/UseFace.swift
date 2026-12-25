@@ -39,6 +39,7 @@ struct UseFace: AppIntent {
         // Not on a watch that shows none, and not on the made-up one.
         guard !Book.shared.isSample, LinkModel.shared.watchID != nil, Book.shared.takesFaces else { throw WatchAway() }
         Book.shared.use(face: face.id)
+        await Book.shared.faces.settle()
         let step = Book.shared.faces.step(of: face.id, app: Book.shared.faceApp, now: .now)
         return .result(dialog: "\(words(step))")
     }
@@ -48,6 +49,7 @@ struct UseFace: AppIntent {
         switch step {
         case .onWatch: "\(face.name) is on your watch."
         case .soon: "\(face.name) is on your watch within 5 minutes."
+        case .raise: "Raise your wrist to see \(face.name)."
         case .choose: Book.shared.faceHint ?? "Choose it on your watch."
         default: "\(face.name) goes to your watch when it connects."
         }

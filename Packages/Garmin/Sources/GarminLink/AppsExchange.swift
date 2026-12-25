@@ -1,7 +1,7 @@
 import WatchLink
 
-/// Everything about the apps on the watch: list them, put one there, remove or open one. One thing after the other. It
-/// does no sending itself: the conversation takes `next` and hands back the watch's answers.
+/// Everything about the apps on the watch: list them, put one there, remove or open one, read and write its options. One
+/// thing after the other. It does no sending itself: the conversation takes `next` and hands back the watch's answers.
 struct AppsExchange: Sendable {
     enum Step {
         case ask(Fields)
@@ -14,9 +14,18 @@ struct AppsExchange: Sendable {
         case install(AppPackage)
         case remove(WatchApp)
         case open(String)
+        case tell(String, [String: String])
+        case readOptions(String)
+
+        /// The watch's service that answers it: the installed apps, or their options.
+        var service: Int {
+            switch self {
+            case .tell, .readOptions: 4
+            default: 3
+            }
+        }
     }
 
-    private static let service = 3
     /// The kind of file an app is, whatever it does.
     private static let appFile = WatchFile.Kind(type: 255, subtype: 17)
     /// Seconds an answer may take, or the next piece of a long one.
@@ -50,6 +59,13 @@ struct AppsExchange: Sendable {
 
     mutating func list() { add(.list) }
     mutating func open(_ id: String) { add(.open(id)) }
+    mutating func readOptions(_ id: String) { add(.readOptions(id)) }
+
+    /// What still waits for the same app is out of date.
+    mutating func tell(_ id: String, _ options: [String: String]) {
+        waiting.removeAll { if case .tell(id, _) = $0 { true } else { false } }
+        waiting.append(.tell(id, options))
+    }
 
     mutating func remove(_ app: WatchApp) {
         if app.isBuiltIn { events.append(.notRemoved(id: app.id)) } else { add(.remove(app)) }
@@ -108,9 +124,12 @@ struct AppsExchange: Sendable {
         let message = switch work {
         case .remove(let app): Fields().with(3, Fields().with(1, data: Self.bytes(app.id)).with(2, Self.number(app.kind)))
         case .open(let id): Fields().with(9, Fields().with(1, data: Self.bytes(id)).with(2, 0))
-        default: Fields().with(1, Fields().with(1, 5))  // every kind
+        case .tell(let id, let options):
+            Fields().with(3, Fields().with(1, data: Self.bytes(id)).with(2, data: Self.dictionary(options).bytes))
+        case .readOptions(let id): Fields().with(1, Fields().with(1, data: Self.bytes(id)))
+        case .list, .install: Fields().with(1, Fields().with(1, 5))  // every kind
         }
-        return .ask(Fields().with(Self.service, message))
+        return .ask(Fields().with(work.service, message))
     }
 
     mutating func asked(as number: UInt16) { question?.number = number }
@@ -135,7 +154,7 @@ struct AppsExchange: Sendable {
 
     /// `message` is the watch's whole reply. False when it answers no open question.
     mutating func answered(_ number: UInt16, _ message: Fields, now: Double) -> Bool {
-        guard let work = question?.work, question?.number == number, let answer = message[Self.service] else { return false }
+        guard let work = question?.work, question?.number == number, let answer = message[work.service] else { return false }
         switch work {
         case .list:
             guard let list = answer[2] else { return giveUp(now: now) }
@@ -144,10 +163,28 @@ struct AppsExchange: Sendable {
             events.append(answer[4]?.number(1) == 1 ? .removed(id: app.id) : .notRemoved(id: app.id))
         case .open(let id):
             events.append((answer[10]?.number(1) ?? 0) < 2 && answer.has(10) ? .opened(id: id) : .notOpened(id: id))
+        case .tell(let id, _):
+            events.append(.told(id: id, answer[4]?.number(2) == 1))
+        case .readOptions:
+            // This only says whether it knows the app. The options follow in a message of their own, or came along.
+            _ = heard(options: answer)
         case .install:
             break
         }
         question = nil
+        return true
+    }
+
+    /// The options of an app, which the watch sends by itself after it was asked. False for any other message.
+    mutating func heard(options message: Fields) -> Bool {
+        guard let options = message[5], let id = options.data(1), id.count == 16 else { return false }
+        var texts: [String: String] = [:]
+        if let bytes = options.data(2), case .dictionary(let entries)? = WatchObject(bytes) {
+            for entry in entries {
+                if case .text(let key) = entry.key, case .text(let text) = entry.value { texts[key] = text }
+            }
+        }
+        events.append(.options(id: id.map { String(format: "%02x", $0) }.joined(), texts))
         return true
     }
 
@@ -200,7 +237,8 @@ struct AppsExchange: Sendable {
         case .list: if let (app, looks, _) = unseen { lookAgain(app, looks - 1, now: now) }
         case .remove(let app): events.append(.notRemoved(id: app.id))
         case .open(let id): events.append(.notOpened(id: id))
-        case .install, nil: break
+        case .tell(let id, _): events.append(.told(id: id, false))
+        case .readOptions, .install, nil: break
         }
         question = nil
         return true
@@ -216,6 +254,10 @@ struct AppsExchange: Sendable {
                             version: isBuiltIn ? nil : version, bytes: entry.integer(7) ?? 0, isBuiltIn: isBuiltIn)
         }
         return WatchApps(apps: apps, freeBytes: list.integer(1) ?? 0, freePlaces: list.integer(2) ?? 0)
+    }
+
+    private static func dictionary(_ options: [String: String]) -> WatchObject {
+        .dictionary(options.sorted { $0.key < $1.key }.map { WatchObject.Entry(.text($0.key), .text($0.value)) })
     }
 
     private static let kinds: [UInt64: WatchApp.Kind] = [1: .app, 2: .widget, 3: .face, 4: .field, 7: .audio]

@@ -39,7 +39,8 @@ public struct FaceStatus: Equatable, Sendable {
     public var chosen: String?
     /// The design the watch said it shows.
     public var shown: String?
-    /// When the watch last asked. Nil: it never did, so its owner has not picked the app's watch face there yet.
+    /// When the watch last asked, or said what it shows. Nil: it never did, so its owner has not picked the app's watch
+    /// face there yet.
     public var asked: Date?
     /// What the watch said about drawing the face it has, for the journal: "deco.3 took 1240 ms". Nil when all is well.
     public var trouble: String?
@@ -67,7 +68,16 @@ struct FaceFuse: Codable, Equatable {
     var words: String { "\(face) \(milliseconds.map { "took \($0) ms" } ?? "never finished")" }
 }
 
-/// All designs, what was chosen for each, and the one for the watch. The watch asks every five minutes and gets what is new.
+/// The chosen face on its way to a watch that did not ask for it.
+public struct FaceParcel: Equatable, Sendable {
+    /// As the watch will call it: the design's ID, a dot, and the number the phone wrote into it.
+    public var name: String
+    /// The answer it would get if it asked.
+    public var text: String
+}
+
+/// All designs, what was chosen for each, and the one for the watch. The watch asks every five minutes and gets what is
+/// new; `parcel` is for the way that does not wait for it.
 public final class FaceShelf: Sendable {
     /// The app asks to answer requests to this host (`LinkOptions.webHosts`).
     public static let host = "face.invalid"
@@ -78,6 +88,8 @@ public final class FaceShelf: Sendable {
         /// As the watch said it: the design's ID, a dot, and the number the phone wrote into it. Empty: the plain time.
         var face: String, build: Int, at: Date
         var fuse: FaceFuse?
+        /// When it said so without asking for anything.
+        var seen: Date?
         /// The design that is really to be seen there.
         var design: String? { face.isEmpty || fuse?.isBlown == true ? nil : String(face.prefix { $0 != "." }) }
     }
@@ -200,8 +212,9 @@ public final class FaceShelf: Sendable {
     public var status: FaceStatus {
         state.withLock { state in
             let memory = state.memory
-            var status = FaceStatus(chosen: memory.chosen, shown: memory.report?.design, asked: memory.report?.at,
-                                    trouble: memory.report?.fuse?.words)
+            let report = memory.report
+            var status = FaceStatus(chosen: memory.chosen, shown: report?.design, asked: report.map { max($0.at, $0.seen ?? $0.at) },
+                                    trouble: report?.fuse?.words)
             guard let wanted = memory.wanted, memory.chosen != nil else { return status }
             let refused: FaceStatus.Stage = memory.isTooSlow == true ? .tooSlow : .refused
             status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? refused : .waiting
@@ -289,16 +302,59 @@ public final class FaceShelf: Sendable {
         change { state in
             state.memory.report = report
             let face = Self.face(for: report, &state.memory)
-            var values = values
-            if state.memory.showsCity { values.city = state.memory.city ?? .usual }
-            let told = try? values.payload(home: state.memory.home ?? [])
-            let hasValues = told?.first.map { $0 > 0 } ?? false
-            let isTelling = hasValues || state.memory.hasValues
-            state.memory.hasValues = hasValues
-            guard face != nil || isTelling else { return }
-            bytes = FaceAnswer.bytes(design: face, values: isTelling ? told : nil)
+            let told = Self.tell(values, &state.memory)
+            guard face != nil || told != nil else { return }
+            bytes = FaceAnswer.bytes(design: face, values: told)
         }
         return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
+    }
+
+    /// The chosen face for a watch that did not ask, nil when it is there already, was refused, or cannot be drawn there.
+    public func parcel(values: FaceValues = FaceValues()) -> FaceParcel? {
+        state.withLock { state in
+            let memory = state.memory
+            guard memory.chosen != nil, let wanted = memory.wanted, memory.there != wanted, !memory.isRefused,
+                  Int(wanted.payload.first ?? 0) <= memory.report?.build ?? .max else { return nil }
+            var copy = memory
+            let bytes = FaceAnswer.bytes(design: Self.numbered(wanted), values: Self.tell(values, &copy))
+            return FaceParcel(name: wanted.name, text: Data(bytes).base64EncodedString())
+        }
+    }
+
+    /// The watch keeps this one now. Should it ask before it said so, the face is not taken for one of somebody else's.
+    public func gave(_ parcel: FaceParcel) {
+        change { if $0.memory.wanted?.name == parcel.name { $0.memory.sent = max(1, $0.memory.sent) } }
+    }
+
+    /// The watch said what it shows, without asking for anything.
+    public func shows(_ name: String, now: Date = .now) {
+        change { state in
+            var report = state.memory.report ?? Report(face: name, build: 1, at: now)
+            (report.face, report.fuse, report.seen) = (name, nil, now)
+            state.memory.report = report
+            if let wanted = state.memory.wanted, wanted.name == name {
+                (state.memory.there, state.memory.isRefused) = (wanted, false)
+            } else if state.memory.there?.name != name {
+                state.memory.there = nil
+            }
+        }
+    }
+
+    /// What only the phone knows, as bytes. Nil when there is nothing, and nothing from before to take back.
+    private static func tell(_ values: FaceValues, _ memory: inout Memory) -> [UInt8]? {
+        var values = values
+        if memory.showsCity { values.city = memory.city ?? .usual }
+        let told = try? values.payload(home: memory.home ?? [])
+        let hasValues = told?.first.map { $0 > 0 } ?? false
+        let isTelling = hasValues || memory.hasValues
+        memory.hasValues = hasValues
+        return isTelling ? told : nil
+    }
+
+    private static func numbered(_ face: Written) -> [UInt8] {
+        var payload = [UInt8](face.payload)
+        payload[1] = face.number
+        return payload
     }
 
     /// The bytes to send, nil when the watch shows the face, cannot draw it, or did not take it.
@@ -324,8 +380,6 @@ public final class FaceShelf: Sendable {
             return nil
         }
         memory.sent += 1
-        var payload = [UInt8](wanted.payload)
-        payload[1] = wanted.number
-        return payload
+        return numbered(wanted)
     }
 }

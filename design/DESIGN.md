@@ -321,12 +321,14 @@ Where Home Assistant is paired, a place that can show a value of the home has a 
 | Use this face | another face is chosen |
 | 40%, Waiting for watch, with a cross | the watch's half is being installed, the first time |
 | Sends when connected | the watch is away |
-| Within 5 minutes | the watch gets it when it next asks: it does so every five minutes |
-| Choose it on watch | it has not asked for eleven minutes, or never. Under the button stands how, once: "Hold MENU, then Watch Face, …" |
+| 60%, without a cross | the face goes over at once; about a second or two |
+| Raise your wrist | the watch has it, and its face sleeps |
+| Up to 3:12, counting, with the bar | only where the watch did not take it at once: it gets it when it next asks, every five minutes |
+| Choose it on watch | the watch has it, and shows a watch face that is not ours. Under the button stands how, once: "Hold MENU, then Watch Face, …" |
 | On watch | the watch said so |
 | Not accepted | it still shows another after several tries; a touch tries again |
 
-There is no spinner: nothing turns for five minutes. A change of the face on the watch goes there by itself.
+There is no spinner. A change of the face on the watch goes there by itself, and the button shows it going. While the page is open it finds out by itself when the watch shows the face.
 
 **The picture** is made by the watch's own drawing rules, 176 x 176 pixels, always a whole number of screen pixels for each, never smoothed. Paper `#D6DBCD`, ink `#141614`: the display reflects, so it is never pure white. Case `#0C0B12` with rim `#35324A` in both appearances. It is drawn again once a minute and when a choice changes, with a cross-fade of 0.15 s; the old picture stays until the new one is there. Readings are the real ones; what the phone does not know (weather, elevation) shows a likely value. The outlines take the accent that suits the face's ground, not the page's.
 
@@ -530,7 +532,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Map around me, Locating, Location not allowed, Not enough data here; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |
-| Faces | Evening, Outdoor, Digital, Classic; On watch, Waiting; Use this face, Within 5 minutes, Sends when connected, Choose it on watch, Not accepted, Too slow for this watch; Hold MENU, then Watch Face, and the app's name; City; Black, White; the values under Body, Day, Weather, Outdoors and Watch: Heart rate, Energy, Steps, Moon, Next event, Second city and so on, and Nothing last; Home Assistant, Choose in Home Assistant, No answer, and the names and readings Home Assistant gives |
+| Faces | Evening, Outdoor, Digital, Classic; On watch, Waiting; Sending; Use this face, Raise your wrist, Up to 3:12, Any moment, Sends when connected, Choose it on watch, Not accepted, Too slow for this watch; Hold MENU, then Watch Face, and the app's name; City; Black, White; the values under Body, Day, Weather, Outdoors and Watch: Heart rate, Energy, Steps, Moon, Next event, Second city and so on, and Nothing last; Home Assistant, Choose in Home Assistant, No answer, and the names and readings Home Assistant gives |
 | Ringing the iPhone | the watch's name, Stop (iOS's alarm); without alarms a notification: the watch's name, Find iPhone; iOS's question: Lets your watch make this iPhone ring, even on silent. |
 | Settings | Alarms (Weekdays, Weekends, Every day, Once, New alarm, Edit alarm, Delete alarm), Watch face (Digital, Stacked, Analog; Top right, Bottom left, Bottom right), Glances, Data screens, Show on watch; on a value's wheel: Cancel, Done, h, min, s, cm; under a watch's message without a button of its own: OK; when a page does not come: Try again, Not connected; every other name in Settings is the watch's own |
 | Battery | Charged, Empty, Solar, Daily use |

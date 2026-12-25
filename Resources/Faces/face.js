@@ -32,7 +32,7 @@
   for (let i = 1; i <= 8; i++) SYMBOL['home' + i] = 'house';
   const RANGE = { pulse: [45, 135], energy: [0, 100], stress: [0, 100], battery: [0, 100], steps: [0, 8000], pressure: [980, 1040] };
   const GRAPH_RANGE = { pulse: [40, 170], energy: [0, 100], stress: [0, 100], pressure: null };
-  const LOW = 15;
+  const LOW = 15, AIR = 3;
 
   // ------------------------------------------------------------------ primitives
   const rnd = (v) => Math.floor(v + 0.5);
@@ -648,7 +648,7 @@
 
   /**
    * input: {fonts, choices: {slot: word, ground, hours, seconds}, data, moment: {minute, second, weekday, day, month, week},
-   * state: {raised, away}}. Returns {bits (176 x 176, 1 = ink), black (ground), zones: [{slot, x, y, w, h}]}.
+   * state: {raised, away}}. Returns {bits (176 x 176, 1 = ink), black (ground), zones: [{slot, x, y, w, h, round}]}.
    */
   function render(design, input) {
     const choices = input.choices || {}, state = input.state || {}, set = settings(design, choices);
@@ -668,21 +668,29 @@
         if (e.low === true) { battery(cv, x - 14, y, pct, c); drawText(cv, font, x - 1, top, s, c); }
         else if (e.low === 'icon') battery(cv, x, y, pct, c);
         else centred(cv, font, x, y, s, c);
-        r.box = [x - 24, y - 8, 48, 16];
+        // the symbol is 18 x 9 around its place, the percentage starts one pixel left of `x` or stands around it
+        const tall = [top + 4, font.lineHeight - 8], w = textWidth(font, s);
+        r.box = e.low === true ? [x - 23, tall[0], 22 + w, tall[1]] : e.low === 'icon' ? [x - 9, y - 4, 18, 9] : [x - Math.floor(w / 2), tall[0], w, tall[1]];
       } else {
         const draw = DRAWERS[e.draw];
+        r.round = ['window', 'gauge', 'moon'].includes(e.draw);
         if (e.edge && ['line', 'arc', 'disc', 'box', 'shape'].includes(e.draw)) draw(cv, e, ctx, c === INK ? PAPER : INK, 2 * e.edge, r);
         draw(cv, e, ctx, c, e.edge && !['line', 'arc', 'disc', 'box', 'shape'].includes(e.draw) ? 2 * e.edge : 0, r);
       }
-      if (r.slots.length && r.box) for (const slot of r.slots) zones.push(zone(slot, r.box));
+      if (r.slots.length && r.box) for (const slot of r.slots) zones.push(zone(slot, r.box, r.round));
     }
     return { bits: cv.bits, black: set.black, zones: merge(zones) };
   }
 
-  function zone(slot, [x, y, w, h]) {
-    const nw = Math.max(44, w + 6), nh = Math.max(30, h + 6);
-    const nx = Math.max(0, Math.min(W - nw, rnd(x + w / 2 - nw / 2))), ny = Math.max(0, Math.min(W - nh, rnd(y + h / 2 - nh / 2)));
-    return { slot, x: nx, y: ny, w: nw, h: nh };
+  /**
+   * Where a value stands, for the phone to outline and to touch: what is drawn there and AIR pixels on every side. It is
+   * never moved to fit the display, or it would no longer lie around its value. In the round window it is the ring that the
+   * watch has there (centre 144, 31).
+   */
+  function zone(slot, [x, y, w, h], round) {
+    if (round && Math.hypot(x + w / 2 - 144, y + h / 2 - 31) < 3) return { slot, x: 111.5, y: -1.5, w: 65, h: 65, round };
+    const more = round ? 1 : 0;         // a circle around a pixel is as wide as its two radii and that pixel
+    return { slot, x: x - AIR, y: y - AIR, w: w + more + 2 * AIR, h: h + more + 2 * AIR, round };
   }
   /** the boxes of one slot that touch become one. */
   function merge(zones) {
@@ -691,7 +699,7 @@
       const o = out.find((a) => a.slot === z.slot && a.x <= z.x + z.w && z.x <= a.x + a.w && a.y <= z.y + z.h && z.y <= a.y + a.h);
       if (!o) { out.push({ ...z }); continue; }
       const x = Math.min(o.x, z.x), y = Math.min(o.y, z.y);
-      Object.assign(o, { w: Math.max(o.x + o.w, z.x + z.w) - x, h: Math.max(o.y + o.h, z.y + z.h) - y, x, y });
+      Object.assign(o, { w: Math.max(o.x + o.w, z.x + z.w) - x, h: Math.max(o.y + o.h, z.y + z.h) - y, x, y, round: o.round && z.round });
     }
     return out;
   }

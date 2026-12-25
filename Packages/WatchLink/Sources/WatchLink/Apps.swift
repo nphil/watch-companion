@@ -74,4 +74,8 @@ public enum AppsEvent: Equatable, Sendable {
     /// It runs on the watch now, or ran already.
     case opened(id: String)
     case notOpened(id: String)
+    /// Whether the watch keeps what the app there was told.
+    case told(id: String, Bool)
+    /// The texts among the options of an app on the watch.
+    case options(id: String, [String: String])
 }

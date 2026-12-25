@@ -2,6 +2,16 @@ import Faces
 import Foundation
 import ScreenData
 
+extension FaceValues {
+    /// What only the phone knows, for the face on the watch. The home is asked only where the face shows a value of it.
+    static func now(for shelf: FaceShelf) async -> FaceValues {
+        // The calendar can take a moment.
+        let next = await Task.detached { PhoneCalendar.next() }.value
+        let home = shelf.holdsHome ? await HomeModel.shared.faceValues() : nil
+        return FaceValues(event: next.map { Event(at: $0.minuteOfDay, name: $0.title) }, home: home ?? [])
+    }
+}
+
 extension FaceData {
     /// What the app has of the watch up to `minute`, on its clock.
     init(_ pages: Pages, at minute: Double) throws {

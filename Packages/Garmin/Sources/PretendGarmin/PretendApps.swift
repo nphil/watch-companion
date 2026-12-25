@@ -36,6 +36,10 @@ package struct PretendApps: Sendable {
     package var takesWorkouts = true
     package var startStatus: UInt8 = 0
 
+    /// The options of the apps, by their ID, and what one that runs makes of new ones.
+    package var options: [[UInt8]: [String: String]] = [:]
+    package var hears: @Sendable ([String: String]) -> [String: String] = { $0 }
+
     /// Files that arrived whole.
     package private(set) var files: [[UInt8]] = []
     package private(set) var opened: [String] = []
@@ -99,6 +103,29 @@ package struct PretendApps: Sendable {
     }
 
     // MARK: Questions
+
+    /// The answer about an app's options, and the message of its own in which the watch then sends them.
+    mutating func answer(aboutOptions question: Fields) -> (answer: Fields?, more: Fields?) {
+        guard answers else { return (nil, nil) }
+        if let id = question[1]?.data(1) {
+            guard installed.contains(where: { $0.id == id }) else {
+                return (Fields().with(2, Fields().with(1, data: id).with(2, 2)), nil)
+            }
+            let entries = (options[id] ?? [:]).map { WatchObject.Entry(.text($0.key), .text($0.value)) }
+            let bytes = WatchObject.dictionary(entries + [WatchObject.Entry(.text("count"), .number(3))]).bytes
+            return (Fields().with(2, Fields().with(1, data: id).with(2, 1)),
+                    Fields().with(5, Fields().with(1, data: id).with(2, data: bytes)))
+        }
+        guard let told = question[3], let id = told.data(1), let bytes = told.data(2),
+              case .dictionary(let entries)? = WatchObject(bytes) else { return (nil, nil) }
+        let isThere = installed.contains { $0.id == id }
+        if isThere {
+            var texts: [String: String] = [:]
+            for case (.text(let key), .text(let text)) in entries.map({ ($0.key, $0.value) }) { texts[key] = text }
+            options[id] = hears((options[id] ?? [:]).merging(texts) { $1 })
+        }
+        return (Fields().with(4, Fields().with(1, data: id).with(2, isThere ? 1 : 2)), nil)
+    }
 
     mutating func answer(to question: Fields) -> Fields? {
         guard answers else { return nil }

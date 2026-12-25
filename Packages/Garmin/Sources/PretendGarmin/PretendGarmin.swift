@@ -280,6 +280,10 @@ public struct PretendGarmin: Sendable {
         if let calendar = fields[1], calendar.has(2) { calendarAnswers.append(calendar) }
         if let asked = fields[42] { receiveSettings(asked, id: piece.id) }
         if let answer = fields[3].flatMap({ apps.answer(to: $0) }) { reply(Fields().with(3, answer), to: piece.id) }
+        if let (answer, more) = fields[4].map({ apps.answer(aboutOptions: $0) }) {
+            if let answer { reply(Fields().with(4, answer), to: piece.id) }
+            if let more { ask(Fields().with(4, more)) }
+        }
         if let answer = fields[2]?[2] { webAnswers.append(answer) }
         if let answer = fields[2]?[6] {
             ownAnswers.append(answer)

@@ -175,6 +175,8 @@ public struct GarminConversation: WatchConversation {
     public mutating func cancelInstall(id: String) { apps.cancel(id) }
     public mutating func removeApp(_ app: WatchApp) { if stage == .ready { apps.remove(app) } }
     public mutating func openApp(id: String) { if stage == .ready { apps.open(id) } }
+    public mutating func tellApp(id: String, _ options: [String: String]) { if stage == .ready { apps.tell(id, options) } }
+    public mutating func askOptions(id: String) { if stage == .ready { apps.readOptions(id) } }
     public var installing: [String] { apps.installing }
 
     // MARK: Routes and workouts
@@ -500,7 +502,8 @@ public struct GarminConversation: WatchConversation {
     /// Returns the number the answer will name.
     @discardableResult
     private mutating func ask(_ fields: Fields) -> UInt16 {
-        let piece = exchange.begin(fields.bytes)
+        // Small ones go as every watch takes them; a face in one piece is there in half the time.
+        let piece = exchange.begin(fields.bytes, pieceSize: StructuredExchange.largePiece(for: messageLimit))
         send(piece.kind, piece.payload)
         return piece.id
     }
@@ -524,7 +527,9 @@ public struct GarminConversation: WatchConversation {
             if apps.answered(piece.id, fields, now: now) { return }
             return receiveReply(fields)
         }
-        if let reply = Self.reply(to: fields) {
+        if let service = fields[4], apps.heard(options: service) {
+            answer(kind, .ok, piece.receipt(.kept))
+        } else if let reply = Self.reply(to: fields) {
             answer(kind)
             let first = exchange.begin(reply.bytes, answering: piece.id)
             send(first.kind, first.payload)

@@ -28,7 +28,7 @@ enum SampleFaces {
         try? FileManager.default.removeItem(at: folder)
         let shelf = FaceShelf(folder: folder, builtIn: FacesModel.builtIn)
         let model = FacesModel(shelf: shelf, web: NoWeb()) { _, _ in }
-        let watch = SampleFaceWatch()
+        let watch = SampleFaceWatch(isSlow: Show.asked.page == "facesending")
         // `facehome.1` is the home with nothing marked.
         let isUnmarked = Show.asked.page == "facehome" && Show.asked.value == 1
         model.take(home: isUnmarked ? [] : home)
@@ -45,20 +45,41 @@ enum SampleFaces {
             watch.ask(shelf)
             watch.ask(shelf)
         }
+        model.reach(by: FacesModel.Way(hands: watch, app: { [weak apps] in apps?.app(for: AppsModel.faces)?.onWatch?.id },
+                                       values: { FaceValues() }))
         model.watch(isThere: state != .away)
         if state != .away, Show.asked.page == nil { watch.live(with: model, apps) }
         return model
     }
 }
 
-/// The made-up watch asks more often than a real one: nobody looks around for five minutes.
+/// The made-up watch takes a face at once, and asks more often than a real one: nobody looks around for five minutes.
 @MainActor
-private final class SampleFaceWatch {
+private final class SampleFaceWatch: FaceHands {
     private var face = "dial.1"
+    /// It never says that it shows a face: for the picture of one on its way.
+    private let isSlow: Bool
+
+    init(isSlow: Bool) { self.isSlow = isSlow }
+
+    func tellApp(id: String, _ options: [String: String]) async -> Bool {
+        try? await Task.sleep(for: .seconds(0.6))
+        options["face"].map(take)
+        return true
+    }
+
+    func options(ofApp id: String) async -> [String: String]? {
+        if isSlow { try? await Task.sleep(for: .seconds(600)) }
+        return ["shown": face]
+    }
 
     func ask(_ shelf: FaceShelf) {
         let request = WebRequest(id: 0, address: "https://\(FaceShelf.host)/1/now?face=\(face)&build=1")
-        guard case .text(let text) = shelf.answer(request), let data = Data(base64Encoded: text) else { return }
+        if case .text(let text) = shelf.answer(request) { take(text) }
+    }
+
+    private func take(_ text: String) {
+        guard let data = Data(base64Encoded: text) else { return }
         // "NF", 1, then the design: "D", its length, needs, number, and its name with its length.
         let bytes = [UInt8](data)
         guard bytes.count > 9, bytes[3] == UInt8(ascii: "D"), bytes.count >= 9 + Int(bytes[8]) else { return }

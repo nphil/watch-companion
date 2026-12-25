@@ -17,12 +17,16 @@ shelf.use("opera"); shelf.status                          // waiting, onWatch, r
 shelf.set(FaceValue.home(id), in: "left", of: "deco")     // a value of the home, kept by its ID
 shelf.holdsHome                                           // the watch's face shows one: ask the home first
 shelf.answer(request, values: FaceValues(event: next, home: values))    // the watch's question
+await shelf.handOver(to: hands, app: id, values: values) { share in … }   // at once: shown, kept or refused
 for await _ in shelf.events() { … }                       // read again
 ```
 
 **Wiring it up:** put `FaceShelf.host` into `LinkOptions.webHosts` and answer each `WatchEvent.web(request)` for it. The
 watch asks about every five minutes, only while it shows this watch face, and names the design it shows with its number.
-Nothing can be pushed.
+
+**At once:** `handOver` writes the same answer into the options of the watch face (`FaceHands`, the link's part) and then
+reads there which design it shows. `kept`: the watch has it, but its owner has to look at it or pick the watch face first;
+`look` finds out later. `refused`: not this way, it goes with the next question.
 
 - The number in a design's bytes is the phone's own (2 to 255): every change of a choice gives a new one, so "on the
   watch" is exactly what the watch repeats. Until a design has come the watch shows the plain time and repeats nothing.

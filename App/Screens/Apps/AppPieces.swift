@@ -11,6 +11,8 @@ enum GetPhase: Equatable {
     case ask(String)
     case moving(Double)
     case waiting
+    /// Something happens by itself at this time at the latest, after a wait of so many seconds.
+    case until(Date, of: TimeInterval)
     case done(String)
     /// What is wrong, in two or three words. A touch tries again.
     case failed(String)
@@ -30,7 +32,7 @@ enum GetPhase: Equatable {
     var face: Int {
         switch self {
         case .ask: 0
-        case .moving, .waiting: 1
+        case .moving, .waiting, .until: 1
         case .done: 2
         case .failed: 3
         }
@@ -61,6 +63,8 @@ struct GetButton: View {
         case .ask(let title): ask(title)
         case .moving(let share): progress(share)
         case .waiting: progress(nil)
+        case .until(let end, let length):
+            TimelineView(.periodic(from: .now, by: 1)) { time in countdown(end.timeIntervalSince(time.date), length) }
         case .done(let word): done(word)
         case .failed(let words): failed(words)
         }
@@ -98,13 +102,19 @@ struct GetButton: View {
         .accessibilityLabel(words).accessibilityHint("Try again")
     }
 
+    private func countdown(_ left: TimeInterval, _ length: TimeInterval) -> some View {
+        let seconds: Int = max(1, Int(left.rounded(.up)))
+        let clock: String = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+        return progress(1 - max(0, min(1, left / length)), left > 0 ? "Up to \(clock)" : "Any moment")
+    }
+
     /// The bar, or without a share the wait for the watch.
-    private func progress(_ share: Double?) -> some View {
+    private func progress(_ share: Double?, _ text: String? = nil) -> some View {
         ZStack {
             Capsule().fill(Color.raised)
             if let share { bar(share) }
             HStack(spacing: 0) {
-                words(share).frame(maxWidth: .infinity)
+                words(share, text).frame(maxWidth: .infinity)
                 if let stop { cross(stop) }
             }
         }
@@ -117,8 +127,8 @@ struct GetButton: View {
             .animation(.linear(duration: 0.3), value: share)
     }
 
-    private func words(_ share: Double?) -> some View {
-        let text: String = share.map { "\(Int(($0 * 100).rounded()))%" } ?? waiting ?? (isSmall ? "Waiting" : "Waiting for watch")
+    private func words(_ share: Double?, _ given: String?) -> some View {
+        let text: String = given ?? share.map { "\(Int(($0 * 100).rounded()))%" } ?? waiting ?? (isSmall ? "Waiting" : "Waiting for watch")
         return Text(text).font(.system(isSmall ? .footnote : .subheadline, weight: .semibold)).monospacedDigit()
             .foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
     }

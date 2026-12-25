@@ -67,6 +67,10 @@ Linux.
     `PretendGarmin`. The watch also
     knows a second, faster way (a data channel of its own), which is not built. Hand-installed apps have version 0 in
     the list.
+  - **Options of an app** (`AppsExchange` too, service 4): `tellApp` writes texts into them, `askOptions` reads the texts
+    among them; the watch then sends them in a message of its own. An app that runs is told by the watch. **Not yet tried
+    on the real watch** with an app installed by hand. This is not the settings page of an app, which must never be asked
+    for.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
   - `AppStore` is the maker's store asked by an app's ID, without a login, for the address of its picture.
   - **Its files** (`FileSync`): the list, then each wanted file with its running checksum. Those of the kinds that pile up

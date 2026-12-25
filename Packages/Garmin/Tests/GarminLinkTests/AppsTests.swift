@@ -191,6 +191,52 @@ struct AppsTests {
         #expect(silent == [.notOpened(id: trails.id)])
     }
 
+    @Test(arguments: 0...8)
+    func tellsAnAppAndReadsWhatItSays(seed: UInt64) {
+        let trio = String(repeating: "03", count: 16), face = String(repeating: "TkYB", count: 900)
+        let wire = seed == 0 ? Wire() : Wire(lost: 0.1, doubled: 0.2, seed: seed)
+        // The app says what it shows in the same place.
+        let (events, watch) = talk(wire, prepare: {
+            $0.apps.hears = { ["face": "", "shown": "deco.\($0["face"]?.count ?? 0)"] }
+        }) {
+            $0.tellApp(id: trio, ["face": "old"])
+            $0.tellApp(id: trio, ["face": face])
+            $0.askOptions(id: trio)
+        }
+        let wanted: [AppsEvent] = [.told(id: trio, true), .options(id: trio, ["face": "", "shown": "deco.3600"])]
+        #expect(events == wanted)
+        #expect(watch.apps.options.count == 1)
+    }
+
+    @Test func tellsNobodyWhoIsNotThere() {
+        let gone = String(repeating: "0a", count: 16)
+        let wanted: [AppsEvent] = [.told(id: gone, false)]
+        for answers in [true, false] {
+            let events = talk(prepare: { $0.apps.answers = answers }) {
+                $0.tellApp(id: gone, ["face": "x"])
+                $0.askOptions(id: gone)
+            }.events
+            #expect(events == wanted)
+        }
+    }
+
+    /// Byte by byte, as research/15 of the notes describes it.
+    @Test func writesOptionsAsTheWatchReadsThem() {
+        var exchange = AppsExchange()
+        exchange.tell("52ec76f9c5c54dbc9dd1e92df551a977", ["a": "xy"])
+        guard case .ask(let fields)? = exchange.next(number: 1, now: 0) else { Issue.record("nothing asked"); return }
+        let id: [UInt8] = [0x52, 0xEC, 0x76, 0xF9, 0xC5, 0xC5, 0x4D, 0xBC, 0x9D, 0xD1, 0xE9, 0x2D, 0xF5, 0x51, 0xA9, 0x77]
+        let values: [UInt8] = [
+            0xAB, 0xCD, 0xAB, 0xCD, 0, 0, 0, 9, 0, 2, 0x61, 0, 0, 3, 0x78, 0x79, 0,
+            0xDA, 0x7A, 0xDA, 0x7A, 0, 0, 0, 15, 0x0B, 0, 0, 0, 1, 3, 0, 0, 0, 0, 3, 0, 0, 0, 4,
+        ]
+        var wanted: [UInt8] = [0x22, 62, 0x1A, 60, 0x0A, 16]
+        wanted += id
+        wanted += [0x12, 40]
+        wanted += values
+        #expect(fields.bytes == wanted)
+    }
+
     @Test func endsWithTheLink() {
         var keeper = LinkKeeper.test(), watch = PretendGarmin(), now = 0.0
         let tooEarly = keeper.install(Self.app, now: now)

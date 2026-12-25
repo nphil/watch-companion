@@ -75,6 +75,10 @@ public protocol WatchConversation: Sendable {
     mutating func removeApp(_ app: WatchApp)
     /// Starts an app on the watch.
     mutating func openApp(id: String)
+    /// Writes the options of an app on the watch. One that runs hears of it at once; what it does not know is lost.
+    mutating func tellApp(id: String, _ options: [String: String])
+    /// Reads them. No answer when the watch does not have the app.
+    mutating func askOptions(id: String)
     /// The apps that are not on the watch yet. The end of the conversation ends them.
     var installing: [String] { get }
 
