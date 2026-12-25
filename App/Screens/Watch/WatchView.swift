@@ -25,7 +25,7 @@ struct WatchView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Page: Hashable {
-        case battery, home, health, test, logs, faces, city
+        case battery, home, health, history, test, logs, faces, city
         case face(String)
         case settings(SettingsAddress, title: String)
         case choices(page: Int, row: Int)
@@ -40,6 +40,7 @@ struct WatchView: View {
             .task(id: book.edition) { await load() }
             .task { await showAsked() }
             .task(id: goal) { await follow() }
+            .onChange(of: HistoryModel.shared.isAsked, initial: true) { comeUpHistory() }
             .modifier(FeedsFaces(book: book))
             .settles("watch", when: isRead && (isDrawn || !book.takesFaces))
     }
@@ -91,6 +92,14 @@ struct WatchView: View {
         Card {
             Button { path.append(.home) } label: { HomeRow(state: book.watch.home, words: book.words) }
             healthRow
+            historyRow
+        }
+    }
+
+    private var historyRow: some View {
+        let since: String = HistoryModel.shared.since(book)
+        return Button { path.append(.history) } label: {
+            Row("clock.arrow.circlepath", "History", since, isLink: true)
         }
     }
 
@@ -144,6 +153,7 @@ struct WatchView: View {
         case .city: CityList(book: book)
         case .home: HomeView(book: book, home: home)
         case .health: HealthView(book: book, health: health)
+        case .history: HistoryView(book: book, history: .shared)
         case .test: TestView(link: link, trial: link.trial)
         case .logs: LogsView(logs: .shared)
         case .settings(let address, let title): settingsPage(address, title: title)
@@ -191,6 +201,12 @@ struct WatchView: View {
         goal = nil
     }
 
+    private func comeUpHistory() {
+        guard HistoryModel.shared.isAsked else { return }
+        path = [.history]
+        HistoryModel.shared.isAsked = false
+    }
+
     private func openSettings() {
         if book.watch.isConnected, phase == .active { book.settings.openFirst() }
     }
@@ -198,6 +214,7 @@ struct WatchView: View {
     private func load() async {
         battery = await book.read { try $0.battery() } ?? nil
         isRead = true
+        await HistoryModel.shared.refresh()
         await health.refresh()
     }
 
@@ -238,6 +255,7 @@ struct WatchView: View {
         case "facehome": path = [.faces, .face(SampleFaces.askedHome)]
         case "home": path = [.home]
         case "health": path = [.health]
+        case "history": path = [.history]
         case "test": path = [.test]
         case "logs": path = [.test, .logs]
         case "battery":

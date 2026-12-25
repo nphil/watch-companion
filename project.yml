@@ -80,7 +80,7 @@ targets:
       - package: Glance
       - target: Widgets
       - package: Garmin
-        products: [GarminLink, GarminFiles]
+        products: [GarminLink, GarminFiles, GarminHistory]
     info:
       path: App/Info.plist
       properties:
@@ -108,6 +108,7 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - $(APP_BUNDLE_ID).awakening
+          - $(APP_BUNDLE_ID).history
         NSAlarmKitUsageDescription: Lets your watch make this iPhone ring, even on silent.
         NSBluetoothAlwaysUsageDescription: Connects to your watch.
         CFBundleURLTypes:
@@ -129,6 +130,12 @@ targets:
               - com.google.earth.kmz
               - public.geojson
               - com.garmin.fit
+          # The maker's export of a person's history.
+          - CFBundleTypeName: History
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.zip-archive
         LSSupportsOpeningDocumentsInPlace: false
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.topografix.gpx

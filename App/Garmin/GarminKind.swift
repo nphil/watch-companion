@@ -1,4 +1,5 @@
 import GarminFiles
+import GarminHistory
 import GarminLink
 import UIKit
 
@@ -20,6 +21,9 @@ extension WatchKind {
         routes: RouteFiles(list: "Courses", write: { CourseFile.write($0, created: $1) }, read: { CourseFile.read($0) }),
         workouts: WorkoutFiles(write: { WorkoutFile.write($0, created: $1) }, claims: { WorkoutFile.isWorkout($0) },
                                read: { WorkoutFile.read($0) }),
+        history: HistorySupport(reader: GarminHistory(),
+                                page: URL(string: "https://www.garmin.com/account/datamanagement/")!,
+                                link: "Get it from Garmin", suffix: "fit"),
         faceHint: { "Hold MENU, then Watch Face, \($0)." },
         // First the ones never read: what "Edit" opens from the glances, activities to edit and to add, one activity's
         // data screens to edit. Then glances, controls, notifications, the morning report, system pages: rows of other

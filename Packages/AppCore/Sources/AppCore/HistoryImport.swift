@@ -14,7 +14,8 @@ public enum HistoryImport {
         public var activities = 0
         public var nights = 0
         public var days = 0
-        /// Recordings that brought something.
+        /// Recordings found, and those that brought something.
+        public var found = 0
         public var added = 0
         /// Recordings that say nothing the app keeps, or are too large to be one.
         public var skipped = 0
@@ -63,6 +64,7 @@ public enum HistoryImport {
             report.share = share
             switch find {
             case .recording(let recording):
+                report.found += 1
                 batch.append(recording)
                 bytes += recording.count
                 if batch.count >= batchCount || bytes >= batchBytes { try keep() }
