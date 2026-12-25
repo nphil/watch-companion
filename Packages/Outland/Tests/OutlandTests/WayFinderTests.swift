@@ -23,6 +23,9 @@ import WatchLink
         return leg
     }
 
+    /// Metres to the east and the north of a place.
+    private func spot(_ place: MapPlace) -> Spot { ((place.longitude - 10) * 111_195 * cos(45 * .pi / 180), (place.latitude - 45) * 111_195) }
+
     /// Whether a leg comes by, within 4 m.
     private func passes(_ leg: Leg, _ spot: Spot) -> Bool {
         leg.line.map(\.point).distance(to: place(spot.0, spot.1).point) * 1.7 < 4
@@ -49,6 +52,16 @@ import WatchLink
         for start in [fork - 1000, fork + 1000] {
             let leg = try await leg(ways, (start, 0), (fork, 1000))
             #expect(abs(leg.metres - 2000) < 10 && leg.straight.isEmpty, "from \(start < fork ? "this" : "that") side")
+        }
+    }
+
+    @Test func aCornerOfATileCutOff() async throws {
+        // It runs through three tiles, but only a metre of it lies in the one in the middle.
+        let corner = (place(0, 0).point / OpenMap.edge).rounded(.up) * OpenMap.edge
+        for side in [Point(-0.6, -0.6), Point(0.6, 0.6)] {
+            let ends = [Point(-400, 400), Point(400, -400)].map { MapPlace(corner + $0 + side) }, spots = ends.map(spot)
+            let leg = try await leg(trail(spots), spots[0], spots[1])
+            #expect(leg.straight.isEmpty && abs(leg.metres - ends.distances()[1]) < 3)
         }
     }
 
@@ -80,6 +93,21 @@ import WatchLink
         #expect(only.straight.isEmpty && abs(only.repeated - only.metres) < 20 && abs(only.metres - 3800) < 10)
     }
 
+    @Test func aroundTheOtherSideOfARing() async throws {
+        // The ring is one line in one piece, from the end of the lane around and back to it.
+        let home = place(0, 0).point / OpenMap.edge, tile = Tile(z: OpenMap.zoom, x: Int(home.x), y: Int(home.y))
+        func at(_ x: Double, _ y: Double) -> MapPlace { MapPlace((Point(Double(tile.x), Double(tile.y)) + Point(x, y) / 4096) * OpenMap.edge) }
+        let (finder, folder) = finder(PretendMaps(map: { asked in
+            guard asked == tile else { return MadeUpTile().bytes }
+            return MadeUpTile().line("transportation", ["class": "path"], [[1000, 1000], [3000, 1000], [3000, 3000], [1000, 3000], [1000, 1000]], [[200, 200], [1000, 1000]]).bytes
+        }))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let out = [at(200, 200), at(1000, 1000), at(3000, 1000), at(3000, 2000)]
+        let short = try await finder.way(from: out[3], to: out[0], avoiding: []), back = try await finder.way(from: out[3], to: out[0], avoiding: [out])
+        #expect(passes(short, spot(at(2000, 1000))) && !passes(short, spot(at(1000, 3000))))
+        #expect(passes(back, spot(at(1000, 3000))) && !passes(back, spot(at(2000, 1000))) && back.repeated < back.metres / 3)
+    }
+
     @Test func closedWaysAreTheLastChoice() async throws {
         let line: [Spot] = [(0, 0), (2000, 0)], ends = [way("path", [(-500, 0), (0, 0)]), way("path", [(2000, 0), (2500, 0)])]
         let gate = try await leg(ends + [way("track", line, ["access": "no"])], (-500, 0), (2500, 0))
@@ -109,8 +137,7 @@ import WatchLink
         let (finder, folder) = finder(country(trail([(-1000, 0), (1000, 0)]) + [way("minor", [(-1000, 25), (1000, 25)]), way("path", [(320, 0), (320, -900)])]))
         defer { try? FileManager.default.removeItem(at: folder) }
         func snapped(_ east: Double, _ north: Double, _ reach: Double) async throws -> Spot? {
-            guard let found = try await finder.nearestWay(to: place(east, north), within: reach) else { return nil }
-            return ((found.longitude - 10) * 111_195 * cos(45 * .pi / 180), (found.latitude - 45) * 111_195)
+            try await finder.nearestWay(to: place(east, north), within: reach).map(spot)
         }
         let trail = try #require(try await snapped(-500, 14, 40)), road = try #require(try await snapped(-500, 22, 40)), fork = try #require(try await snapped(310, 4, 40))
         #expect(abs(trail.0 + 500) < 2 && abs(trail.1) < 2, "the trail, though the road is nearer")
@@ -128,6 +155,48 @@ import WatchLink
         #expect(try await finder.way(from: place(-1000, 0), to: place(1000, 0), avoiding: []) == known)
         await #expect(throws: AreaError.unreachable) { try await finder.nearestWay(to: place(40_000, 0), within: 30) }
         await #expect(throws: AreaError.unreachable) { try await finder.way(from: place(40_000, 0), to: place(41_000, 0), avoiding: []) }
+    }
+
+    @Test func anIslandIsKnownAtOnce() async throws {
+        let web = country(trail([(-30_000, 0), (30_000, 0)]) + trail([(-2000, -30_000), (-2000, 30_000)]) + trail([(0, 700), (300, 700)]))
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let leg = try await finder.way(from: place(-1500, 0), to: place(150, 700), avoiding: [])
+        #expect(leg.line.count == 2 && leg.straight == [leg.line])
+        #expect(web.asked.withLock { $0.filter { $0.contains("/14/") }.count } <= 12, "nobody needs the country around it")
+    }
+
+    @Test func aHoleInTheMap() async throws {
+        let ways = trail([(-3000, 0), (3000, 0)]) + trail([(-3000, 0), (-3000, 4000), (3000, 4000), (3000, 0)])
+        /// The way when the tile with a spot cannot be had.
+        func leg(without spot: Spot) async throws -> Leg {
+            let web = country(ways), (finder, folder) = finder(web), tile = place(spot.0, spot.1).point / OpenMap.edge
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let missing = "/14/\(Int(tile.x))/\(Int(tile.y))."
+            web.trouble.withLock { $0 = { address in if address.contains(missing) { throw URLError(.timedOut) } } }
+            return try await finder.way(from: place(-2900, 0), to: place(2900, 0), avoiding: [])
+        }
+        // Around it is no answer; far away it does not matter.
+        await #expect(throws: AreaError.unreachable) { try await leg(without: (0, 0)) }
+        #expect(abs(try await leg(without: (0, 4000)).metres - 5800) < 10)
+    }
+
+    @Test func stopsWhenAskedTo() async throws {
+        let web = country(trail([(-20_000, 0), (20_000, 0)])), (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        web.trouble.withLock { $0 = { _ in try await Task.sleep(for: .milliseconds(30)) } }
+        let task = Task { try await finder.way(from: place(-9000, 0), to: place(9000, 0), avoiding: []) }
+        while web.asked.withLock({ $0.count }) < 3 { try await Task.sleep(for: .milliseconds(2)) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    @Test func whereTheDateChanges() async throws {
+        let web = country([]), (finder, folder) = finder(web), last = MapPlace(latitude: 45, longitude: 180)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(try await finder.nearestWay(to: last, within: 60) == nil)
+        #expect(try await finder.way(from: last, to: MapPlace(latitude: 45, longitude: 179.99), avoiding: []).straight.count == 1)
+        #expect(web.asked.withLock { !$0.contains { $0.contains("/16384/") } })
     }
 
     @Test func aDrawnRouteHasTheHeightsOfATrail() async throws {

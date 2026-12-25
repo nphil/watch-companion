@@ -15,14 +15,16 @@ extension TrailFinder: WaySource {
 /// Goes over the ways of the open map from place to place, and reads its tiles only as far as it has to go.
 actor WayFinder {
     private let tiles: TrailTiles
-    /// The nets looked at last.
-    private var known: [Tile: WayNet] = [:]
-    private var order: [Tile] = []
+    /// The nets used last, and when.
+    private var known: [Tile: (net: WayNet, used: Int)] = [:]
+    private var clock = 0, kept = 0
 
     /// Metres between two places. Nobody touches the map farther from the last touch and means a certain way.
     private static let farthest = 25_000.0
-    /// Tiles for one way.
-    private static let mostTiles = 150
+    /// Tiles for one way: the more, the farther it is.
+    private static let leastTiles = 40, mostTiles = 150
+    /// Stretches that are kept, about 20 MB: a whole national park, or the middle of a city.
+    private static let mostKept = 100_000
 
     init(_ tiles: TrailTiles) { self.tiles = tiles }
 
@@ -44,65 +46,75 @@ actor WayFinder {
         return MapPlace(fork.flatMap { ($0 - point).length <= best.far + room / 4 ? $0 : nil } ?? best.point)
     }
 
-    func way(from start: MapPlace, to end: MapPlace, avoiding walked: Walked) async throws -> Leg {
+    /// Looks while others may ask for something else. `most`: what the way may cost (see `WayNet.Stretch.dislike`).
+    @concurrent nonisolated func way(from start: MapPlace, to end: MapPlace, avoiding walked: Walked = Walked(), for most: Double? = nil) async throws -> Leg {
         guard start != end else { return Leg(line: [start, end]) }
         guard [start, end].distances()[1] <= Self.farthest else { throw AreaError.tooLarge }
         let from = start.point, to = end.point, hops = max(1, Int((to - from).length / OpenMap.edge * 2))
-        var search = WaySearch(from, to, walked)
+        var search = WaySearch(from, to, walked, for: most)
         // Those in between are needed most likely, so they come all at once.
         let between = (0...hops).flatMap { Self.tiles(around: from + (to - from) * (Double($0) / Double(hops)), WaySearch.reach) }
-        try await load(Set(between), into: &search)
+        for (tile, result) in await read(Set(between)) { search.add(tile, result) }
         search.begin()
         while let tile = search.goOn() {
-            guard search.count < Self.mostTiles else {
+            try Task.checkCancellation()
+            guard search.count < min(Self.leastTiles + 8 * hops, Self.mostTiles) else {
                 search.add(tile, nil)
                 continue
             }
             // Where one tile is missing, those around it will be, too.
             let around = [-1, 0, 1].flatMap { x in [-1, 0, 1].map { Tile(z: tile.z, x: tile.x + x, y: tile.y + $0) } }
-            try await load(Set(around.filter { $0 == tile || search.isInReach($0) }), into: &search)
+            for (tile, result) in await read(Set(around.filter { $0 == tile || $0.isOnMap && !search.knows($0) && search.isInReach($0) })) { search.add(tile, result) }
         }
+        try Task.checkCancellation()
         return try search.leg(start, end)
     }
 
     // MARK: Tiles
 
     static func tiles(around point: Point, _ room: Double) -> [Tile] {
-        let low = ((point - room) / OpenMap.edge).rounded(.down), high = ((point + room) / OpenMap.edge).rounded(.down)
+        let last = Point(1, 1) * Double(1 << OpenMap.zoom - 1)
+        func tile(_ point: Point) -> Point { pointwiseMin(pointwiseMax((point / OpenMap.edge).rounded(.down), Point(0, 0)), last) }
+        let low = tile(point - room), high = tile(point + room)
         return (Int(low.x)...Int(high.x)).flatMap { x in (Int(low.y)...Int(high.y)).map { Tile(z: OpenMap.zoom, x: x, y: $0) } }
     }
 
-    func net(of tile: Tile) async throws -> WayNet {
-        if let net = known[tile] { return net }
+    private func net(of tile: Tile) async throws -> WayNet {
+        clock += 1
+        if let net = known[tile]?.net {
+            known[tile]!.used = clock
+            return net
+        }
         let net = try await Self.read(tile, tiles)
-        if known.updateValue(net, forKey: tile) == nil { order.append(tile) }
-        if order.count > 100 { known[order.removeFirst()] = nil }
+        // Unless somebody else has read it meanwhile.
+        if known.updateValue((net, clock), forKey: tile) == nil { kept += net.stretches.count }
+        while kept > Self.mostKept, let (oldest, last) = known.min(by: { $0.value.used < $1.value.used }) {
+            known[oldest] = nil
+            kept -= last.net.stretches.count
+        }
         return net
     }
 
-    /// All of them but those that cannot be had. Fails when there is none.
-    func nets(of tiles: [Tile]) async throws -> [WayNet] {
-        let read = await read(Set(tiles))
-        try Task.checkCancellation()
-        let nets = read.compactMap { try? $0.1.get() }
-        if nets.isEmpty, case .failure(let error)? = read.first?.1 { throw error }
-        return nets
+    /// What can be had of them, and why the others cannot.
+    nonisolated func nets(of tiles: [Tile]) async -> (nets: [WayNet], trouble: (any Error)?) {
+        var nets: [WayNet] = [], trouble: (any Error)?
+        for (_, result) in await read(Set(tiles)) {
+            switch result {
+            case .success(let net): nets.append(net)
+            case .failure(let error): trouble = error
+            }
+        }
+        return (nets, trouble)
     }
 
     @concurrent private static func read(_ tile: Tile, _ tiles: TrailTiles) async throws -> WayNet {
-        let bytes = try await tiles.content(.map, tile)
-        guard let ways = AllWays(bytes, tile: tile), let named = NamedWays(bytes, tile: tile) else { throw AreaError.unreachable }
-        return WayNet(ways, named, tile: tile)
-    }
-
-    private func load(_ wanted: Set<Tile>, into search: inout WaySearch) async throws {
-        let read = await read(wanted.filter { !search.knows($0) })
-        try Task.checkCancellation()
-        for (tile, result) in read { search.add(tile, result) }
+        let wanted = AllWays.wanted.merging(NamedWays.wanted) { one, _ in one }
+        guard let map = try await VectorTile(tiles.content(.map, tile), wanted: wanted, edge: OpenMap.edge) else { throw AreaError.unreachable }
+        return WayNet(AllWays(map, tile: tile), NamedWays(map, tile: tile), tile: tile)
     }
 
     /// Several at a time, and in the same order whichever comes first.
-    private func read(_ wanted: Set<Tile>) async -> [(Tile, Result<WayNet, any Error>)] {
+    private nonisolated func read(_ wanted: Set<Tile>) async -> [(Tile, Result<WayNet, any Error>)] {
         await withTaskGroup(of: (Tile, Result<WayNet, any Error>).self) { group in
             for tile in wanted {
                 group.addTask { do { return try await (tile, .success(self.net(of: tile))) } catch { return (tile, .failure(error)) } }
@@ -112,6 +124,11 @@ actor WayFinder {
             return read.sorted { ($0.0.x, $0.0.y) < ($1.0.x, $1.0.y) }
         }
     }
+}
+
+extension Tile {
+    /// The map ends where the date changes, and near the poles.
+    var isOnMap: Bool { (0..<1 << z).contains(x) && (0..<1 << z).contains(y) }
 }
 
 /// Where somebody has walked already.

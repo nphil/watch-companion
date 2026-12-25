@@ -144,12 +144,13 @@ public final class TrailFinder: TrailSource {
 
     /// The way between two ends of a trail over what does not carry its name. Nil when there is none, or only a long detour.
     private func bridge(_ from: Point, _ to: Point) async throws -> [Point]? {
-        let leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), avoiding: Walked())
+        // Twice as far at most, even along a large road: no need to look any farther.
+        let most = 2 * (to - from).length + 60, leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), for: most * 3.6 + 300)
         try Task.checkCancellation()
         // A few steps over the land are the verge of a road.
         guard let leg, leg.straight.reduce(0, { $0 + ($1.distances().last ?? 0) }) < 60 else { return nil }
         let line = leg.line.map(\.point)
-        return line.length < (to - from).length * 2 + 60 ? line : nil
+        return line.length < most ? line : nil
     }
 
     /// Nil when it cannot be had: the trails are found without it.

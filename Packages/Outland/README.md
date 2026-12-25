@@ -126,15 +126,18 @@ for try await loops in finder.loops(near: place, metres: 5000...10_000) { … } 
 - **What one likes** (cost of a metre): a trail with a name or a sign 1 (on a road 1.1), any other path 1.2, track 1.25, small road 1.8,
   larger ones 2.4 and 3.6, never a highway; straight over the land 10. Private or closed ways four times as much, closed roads never:
   `Leg.closed` says how much of it is. Half of the named forest roads in the southern mountains of the US are marked closed, for cars.
-- **The search** (A*) loads tiles only as far as it walks, 150 at most. No way at up to eight times the distance and some: the straight line.
+- **The search** (A*) loads tiles only as far as it walks, 40 to 150 at most by the distance, and none when the ways around the end are an
+  island. No way at up to eight times the distance and some: the straight line. When a tile right between the two places cannot be had, it
+  fails: a detour around a hole in the map is no answer.
 - **Avoiding** what was walked: each metre of it counts 2.5 times, 20 m beside it as well. `Leg.repeated` says how much is walked again.
 - **How good:** 200 random pairs each against the complete network of OpenStreetMap: in the mountains 198 the same to 2 %, in the Alps 177,
   in a city 186; every pair got a way. A few milliseconds; the first one on a new phone half a second.
 
 **Loops** (`Rounds`): from each of twelve starts within 5 km (car parks at a trail, trailheads) the best way to every place; a stretch
 between the ends of two of them closes a round. Kept are those with 40 % or more on trails that have a name, 35 % or less on roads and
-25 % or less walked twice (or along the other bank of a stream), and of those that share more than 60 % the best one. It finds the
-round trips of the guide books in a national park by itself, 1 to 2 s for 240 tiles from the folder.
+25 % or less walked twice (or along the other bank of a stream), and of those that share more than 60 % the best one. It fails when it
+found none and a part of the land could not be had. By itself it finds the round trips of the guide books in a national park, in about
+half a second for 240 tiles from the folder.
 
 Tried on land of 28 by 28 km: mountains with 71 trails (49 of them dirt roads), a city with 75, the Alps with 343; 3 to 6 s over the
 network, 1 to 2 s from the folder. Official trails on about 25 by 25 km: forest mountains 9 added (42 km, almost all of it on

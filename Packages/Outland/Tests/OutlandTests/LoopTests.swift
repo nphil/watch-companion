@@ -81,4 +81,18 @@ import WatchLink
             for try await _ in TrailFinder(keeping: folder, over: web).loops(near: place(0, 0), metres: 4000...8000) {}
         }
     }
+
+    @Test func aHoleInTheMapIsNoAnswer() async throws {
+        // One side of the only round cannot be had: nobody knows whether there is one.
+        let web = country(square(500, 0, 2000, ["Brook Trail", "Ridge Trail", "Ridge Trail", "Meadow Path"]), parking: (480, 0))
+        let folder = URL.temporaryDirectory.appending(path: "loops-\(UUID().uuidString)", directoryHint: .isDirectory), tile = place(2500, 1000).point / OpenMap.edge
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let finder = TrailFinder(keeping: folder, over: web), missing = "/14/\(Int(tile.x))/\(Int(tile.y))."
+        web.trouble.withLock { $0 = { address in if address.contains(missing) { throw URLError(.timedOut) } } }
+        await #expect(throws: AreaError.unreachable) { for try await _ in finder.loops(near: place(0, 0), metres: 6000...10_000) {} }
+        web.trouble.withLock { $0 = { _ in } }
+        var found: [Loop] = []
+        for try await loops in finder.loops(near: place(0, 0), metres: 6000...10_000) { found = loops }
+        #expect(found.count == 1)
+    }
 }

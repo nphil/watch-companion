@@ -124,7 +124,7 @@ struct NamedWays: Sendable {
     private static let networks: Set = ["iwn", "nwn", "rwn", "lwn"]
     /// Paths that nobody goes to for a walk.
     private static let indoors: Set = ["corridor", "platform", "steps", "pedestrian"]
-    private static let wanted: [String: Set<String>] = [
+    static let wanted: [String: Set<String>] = [
         "transportation_name": Set(["class", "subclass", "name", "name:latin", "name_int"]
             + (1...6).flatMap { ["route_\($0)_network", "route_\($0)_name"] }),
     ]
@@ -132,6 +132,10 @@ struct NamedWays: Sendable {
     /// Nil when the bytes are damaged.
     init?(_ bytes: [UInt8], tile: Tile) {
         guard let map = VectorTile(bytes, wanted: Self.wanted, edge: OpenMap.edge) else { return nil }
+        self.init(map, tile: tile)
+    }
+
+    init(_ map: VectorTile, tile: Tile) {
         let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge, whole = Rectangle(z: tile.z, x: 0, y: 0, width: 1, height: 1)
         for way in map["transportation_name"] {
             guard case .lines(let lines) = way.shape else { continue }
@@ -193,10 +197,15 @@ struct AllWays: Sendable {
     private(set) var outside: [Way] = []
     private(set) var parking: [Point] = []
 
-    private static let wanted: [String: Set<String>] = ["transportation": ["class", "subclass", "access", "foot", "brunnel"], "poi": ["class"]]
+    static let wanted: [String: Set<String>] = ["transportation": ["class", "subclass", "access", "foot", "brunnel"], "poi": ["class"]]
 
+    /// Nil when the bytes are damaged.
     init?(_ bytes: [UInt8], tile: Tile) {
         guard let map = VectorTile(bytes, wanted: Self.wanted, edge: OpenMap.edge) else { return nil }
+        self.init(map, tile: tile)
+    }
+
+    init(_ map: VectorTile, tile: Tile) {
         let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge
         for way in map["transportation"] {
             guard case .lines(let lines) = way.shape else { continue }

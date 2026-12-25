@@ -58,7 +58,7 @@ struct WayNet: Sendable {
                 let end = way.line[isLast ? way.line.count - 1 : 0], beyond = beyond(end)
                 guard touched.isEmpty, !way.isRoad, !isAtRim(end), beyond < Self.margin else { continue }
                 if beyond > -Self.margin { ends.append(end) }
-                let near = weave.near(index, atLast: isLast, within: Self.steps).filter { $0.spot.line < own.count }
+                let near = weave.near(index, atLast: isLast, within: Self.steps).filter { $0.spot.line < own.count && !all[$0.spot.line].isOffGround }
                 if let next = near.min(by: { $0.far < $1.far }) {
                     cuts[next.spot.line].append(next.spot)
                     steps.append((end, next.spot))
@@ -105,9 +105,10 @@ struct WayNet: Sendable {
 
     private func isAtRim(_ point: Point) -> Bool { abs(beyond(point)) < 0.01 }
 
-    /// Where the way may go on in another tile from one of `rims`, as steps to that tile.
+    /// Where the way may go on in another tile from one of `rims`, as steps to that tile. Beside a corner that may be the one
+    /// across, when the way cuts off so little of the one between them that nothing of it is left.
     func neighbours(of place: Int) -> [SIMD2<Int>] {
-        let point = places[place], room = isAtRim(point) ? 0.01 : Self.margin
+        let point = places[place], room = isAtRim(point) ? Places.meet : Self.margin
         return [-1, 0, 1].flatMap { x in [-1, 0, 1].map { SIMD2(x, $0) } }.filter { step in
             let shift = Point(Double(step.x), Double(step.y)) * OpenMap.edge
             return step != SIMD2(0, 0) && all(point .>= low + shift - room) && all(point .<= high + shift + room)
