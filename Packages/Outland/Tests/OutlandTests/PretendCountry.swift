@@ -21,6 +21,9 @@ func way(_ kind: String, _ line: [(Double, Double)], _ more: [String: String] = 
     MadeUpWay(values: ["class": kind].merging(more) { $1 }, line: line, layer: "transportation")
 }
 
+/// A trail in both layers of the tiles that know of it.
+func trail(_ line: [(Double, Double)], _ name: String = "Some Trail") -> [MadeUpWay] { [way("path", line), path(name, line)] }
+
 /// Every tile shows whole lines, as far as they touch it; the finder has to cut them.
 func country(_ ways: [MadeUpWay], parking: (Double, Double)? = nil, height: (@Sendable (Point) -> Double)? = nil) -> PretendMaps {
     let lines = ways.map { way in (way.values, way.line.map { place($0.0, $0.1).point / OpenMap.edge }, way.layer) }

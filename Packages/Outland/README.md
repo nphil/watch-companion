@@ -81,14 +81,19 @@ for try await search in finder.trails(in: TrailRegion(around: place)) { … }  /
 try await finder.profile(of: trail)           // heights, up, down, seconds, grade; worked out once
 try await finder.route(of: trail)             // a `Route` with heights, for the library and the watch
 TrailFinder.credits                           // to be shown where trails are
+
+try await finder.nearestWay(to: touch, within: 40)              // what a touch means: a trail, a road, a fork; nil: nothing there
+try await finder.way(from: a, to: b, avoiding: [])              // a `Leg`: how somebody on foot gets there
+try await finder.route(along: line, name: "Sunday")             // a `Route` with heights, spaced like that of a trail
+for try await loops in finder.loops(near: place, metres: 5000...10_000) { … }   // round trips, the best first
 ```
 
 - **What is a trail:** everything in the layer `transportation_name` that is a path or a track, and what belongs to a walking route
   (`iwn`, `nwn`, `rwn`, `lwn`). All pieces of one name, whatever their spelling, become one net (`TrailNet`).
 - **One line out of a net:** the way between the two ends farthest from each other. When half of it or more is a ring, it is the
   way out to the ring, around and back; names like "Loop" need less of a ring. Spurs are left out.
-- **Gaps:** up to 60 m are crossed (a road). Up to about 1.2 km the way over other paths and roads is taken, when it is no more than
-  1.7 times as long; `AllWays` says how little one likes to walk where.
+- **Gaps:** up to 60 m are crossed (a road). Up to about 1.2 km the way over other paths and roads is taken (`WayFinder`), when it is
+  no more than twice as long.
 - **Ends:** a trail is followed beyond the land searched, up to 60 km; longer ones stay `isOpenEnded`.
 - **Direction:** from the end where a car park or a road is nearest, else from the west. A ring begins there, too.
   `canStartAtEnd` says that the other end would do as well: the app then starts at the lower one.
@@ -97,6 +102,24 @@ TrailFinder.credits                           // to be shown where trails are
 - **Limits:** 800 tiles a search (about 55 by 55 km), four downloads at once, tiles are fresh for 30 days; without a network old ones do.
 - Where most paths have no name (the Alps) the open map's tiles know only parts of the signed routes, and so does this.
 - Nothing about a place, a tile or a name goes to a log.
+
+**Ways** (`WayFinder`, `WaySearch`, `WayNet`): from touch to touch, and the gaps of trails.
+
+- **The net:** every tile's paths, tracks and roads are cut where one can turn: where a line ends on another within 4 m (tiles leave out
+  points), and where two cross or touch, unless one of them is a bridge or a tunnel (`Weave`). Tiles join at their edges.
+- **Steps:** a path that ends up to 50 m before the next way leads there, straight over the land. Nobody drew that: `Leg.straight` says so.
+- **What one likes** (cost of a metre): a trail with a name or a sign 1 (on a road 1.1), any other path 1.2, track 1.25, small road 1.8,
+  larger ones 2.4 and 3.6, never a highway; straight over the land 10. Private or closed ways four times as much, closed roads never:
+  `Leg.closed` says how much of it is. Half of the named forest roads in the southern mountains of the US are marked closed, for cars.
+- **The search** (A*) loads tiles only as far as it walks, 150 at most. No way at up to eight times the distance and some: the straight line.
+- **Avoiding** what was walked: each metre of it counts 2.5 times, 20 m beside it as well. `Leg.repeated` says how much is walked again.
+- **How good:** 200 random pairs each against the complete network of OpenStreetMap: in the mountains 198 the same to 2 %, in the Alps 177,
+  in a city 186; every pair got a way. A few milliseconds; the first one on a new phone half a second.
+
+**Loops** (`Rounds`): from each of twelve starts within 5 km (car parks at a trail, trailheads) the best way to every place; a stretch
+between the ends of two of them closes a round. Kept are those with 40 % or more on trails that have a name, 35 % or less on roads and
+25 % or less walked twice (or along the other bank of a stream), and of those that share more than 60 % the best one. It finds the
+round trips of the guide books in a national park by itself, 1 to 2 s for 240 tiles from the folder.
 
 Tried on land of 28 by 28 km: mountains with 71 trails (49 of them dirt roads), a city with 75, the Alps with 343; 3 to 6 s over the
 network, 1 to 2 s from the folder.

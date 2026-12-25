@@ -175,7 +175,7 @@ private struct Findings {
 
     mutating func add(_ ways: NamedWays, of tile: Tile) {
         tiles.insert(tile)
-        for way in ways.ways { add(way, to: Self.key(way.name)) }
+        for way in ways.ways { add(way, to: way.name.letters) }
     }
 
     /// Adds only what goes by the names that lead there.
@@ -186,7 +186,7 @@ private struct Findings {
             names[key]!.isNew = true
         }
         for way in ways.ways {
-            let key = Self.key(way.name)
+            let key = way.name.letters
             if names[key]?.beyond.contains(tile) == true { add(way, to: key) }
         }
     }
@@ -244,18 +244,9 @@ private struct Findings {
         return trail.isLoop ? [] : [trail.way[0].point, trail.way[trail.way.count - 1].point]
     }
 
-    /// The letters of a name: signs, maps and routes write "Sam's Ridge" and "Sams Ridge", "White Oak" and "Whiteoak".
-    private static func key(_ name: String) -> String {
-        String(words(name).joined())
-    }
-
-    private static func words(_ name: String) -> [Substring] {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
-    }
-
     /// What is left of a name without the words for what it is.
     private static func core(_ name: String) -> String {
-        words(name).filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
+        name.words.filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
     }
 
     /// Leaves one of two trails with nearly the same name on the same line: "Mill Fire Road", and "Mill Road" for the route
@@ -318,7 +309,7 @@ private struct Findings {
 
     /// Words for a way that comes back to where it began.
     private static func goesAround(_ name: String) -> Bool {
-        let words = words(name)
+        let words = name.words
         return ["loop", "circuit", "circular", "ring", "runde", "rundweg", "boucle", "anello"].contains { sign in
             words.contains { $0 == sign || sign.count > 5 && $0.hasSuffix(sign) }
         }
@@ -328,5 +319,14 @@ private struct Findings {
     private static func around(_ point: Point) -> Set<Tile> {
         let low = ((point - 0.5) / OpenMap.edge).rounded(.down), high = ((point + 0.5) / OpenMap.edge).rounded(.down)
         return Set([low.x, high.x].flatMap { x in [low.y, high.y].map { Tile(z: OpenMap.zoom, x: Int(x), y: Int($0)) } })
+    }
+}
+
+extension String {
+    /// Its letters and digits alone: signs, maps and routes write "Sam's Ridge" and "Sams Ridge", "White Oak" and "Whiteoak".
+    var letters: String { words.joined() }
+
+    fileprivate var words: [Substring] {
+        folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
     }
 }
