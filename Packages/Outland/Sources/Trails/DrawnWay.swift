@@ -20,6 +20,8 @@ public struct DrawnWay: Equatable, Sendable {
     }
     /// The parts of it that follow no way on the map.
     public var straight: [[MapPlace]] { legs.flatMap(\.straight) }
+    /// Metres of it on ways that are private or closed, says the map.
+    public var closed: Double { legs.reduce(0) { $0 + $1.closed } }
     /// It ends where it began.
     public var isClosed: Bool { !legs.isEmpty && end == start }
     /// It ends where it began, and the second half is the first one walked back.
@@ -44,7 +46,7 @@ public struct DrawnWay: Equatable, Sendable {
     /// The same way back to where it began.
     public mutating func turnBack() {
         guard !legs.isEmpty else { return }
-        legs.append(Leg(line: line, straight: straight, repeated: metres).reversed)
+        legs.append(Leg(line: line, straight: straight, closed: closed, repeated: metres).reversed)
     }
 
     /// From its end to its start.
@@ -56,7 +58,7 @@ public struct DrawnWay: Equatable, Sendable {
 
 extension Leg {
     fileprivate var reversed: Leg {
-        Leg(line: line.reversed(), straight: straight.reversed().map { $0.reversed() }, repeated: repeated)
+        Leg(line: line.reversed(), straight: straight.reversed().map { $0.reversed() }, closed: closed, repeated: repeated)
     }
 }
 
