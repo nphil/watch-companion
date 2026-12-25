@@ -116,7 +116,10 @@ final class TrailMapKeeper: NSObject {
             }
             return
         }
-        if page.isSatellite != last.isSatellite { map.preferredConfiguration = Self.style(isSatellite: page.isSatellite) }
+        if page.isSatellite != last.isSatellite {
+            map.preferredConfiguration = Self.style(isSatellite: page.isSatellite)
+            drawAgain(on: map)
+        }
         if page.covered != last.covered { cover(map) }
         if page.showsPerson != map.showsUserLocation { map.showsUserLocation = page.showsPerson }
         if page.trails != last.trails { drawAll(on: map) }
@@ -217,7 +220,8 @@ final class TrailMapKeeper: NSObject {
 
     private static func style(isSatellite: Bool) -> MKMapConfiguration {
         guard !isSatellite else {
-            let style = MKHybridMapConfiguration(elevationStyle: .realistic)
+            // Flat: laid over hills the lines come out several times as wide.
+            let style = MKHybridMapConfiguration(elevationStyle: .flat)
             style.pointOfInterestFilter = places
             return style
         }

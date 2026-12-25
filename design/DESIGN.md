@@ -153,7 +153,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 | **Zoom in**, not a button | more than 45 km across |
 | **Locating**, **Searching** with a bar and a cross | while it runs. The cross keeps what was found |
 
-**The panel** is a system sheet with three stops: the field alone (92), half the screen, all of it. The map works under the first two. It is ground at 86 % over blur, not plain glass: that took the colour of whatever map lies under it, and the words lost their contrast.
+**The panel** is a system sheet with three stops: the field alone (84), half the screen, all of it. The map works under the first two. It is ground at 86 % over blur, not plain glass: that took the colour of whatever map lies under it, and the words lost their contrast.
 - **Search a place** at its top: typing pulls it up and lists places as Apple's maps know them, those in sight first. Choosing one moves the map there and searches.
 - **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name). The map shows what the list shows.
 - **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, and how far away it is behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A bookmark marks one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".

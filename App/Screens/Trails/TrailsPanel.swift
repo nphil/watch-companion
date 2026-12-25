@@ -164,7 +164,8 @@ private struct TrailsList: View {
 
     @ViewBuilder
     private var found: some View {
-        TrailFilters(model: model, words: book.words).padding(.bottom, 4)
+        // Below the edge of the lowest stop, which shows the field alone.
+        TrailFilters(model: model, words: book.words).padding(.top, 6).padding(.bottom, 4)
         if model.rows.isEmpty { note("No results") }
         ForEach(model.rows) { row in
             Button { open(row.trail) } label: {
@@ -259,6 +260,7 @@ private struct TrailRow: View {
     var profile: TrailProfile?
     var isSaved: Bool
     var words: Words
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 14) {
@@ -292,17 +294,14 @@ private struct TrailRow: View {
         }
     }
 
-    /// In one line, or with large text in more.
+    /// In one line, with large text in two.
     private var figures: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { length; climb; grade }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 10) { length; climb }
-                grade
-            }
-            VStack(alignment: .leading, spacing: 2) { length; climb; grade }
+        let lines = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 10))
+        return lines {
+            HStack(spacing: 10) { length; climb }
+            grade
         }
-        .lineLimit(1).animation(.easeOut(duration: 0.25), value: profile == nil)
+        .lineLimit(1).minimumScaleFactor(0.8).animation(.easeOut(duration: 0.25), value: profile == nil)
     }
 
     private var length: some View { Text(row.trail.length(words)) }

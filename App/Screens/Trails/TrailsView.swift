@@ -4,7 +4,7 @@ import Trails
 
 extension PresentationDetent {
     /// The panel under the map: its field alone, or the list below a good part of the map.
-    static let trailsLow = PresentationDetent.height(92)
+    static let trailsLow = PresentationDetent.height(84)
     static let trailsMiddle = PresentationDetent.fraction(TrailsView.middle)
 }
 
