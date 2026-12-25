@@ -40,6 +40,11 @@ trail-saved -sample normal -page trailsaved wait=25
 trail-weather -sample normal -page trailweather wait=25
 trail-weather-light -sample normal -page trailweather look=light wait=25
 trail-large -sample normal -page trail text=accessibility-large wait=25
+draw-start -sample normal -page drawstart wait=25
+draw-dark -sample normal -page draw wait=25
+draw-light -sample normal -page draw look=light wait=25
+draw-loop -sample normal -page drawloop wait=25
+draw-large -sample normal -page draw text=accessibility-large wait=25
 workouts-dark -sample normal -page workouts
 workout-dark -sample normal -page workout
 workout-light -sample normal -page workout look=light

@@ -39,6 +39,9 @@ final class TrailsModel {
     private(set) var profiles: [Trail: TrailProfile] = [:]
     /// The trail someone looks at.
     var visit: TrailVisit?
+    /// The page of the route somebody draws is open. What was drawn stays when it closes.
+    var isDrawing = false { didSet { if isDrawing { visit = nil } } }
+    let drawing: RouteDrawing
     /// The place that was looked for by its name, while the land around it is the one searched.
     private(set) var place: String?
 
@@ -56,8 +59,10 @@ final class TrailsModel {
     /// The page opens with what it showed last, unless that was longer ago.
     private static let lasts = 1800.0
 
-    init(source: any TrailSource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
+    init(source: any TrailSource & WaySource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
         (self.source, self.spot, self.note) = (source, spot, note)
+        drawing = RouteDrawing(source: source, note: note)
+        drawing.trails = { [weak self] in self?.list.rows.map(\.trail) ?? [] }
     }
 
     var isSearching: Bool {

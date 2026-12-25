@@ -22,7 +22,7 @@ struct TrailPage: View {
                 WayFigures(metres: visit.metres, isOpenEnded: trail.isOpenEnded, profile: visit.shape?.profile ?? known,
                            isWaiting: visit.failure == nil, shape: visit.shape, held: visit.held, words: book.words)
                 heights.padding(.top, 16)
-                sender.padding(.top, 18)
+                WaySender(book: book, saved: saved, save: save).padding(.top, 18)
                 Card {
                     if !trail.isLoop { SwitchRow(symbol: "arrow.left.and.right", title: "There and back", isOn: $visit.walk.isBothWays) }
                     Button(action: showWay) { Row("car", "Directions", away.map(book.words.distance) ?? "", isLink: true) }
@@ -99,21 +99,7 @@ struct TrailPage: View {
         .frame(minHeight: 122).animation(.easeOut(duration: 0.25), value: visit.shape == nil)
     }
 
-    // MARK: Saving and sending
-
-    /// Until it is saved the button saves it, too; then it is the route's.
-    @ViewBuilder
-    private var sender: some View {
-        if let saved {
-            RouteSender(book: book, id: saved.id)
-        } else if canSend {
-            GetButton(phase: isPreparing ? .waiting : .ask("Send to watch"), waiting: "Preparing", get: send)
-        }
-    }
-
-    private var canSend: Bool { book.mapRoutes.app != nil || book.routeList != nil }
-    /// Asked for before its line was there.
-    @State private var isPreparing = false
+    // MARK: Saving
 
     private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
@@ -133,23 +119,10 @@ struct TrailPage: View {
     @discardableResult
     private func save() async -> String? {
         if let saved { return saved.id }
+        // Asked for before its line was there.
+        if visit.walked == nil { await book.trails.loadAgain() }
         guard let walked: Route = visit.walked else { return nil }
         return await book.routes.keep(walked, as: visit.key)
-    }
-
-    private func send() {
-        guard !isPreparing else { return }
-        isPreparing = true
-        Task {
-            defer { isPreparing = false }
-            if visit.walked == nil { await book.trails.loadAgain() }
-            guard let id = await save() else { return }
-            if book.mapRoutes.app != nil {
-                book.mapRoutes.add(id, isWatchThere: book.watch.isConnected)
-            } else {
-                book.routes.send(id)
-            }
-        }
     }
 
     /// To where it begins, in Apple's maps.
@@ -163,6 +136,8 @@ struct TrailPage: View {
     private func showAsked() {
         guard let shape = visit.shape, let page: String = Show.asked.page else { return }
         if page == "trailheld" { visit.held = shape.metres * (Show.asked.value ?? 40) / 100 }
-        if page == "trailsaved", saved == nil { send() }
+        if page == "trailsaved", saved == nil {
+            Task { if let id = await save() { book.sendRoute(id) } }
+        }
     }
 }

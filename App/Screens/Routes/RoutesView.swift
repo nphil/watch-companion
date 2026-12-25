@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 /// The routes on this iPhone, newest first.
 struct RoutesView: View {
     var book: Book
-    var find: () -> Void
     var open: (String) -> Void
     @State private var isPicking = false
 
@@ -31,7 +30,8 @@ struct RoutesView: View {
     private var adding: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu("Add route", systemImage: "plus") {
-                Button("Find trails", systemImage: "signpost.right.and.left", action: find)
+                Button("Find trails", systemImage: "signpost.right.and.left", action: book.findTrails)
+                Button("Draw on map", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: book.drawRoute)
                 Button("Open file", systemImage: "folder") { isPicking = true }
             }
         }
@@ -43,7 +43,7 @@ struct RoutesView: View {
         if routes.isEmpty {
             VStack(spacing: 24) {
                 Text("No routes").font(.head(20)).foregroundStyle(Color.ink2)
-                MainButton(title: "Find trails", action: find).frame(width: 220)
+                MainButton(title: "Find trails", action: book.findTrails).frame(width: 220)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

@@ -4,7 +4,7 @@ import Trails
 import WatchLink
 
 /// Made-up trails, for looking around and for pictures: the same ones wherever someone looks.
-struct SampleTrails: TrailSource {
+struct SampleTrails: TrailSource, WaySource {
     /// Where the made-up iPhone is: at the made-up hike.
     static let place = MapPlace(latitude: 38.575, longitude: -78.31)
 
@@ -76,6 +76,46 @@ struct SampleTrails: TrailSource {
         }
         return Route(name: trail.name, sport: .hiking, points: points)
     }
+
+    // MARK: Drawing
+
+    private static let around = plans.enumerated().map { trail($1, seed: $0, in: TrailRegion(around: place)) }
+
+    /// For the pictures: along the first trail, and a bit beside it.
+    static var touches: [MapPlace] {
+        let line = around[0].line
+        let last = line[line.count * 6 / 10]
+        return [line[line.count / 20], line[line.count * 3 / 10], last,
+                MapPlace(latitude: last.latitude + 0.003, longitude: last.longitude + 0.004)]
+    }
+
+    func nearestWay(to place: MapPlace, within metres: Double) async throws -> MapPlace? {
+        let all = Self.around.flatMap(\.line).map { (place: $0, off: [$0].distance(from: place)) }
+        return all.min { $0.off < $1.off }.flatMap { $0.off <= metres ? $0.place : nil }
+    }
+
+    /// Along the trail that both lie on, else straight over the land.
+    func way(from start: MapPlace, to end: MapPlace, avoiding walked: [[MapPlace]]) async throws -> Leg {
+        if Show.asked.page == nil { try await Task.sleep(for: .milliseconds(250)) }
+        for trail in Self.around {
+            let line = trail.line
+            guard let from = line.firstIndex(of: start), let to = line.firstIndex(of: end), from != to else { continue }
+            let along = Array(line[min(from, to)...max(from, to)]), there = from < to ? along : along.reversed()
+            guard trail.isLoop else { return Leg(line: there) }
+            // On a ring there are two ways.
+            let round = Array(line[max(from, to)...] + line[...min(from, to)]), other = from < to ? round.reversed() : round
+            let (one, two) = (Leg(line: there), Leg(line: other))
+            let isWalked = walked.contains { $0.contains(there[there.count / 2]) }
+            return isWalked || (walked.isEmpty && two.metres < one.metres) ? two : one
+        }
+        return Leg(line: [start, end], straight: [[start, end]])
+    }
+
+    func route(along line: [MapPlace], name: String) async throws -> Route {
+        try await route(of: Trail(id: "drawn", name: name, way: line))
+    }
+
+    // MARK: Making them up
 
     /// A line that wanders the way paths do, and comes back when it is a loop.
     private static func trail(_ plan: Plan, seed: Int, in region: TrailRegion) -> Trail {

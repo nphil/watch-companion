@@ -6,6 +6,8 @@ extension PresentationDetent {
     /// The panel under the map: its field alone, or the list below a good part of the map.
     static let trailsLow = PresentationDetent.height(84)
     static let trailsMiddle = PresentationDetent.fraction(TrailsView.middle)
+    /// While somebody draws: what it takes so far and how it can end, below as much map as there can be.
+    static let trailsDraw = PresentationDetent.height(208)
 }
 
 /// Finding a trail: Apple's map with all trails on it, and over it a panel with a field for a place, the list, and the
@@ -30,7 +32,7 @@ struct TrailsView: View {
         // The page goes once its panel is gone: both at once would make the map vanish.
         .sheet(isPresented: $isPanelShown, onDismiss: { dismiss() }) {
             TrailsPanel(book: book, stop: $stop)
-                .presentationDetents([.trailsLow, .trailsMiddle, .large], selection: $stop)
+                .presentationDetents([book.trails.isDrawing ? .trailsDraw : .trailsLow, .trailsMiddle, .large], selection: $stop)
                 .presentationBackgroundInteraction(.enabled(upThrough: .trailsMiddle))
                 .presentationDragIndicator(.visible)
                 // Glass alone takes the map's colours, whatever they are, and the words on it lose theirs.
@@ -42,11 +44,21 @@ struct TrailsView: View {
         }
         .tint(.accent)
         .task { book.trails.open() }
+        // The stops change with it, so the one it stands at must be one of them.
+        .onChange(of: book.trails.isDrawing, initial: true) { _, isDrawing in
+            if isDrawing { stop = .trailsDraw } else if stop == .trailsDraw { stop = .trailsMiddle }
+        }
         .sensoryFeedback(.selection, trigger: book.trails.visit?.trail.id) { _, new in new != nil }
     }
 
     /// How much of the map lies under the panel. Pulled up all the way it stays as it was: nobody sees it then.
-    private func covered(_ whole: CGFloat) -> CGFloat { stop == .trailsLow ? 100 : whole * Self.middle }
+    private func covered(_ whole: CGFloat) -> CGFloat {
+        switch stop {
+        case .trailsLow: 100
+        case .trailsDraw: 232
+        default: whole * Self.middle
+        }
+    }
 
     private var controls: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -54,6 +66,10 @@ struct TrailsView: View {
             SearchPill(model: book.trails).frame(maxWidth: .infinity)
             VStack(spacing: 0) {
                 Button("Near me", systemImage: "location", action: findNearby).modifier(RoundGlass(isAlone: false))
+                if !book.trails.isDrawing {
+                    Button("Draw route", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", action: draw)
+                        .modifier(RoundGlass(isAlone: false))
+                }
                 Button(isSatellite ? "Map" : "Satellite", systemImage: isSatellite ? "map.fill" : "globe.americas.fill") {
                     isSatellite.toggle()
                 }
@@ -65,13 +81,18 @@ struct TrailsView: View {
     }
 
     private func findNearby() {
-        stop = .trailsMiddle
+        if !book.trails.isDrawing { stop = .trailsMiddle }
         book.trails.searchNearby()
+    }
+
+    private func draw() {
+        book.trails.drawing.open()
+        book.trails.isDrawing = true
     }
 
     private func close() {
         book.trails.stop()
-        book.trails.visit = nil
+        (book.trails.visit, book.trails.isDrawing) = (nil, false)
         isPanelShown = false
     }
 }
@@ -103,15 +124,25 @@ private struct TrailsMapLayer: View {
     var opened: () -> Void
 
     var body: some View {
-        let visit: TrailVisit? = model.visit
-        TrailMap(trails: model.rows.map(\.trail), chosen: visit?.trail, line: visit?.shape?.line, spot: visit?.spot,
-                 goal: model.goal, covered: covered, isSatellite: isSatellite, showsPerson: showsPerson && model.person != nil,
+        let visit: TrailVisit? = model.visit, drawing: RouteDrawing? = model.isDrawing ? model.drawing : nil
+        TrailMap(trails: model.rows.map(\.trail), chosen: visit?.trail, line: visit?.shape?.line,
+                 spot: drawing?.spot ?? visit?.spot, drawn: drawing?.drawn, goal: model.goal, covered: covered, isSatellite: isSatellite, showsPerson: showsPerson && model.person != nil,
                  moved: { model.seen = $0 },
                  touched: { trail in
                      model.look(at: trail)
                      opened()
-                 })
+                 },
+                 placed: { model.drawing.touch($0, reach: $1) })
     }
+}
+
+extension RouteDrawing {
+    fileprivate var drawn: TrailMap.Drawn {
+        TrailMap.Drawn(line: line, straight: straight, places: places, ahead: ahead, view: view)
+    }
+
+    /// Where the finger on its heights is on the ground.
+    fileprivate var spot: MapPlace? { held.flatMap { shape?.place(at: $0) } }
 }
 
 /// What can be done with the land in sight, and how far a search is.

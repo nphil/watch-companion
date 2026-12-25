@@ -85,6 +85,16 @@ final class Book {
                                     fetch: WeatherWeb.fetch)
     /// The trail finder is open, over the place in front.
     var isFindingTrails = false
+
+    func findTrails() { isFindingTrails = true }
+
+    /// The same, ready for a route somebody draws.
+    func drawRoute() {
+        trails.drawing.open()
+        trails.isDrawing = true
+        isFindingTrails = true
+    }
+
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
     var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }

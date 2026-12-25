@@ -58,17 +58,22 @@ public struct TrailList: Equatable, Sendable {
 }
 
 extension Trail {
+    /// Metres from a place to the nearest point of the line for a map.
+    public func distance(from place: MapPlace) -> Double { line.distance(from: place) }
+}
+
+extension [MapPlace] {
     /// Metres from a place to the nearest point of the line. Flat around that place, which is good for a day's drive.
     public func distance(from place: MapPlace) -> Double {
         let up = 111_195.0, across = up * cos(place.latitude * .pi / 180)
         var nearest = Double.infinity, before: SIMD2<Double>?
-        for point in line {
+        for point in self {
             let now = SIMD2((point.longitude - place.longitude) * across, (point.latitude - place.latitude) * up)
             let from = before ?? now, way = now - from, length = (way * way).sum()
             // The part of this stretch that lies nearest: its foot, or one of its ends.
-            let share = length > 0 ? min(max(-(from * way).sum() / length, 0), 1) : 0
+            let share = length > 0 ? Swift.min(Swift.max(-(from * way).sum() / length, 0), 1) : 0
             let off = from + way * share
-            nearest = min(nearest, (off * off).sum())
+            nearest = Swift.min(nearest, (off * off).sum())
             before = now
         }
         return nearest.squareRoot()
