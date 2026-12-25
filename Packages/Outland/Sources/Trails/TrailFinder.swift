@@ -8,6 +8,7 @@ import WatchLink
 public final class TrailFinder: TrailSource {
     private let tiles: TrailTiles
     private let ground: Ground
+    let wayFinder: WayFinder
 
     /// To be shown where trails are.
     public static let credits = OpenSources.credits
@@ -24,6 +25,7 @@ public final class TrailFinder: TrailSource {
     public init(keeping folder: URL, over web: (any Web)? = nil) {
         tiles = TrailTiles(keeping: folder, over: web ?? OpenSources.web)
         ground = Ground(tiles)
+        wayFinder = WayFinder(tiles)
     }
 
     public func trails(in region: TrailRegion) -> AsyncThrowingStream<TrailSearch, any Error> {
@@ -96,20 +98,12 @@ public final class TrailFinder: TrailSource {
 
     /// The way between two ends of a trail over what does not carry its name. Nil when there is none, or only a long detour.
     private func bridge(_ from: Point, _ to: Point) async throws -> [Point]? {
-        let far = (to - from).length, room = far * 0.35 + 100
-        let low = pointwiseMin(from, to) - room, high = pointwiseMax(from, to) + room
-        let first = (low / OpenMap.edge).rounded(.down), last = (high / OpenMap.edge).rounded(.down)
-        var pieces: [(line: [Point], dislike: Double)] = []
-        for x in Int(first.x)...Int(last.x) {
-            for y in Int(first.y)...Int(last.y) {
-                for way in try await ways(on: Tile(z: OpenMap.zoom, x: x, y: y))?.ways ?? [] {
-                    let box = way.line.reduce((way.line[0], way.line[0])) { (pointwiseMin($0.0, $1), pointwiseMax($0.1, $1)) }
-                    if all(box.1 .>= low) && all(box.0 .<= high) { pieces.append((way.line, way.dislike)) }
-                }
-            }
-        }
-        guard let line = TrailNet(pieces: pieces, marks: [from, to]).way(from, to), line.length < far * 1.7 + 60 else { return nil }
-        return line
+        let leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), avoiding: Walked())
+        try Task.checkCancellation()
+        // A few steps over the land are the verge of a road.
+        guard let leg, leg.straight.reduce(0, { $0 + ($1.distances().last ?? 0) }) < 60 else { return nil }
+        let line = leg.line.map(\.point)
+        return line.length < (to - from).length * 2 + 60 ? line : nil
     }
 
     /// Nil when it cannot be had: the trails are found without it.
@@ -214,9 +208,12 @@ private struct Findings {
 
     mutating func close(_ line: [Point], in name: String) {
         // One that runs along the trail itself leads nowhere new.
-        let steps = stride(from: 0, to: line.count, by: Swift.max(1, line.count / 12)).map { line[$0] }
-        let along = steps.count { step in names[name]!.lines.contains { $0.distance(to: step) < 3 } }
-        guard along * 3 <= steps.count + 3 else { return }
+        let bit = line.length / 12, lines = names[name]!.lines
+        let along = (0..<12).count { step in
+            let point = line.point(at: bit * (Double(step) + 0.5))
+            return lines.contains { $0.distance(to: point) < 3 }
+        }
+        guard along < 8 else { return }
         names[name]!.lines.append(line)
         names[name]!.isNew = true
     }
