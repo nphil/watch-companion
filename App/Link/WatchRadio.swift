@@ -48,6 +48,8 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     /// Counts the conversations: an answer about a piece is only for the one that sent it.
     private var conversationNumber = 0
     private var lastAwake = -Double.infinity
+    /// The last sync did not get through: the next conversation goes on with it.
+    private var isSyncOpen = false
     /// How strong the watch was heard last, in dBm: it tells a loss by distance from others.
     private var signal: (strength: Int, at: Double)?
     private var signalAsked = -Double.infinity
@@ -367,8 +369,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         case .ready, .syncWanted:
             // Behind what is being filed, so that the store is open by then.
             filing.async { [self] in
+                let last = filed?.knownWatch?.synced
                 queue.async { [self] in
-                    _ = sync()
+                    if event == .syncWanted || isSyncOpen || SyncPace.isDue(afterGap: last, now: .now) { _ = sync() }
                     work()
                 }
             }
@@ -436,7 +439,10 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                     work()
                 }
             }
+        case .sync(.failed):
+            isSyncOpen = true
         case .sync(.finished):
+            isSyncOpen = false
             filing.async { [self] in
                 let time = Date.now
                 try? filed?.remember(synced: time)

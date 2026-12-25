@@ -338,6 +338,8 @@ final class LinkModel {
             Ringer.shared.stop(by: .watch)
         case .event(.ready):
             isFirstPairing = false
+            // Someone is looking: then a short gap counts, too.
+            if UIApplication.shared.applicationState == .active { Task { await syncNow() } }
             apps.watchIsReady()
             routes.watchIsReady()
             workouts.watchIsReady()

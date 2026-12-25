@@ -22,6 +22,7 @@ struct WatchView: View {
     /// The picture of the face is there.
     @State private var isDrawn = false
     @Namespace private var zoom
+    @Environment(\.scenePhase) private var phase
 
     enum Page: Hashable {
         case battery, home, health, test, logs, faces, city
@@ -31,7 +32,7 @@ struct WatchView: View {
     }
 
     var body: some View {
-        let waits: [Bool] = [book.watch.isConnected, book.settings.isLoaded]
+        let waits: [Bool] = [book.watch.isConnected, book.settings.isLoaded, phase == .active]
         NavigationStack(path: $path) { overview }
             .modifier(WatchSays(model: book.settings))
             .task(id: waits) { openSettings() }
@@ -191,7 +192,7 @@ struct WatchView: View {
     }
 
     private func openSettings() {
-        if book.watch.isConnected { book.settings.openFirst() }
+        if book.watch.isConnected, phase == .active { book.settings.openFirst() }
     }
 
     private func load() async {

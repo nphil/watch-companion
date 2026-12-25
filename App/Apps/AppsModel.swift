@@ -71,6 +71,9 @@ final class AppsModel {
     /// Goes up with every start and stop, so that an outdated run says nothing.
     @ObservationIgnored private var aroundRun = 0
     @ObservationIgnored private var refreshed = Date.distantPast
+    /// When the watch last listed its apps. After a short gap that is still true: what changes the list asks for it again.
+    @ObservationIgnored private var listed = Date.distantPast
+    private static let listLasts: TimeInterval = 600
     /// The person asked for this app just now: open it once it has arrived.
     @ObservationIgnored private var wish: (id: String, until: Date)?
 
@@ -141,6 +144,7 @@ final class AppsModel {
         if let product { self.product = product }
         guard serial != self.serial else { return settle() }
         self.serial = serial
+        listed = .distantPast
         watchApps = cache.flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? JSONDecoder().decode(KeptList.self, from: $0) }
             .flatMap { $0.serial == serial ? $0.apps : nil }
@@ -157,7 +161,7 @@ final class AppsModel {
     func watchIsReady() {
         inbox.yield(.ready)
         Task {
-            await link.askApps()
+            if Date.now.timeIntervalSince(listed) > Self.listLasts { await link.askApps() }
             await refresh(olderThan: 6 * 3600)
         }
     }
@@ -167,6 +171,7 @@ final class AppsModel {
         switch event {
         case .list(let apps):
             note("Apps: \(apps.apps.count) on the watch, \(apps.freeBytes) bytes free")
+            listed = .now
             watchApps = apps
             keep(apps)
             settle()
@@ -215,6 +220,8 @@ final class AppsModel {
         // A task of its own: leaving the page must not cut it off.
         let isRead = await Task { await shop.refresh() }.value
         if !isRead { refreshed = .distantPast }
+        // What came out since goes to the watch by itself, where the source is set to do so.
+        if isRead, let apps = watchApps?.apps { await shop.updateByItself(apps, on: product) }
         await read()
         return isRead
     }

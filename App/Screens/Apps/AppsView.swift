@@ -15,6 +15,7 @@ struct AppsView: View {
 
     @State private var path: [AppsPlace] = []
     @State private var isAdding = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let model: AppsModel = book.apps
@@ -22,7 +23,7 @@ struct AppsView: View {
         NavigationStack(path: $path) { overview }
             .modifier(Answer(text: shown))
             .sheet(isPresented: $isAdding) { AddSourceSheet(book: book) }
-            .task(id: book.watch.isConnected) { await model.appear() }
+            .task(id: [book.watch.isConnected, phase == .active]) { if phase == .active { await model.appear() } }
             .task { await showAsked() }
             .settles("apps")
     }
