@@ -74,18 +74,13 @@ struct RouteView: View {
 
     private var more: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            if let route, hasMenu(route) {
+            if let route {
                 Menu("More", systemImage: "ellipsis") {
                     if let app: ListedApp = book.mapRoutes.app { mapMenu(route, app) } else { SendAgain(model: book.routes, id: id) }
+                    ShareRoute(file: RouteFile(name: route.name) { [model = book.routes, id] in await model.line(id) })
                 }
             }
         }
-    }
-
-    private func hasMenu(_ route: SavedRoute) -> Bool {
-        let canGoToList: Bool = book.routeList != nil && !route.isWanted
-        guard book.mapRoutes.app != nil else { return canGoToList && book.routes.isOnWatch(route) }
-        return canGoToList || book.mapRoutes.route(id) != nil
     }
 
     @ViewBuilder

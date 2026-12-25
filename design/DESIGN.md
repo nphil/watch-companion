@@ -134,7 +134,7 @@ Ways to follow on the watch. They stay on the iPhone and go to the watch only; H
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
   - **With Outland on it: onto Outland's map.** "Preparing" (its turns are looked for in the maps), then Outland opens on the watch and takes it; until then "Open Outland on watch", out of reach "Waiting for watch". An Outland that is too old for routes is brought up to date first ("Update Outland" when that did not begin by itself). A new name goes to the watch by itself.
   - **Below the button a row Map** (Maps when there are several) says how the land along the route stands: a bar while the missing maps are made, "Waiting", a bar on the way to the watch, then "On watch". **Send to watch** starts that by itself, for about 100 km of way at once. A failure is told in the row ("No connection", "Not enough data here", "Try again") and never holds up the route. **Get** makes what is still missing and gives the route's maps the room on the watch before others; what finds none even so says "On iPhone".
-  - The menu in the bar: **Open Outland on watch** while it waits, **Take off watch**, and **Add to Courses**, which also puts it into the watch's own list. That shows its progress in the button, then "Added to Courses".
+  - The menu in the bar: **Open Outland on watch** while it waits, **Take off watch**, and **Add to Courses**, which also puts it into the watch's own list. That shows its progress in the button, then "Added to Courses". **Share** hands the route to other apps as a GPX file.
   - **Without Outland: into the watch's own list** (Courses). Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once there, the bar has a menu with **Send again**. A new name makes it "Send to watch" again.
   - A watch that takes neither shows no button.
 
@@ -161,7 +161,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 - "No trails here", "No results" (the chips leave none), "No connection", "No location" or "No answer" with Try again, "Location not allowed" with Settings.
 
 **A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
-- The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse**.
+- The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse** and **Share**, a GPX file for other apps.
 - **Distance, Climb, Time.** Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
 - **There and back**, a switch that changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. **Sunset** there today, unless the trail is a journey away.
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
@@ -413,9 +413,9 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
 | Activities | Recovery, Find trails, Routes, Workouts, Earlier, No activities |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
-| One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse |
+| One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share |
 | Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
-| One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again |
+| One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again, Share |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
 | One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
 | One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |

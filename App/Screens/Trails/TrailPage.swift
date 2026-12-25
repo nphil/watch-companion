@@ -109,6 +109,7 @@ struct TrailPage: View {
                 .disabled(visit.shape == nil && saved == nil)
             Menu("More", systemImage: "ellipsis") {
                 Button("Reverse", systemImage: "arrow.uturn.left") { visit.walk.isReversed.toggle() }
+                if let walked: Route = visit.walked { ShareRoute(file: RouteFile(name: trail.name) { walked }) }
             }
         }
     }
