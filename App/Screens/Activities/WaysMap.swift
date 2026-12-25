@@ -102,6 +102,15 @@ private struct WaysBottom: View {
                 WaysCard(ways: model.touched, words: book.words, today: book.today, open: open)
                     .transition(reducesMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
+            if let held = model.held {
+                Text(book.words.month(held, of: model.page.firstYear))
+                    .font(.system(.headline)).monospacedDigit().foregroundStyle(Color.ink)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .glassEffect(.regular, in: .capsule)
+                    .fixedPlaceSize().accessibilityHidden(true)
+            }
+            WaysStrip(model: model, words: book.words)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stripHeight = $0 }
         }
         .padding(.horizontal, 12).padding(.bottom, 4)
         .animation(.settle, value: model.touched.map(\.id))
