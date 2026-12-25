@@ -134,6 +134,35 @@ public struct Night: Equatable, Sendable, Codable {
     }
 }
 
+/// The stages of a night in one piece of data: as objects, they take ten times as long to read as the rest of the night.
+/// The compiler's own coding of `Night` uses these two.
+extension KeyedEncodingContainer {
+    mutating func encode(_ stages: [Night.Stage], forKey key: Key) throws {
+        var data = Data(capacity: stages.count * 24)
+        for number in stages.lazy.flatMap({ [$0.start, $0.end, $0.level] }) {
+            withUnsafeBytes(of: Int64(number).littleEndian) { data.append(contentsOf: $0) }
+        }
+        try encode(data, forKey: key)
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode(_ type: [Night.Stage].Type, forKey key: Key) throws -> [Night.Stage] {
+        if let data = try? decode(Data.self, forKey: key) {
+            return data.withUnsafeBytes { bytes in
+                func number(_ at: Int) -> Int { Int(Int64(littleEndian: bytes.loadUnaligned(fromByteOffset: at, as: Int64.self))) }
+                return stride(from: 0, to: bytes.count - 23, by: 24).map {
+                    Night.Stage(start: number($0), end: number($0 + 8), level: number($0 + 16))
+                }
+            }
+        }
+        // Nights of older versions.
+        var list = try nestedUnkeyedContainer(forKey: key), stages: [Night.Stage] = []
+        while !list.isAtEnd { stages.append(try list.decode(Night.Stage.self)) }
+        return stages
+    }
+}
+
 /// The summary of one recorded workout; its track comes from `WatchStore.track`.
 public struct ActivitySummary: Equatable, Sendable, Codable {
     public var id: String
@@ -203,6 +232,7 @@ public struct Change: Equatable, Sendable {
         case samples(Metric, hour: Int)
         case day(LocalDay)
         case night(String)
+        /// Also one that is gone: `activity(id:)` is nil then.
         case activity(String)
     }
 

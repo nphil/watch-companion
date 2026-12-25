@@ -36,7 +36,7 @@ struct Writer {
     let db: Database
     let now: Int
     /// The newest change number.
-    private(set) var number: Int
+    var number: Int
     private let first: Int
 
     init(_ db: Database, now: Int) throws {
@@ -117,7 +117,10 @@ struct Writer {
             let start = day * 86400 - offset
             try refreshNights(from: start - 86400, to: start + 86400)
         }
-        if let summary { try addActivity(summary, report.activity?.track, file: file) }
+        if let summary {
+            try keepWay(report.activity?.track, of: summary)
+            try addActivity(summary, file: file)
+        }
     }
 
     // MARK: Samples
@@ -161,11 +164,11 @@ struct Writer {
 
     /// Keeps the recording's heart rate, one value a minute, and drops that of activities this file no longer
     /// holds. Returns the hours of the heart rate series to write again.
-    private func setWorkoutMinutes(_ track: Track?, of id: String?, file: String) throws -> Set<Int> {
+    private mutating func setWorkoutMinutes(_ track: Track?, of id: String?, file: String) throws -> Set<Int> {
         var changed: [String] = []
         for gone in try String.fetchAll(db, sql: "SELECT id FROM activity WHERE file = ? AND id IS NOT ?",
                                         arguments: [file, id]) {
-            try db.execute(sql: "DELETE FROM activity WHERE id = ?", arguments: [gone])
+            try removeActivity(gone)
             changed.append(gone)
         }
         if let id { changed.append(id) }
@@ -429,8 +432,8 @@ struct Writer {
         var night = night
         var old: Night?
         if let data = try Data.fetchOne(db, sql: """
-            SELECT record FROM night WHERE nap = ? AND start < ? AND "end" > ? ORDER BY start LIMIT 1
-            """, arguments: [night.isNap, night.end, night.start]) {
+            SELECT record FROM night WHERE nap = ? AND start < ? AND start >= ? - 86400 AND "end" > ? ORDER BY start LIMIT 1
+            """, arguments: [night.isNap, night.end, night.start, night.start]) {
             let stored = try JSONDecoder().decode(Night.self, from: data)
             old = stored
             night.id = stored.id
@@ -445,9 +448,10 @@ struct Writer {
     }
 
     mutating func refreshNights(from: Int, to: Int) throws {
+        // No night is longer than a day, which spares looking at all the older ones.
         let rows = try Row.fetchAll(db, sql: """
-            SELECT record, deleted FROM night WHERE start <= ? AND "end" >= ?
-            """, arguments: [to, from])
+            SELECT record, deleted FROM night WHERE start <= ? AND start >= ? - 86400 AND "end" >= ?
+            """, arguments: [to, from, from])
         for row in rows {
             let night = try JSONDecoder().decode(Night.self, from: row["record"] as Data)
             try save(try complete(night), replacing: night, deleted: row["deleted"])
@@ -522,13 +526,14 @@ struct Writer {
             descent: sum(\.descent))
     }
 
-    private mutating func addActivity(_ summary: ActivitySummary, _ track: Track?, file: String) throws {
+    /// Enters an activity as the watch tells it, with what the person changed.
+    mutating func addActivity(_ summary: ActivitySummary, file: String) throws {
         var summary = summary
         if let edit = try Row.fetchOne(db, sql: "SELECT name, removed FROM edit WHERE activity = ?", arguments: [summary.id]) {
             guard !(edit[1] as Bool) else { return }
+            try db.execute(sql: "UPDATE edit SET own = ? WHERE activity = ?", arguments: [summary.name, summary.id])
             summary.name = edit[0] ?? summary.name
         }
-        try keepWay(track, of: summary.id)
         if let data = try Data.fetchOne(db, sql: "SELECT record FROM activity WHERE id = ?", arguments: [summary.id]),
            try JSONDecoder().decode(ActivitySummary.self, from: data) == summary {
             try db.execute(sql: "UPDATE activity SET file = ? WHERE id = ?", arguments: [file, summary.id])
@@ -536,20 +541,20 @@ struct Writer {
         }
         try db.execute(sql: "INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?, ?)",
                        arguments: [summary.id, summary.start, file, try JSONEncoder().encode(summary), next()])
+        try db.execute(sql: "DELETE FROM gone WHERE activity = ?", arguments: [summary.id])
+    }
+
+    /// Takes an activity out; that it is gone is a change like any other.
+    mutating func removeActivity(_ id: String) throws {
+        try db.execute(sql: "DELETE FROM activity WHERE id = ?", arguments: [id])
+        try db.execute(sql: "DELETE FROM way WHERE activity = ?", arguments: [id])
+        try db.execute(sql: "INSERT OR REPLACE INTO gone VALUES (?, ?)", arguments: [id, next()])
     }
 
     /// Its line for a map: a recording is far too slow to be read for that.
-    private func keepWay(_ track: Track?, of id: String) throws {
-        guard let track else { return }
-        let places = (0..<track.count).compactMap { i -> ActivityWay.Position? in
-            guard let latitude = track.latitude(at: i), let longitude = track.longitude(at: i) else { return nil }
-            return ActivityWay.Position(latitude: latitude, longitude: longitude)
-        }
-        guard places.count > 10 else { return }
-        let every = (places.count + 299) / 300
-        var line = stride(from: 0, to: places.count, by: every).map { places[$0] }
-        if line.last != places.last { line.append(places[places.count - 1]) }
-        try db.execute(sql: "INSERT OR REPLACE INTO way VALUES (?, ?)", arguments: [id, WatchStore.pack(line)])
+    private func keepWay(_ track: Track?, of activity: ActivitySummary) throws {
+        guard let line = track.map({ Way.line(of: $0, sport: activity.sport) }), !line.isEmpty else { return }
+        try db.execute(sql: "INSERT OR REPLACE INTO way VALUES (?, ?)", arguments: [activity.id, WatchStore.pack(line)])
     }
 
     /// The names of the FIT profile.

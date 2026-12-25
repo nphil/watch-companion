@@ -53,7 +53,7 @@ import WatchData
         #expect(try store.way(ofActivity: "act-1") == nil)
     }
 
-    @Test func whatThePersonChangedStays() throws {
+    @Test func whatThePersonChangedStays() async throws {
         let scratch = try Scratch(), store = scratch.store
         try store.importFile(file(0, "hike \(at(0, 9)) 9000 110"), defaultUTCOffset: 0)
         try store.importFile(file(1, "workout \(at(1, 9)) 9000 110"), defaultUTCOffset: 0)
@@ -67,6 +67,7 @@ import WatchData
         #expect(try store.activities(limit: 9).map(\.id) == [hike] && store.ways().count == 1)
         // Also after a new version of the app has read all files again.
         let again = try scratch.open(PretendReader(version: 2))
+        try await again.readAgain()
         #expect(try again.activities(limit: 9).map(\.name) == ["First snow"])
         try again.rename(activity: hike, to: nil)
         #expect(try again.activity(id: hike)?.name == nil)
