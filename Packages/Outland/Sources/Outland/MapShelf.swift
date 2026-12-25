@@ -54,7 +54,8 @@ public final class MapShelf: Sendable {
         var leaving: Set<String> = []
         var watch = Watch()
         /// Optional like everything new here: without it in the file the maps must still be found.
-        var trial: PackingTrial?
+        /// Under `trial` an older app may have kept one that ended without a word.
+        var packing: PackingTrial?
         /// Newest first.
         var routes: [RouteShelf.Entry]?
         /// Routes, by their content, that are not wanted on the watch any more, but perhaps still there.
@@ -304,15 +305,19 @@ public final class MapShelf: Sendable {
                 state.hasToldWish = true
                 news.append("The watch \(request.takesPacked ? "asks for" : "does not ask for") packed answers")
             }
-            var trial = state.memory.trial ?? PackingTrial()
+            var trial = state.memory.packing ?? PackingTrial()
             if let word = trial.hear(note) { news.append(word) }
-            // Outland says since build 5 what became of it.
-            if request.takesPacked, state.memory.watch.app ?? 0 >= 5, state.triedAt.map({ $0.timeIntervalSinceNow < -600 }) ?? true {
-                if trial.isOpen { news.append("No word from the watch about the packed answer: not tried again") }
+            // Outland 0.12 says what became of it, also when it crashed. Its word comes within seconds.
+            let isWaiting = trial.isOpen && state.triedAt.map { $0.timeIntervalSinceNow > -120 } ?? false
+            if request.takesPacked, state.memory.watch.app ?? 0 >= 14, !isWaiting {
+                if trial.isOpen { news.append("No word from the watch about the packed answer") }
                 way = trial.begin()
-                if way != nil { state.triedAt = Date() }
+                if let way {
+                    state.triedAt = Date()
+                    news.append("A packed answer goes to the watch (\(way.rawValue))")
+                }
             }
-            state.memory.trial = trial
+            state.memory.packing = trial
         }
         news.forEach { tell(.note($0)) }
         guard let way else { return plain }
