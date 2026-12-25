@@ -50,7 +50,7 @@ struct TestView: View {
         }
     }
 
-    private var documents: [URL] { [link.journal.file] + [link.settingsAnswers].compactMap(\.self) }
+    private var documents: [URL] { [link.journal.file] + [link.settingsAnswers].compactMap(\.self) + CrashNotes.files }
 }
 
 /// Reads the watch's settings pages for the report, and says how far it is.

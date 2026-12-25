@@ -94,6 +94,15 @@ jobs:
         if: ${{ inputs.upload }}
         run: xcrun altool --upload-app -f build/export/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
+      # Without them nobody can read where a build crashed. They hold names from this repository only.
+      - name: Keep the symbols
+        run: ditto -c -k --keepParent build/App.xcarchive/dSYMs "$RUNNER_TEMP/symbols.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symbols
+          path: ${{ runner.temp }}/symbols.zip
+          retention-days: 90
+
       - name: Errors
         if: failure()
         run: |

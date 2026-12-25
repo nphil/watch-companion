@@ -135,6 +135,7 @@ final class LinkModel {
         let isBackground = UIApplication.shared.applicationState == .background
         journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
+        CrashNotes.follow()
         Awakening.arrange()
         removeInterview()
         Ringer.shared.cleanUp()
