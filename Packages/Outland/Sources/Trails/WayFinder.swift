@@ -45,6 +45,7 @@ actor WayFinder {
     }
 
     func way(from start: MapPlace, to end: MapPlace, avoiding walked: Walked) async throws -> Leg {
+        guard start != end else { return Leg(line: [start, end]) }
         guard [start, end].distances()[1] <= Self.farthest else { throw AreaError.tooLarge }
         let from = start.point, to = end.point, hops = max(1, Int((to - from).length / OpenMap.edge * 2))
         var search = WaySearch(from, to, walked)
@@ -66,17 +67,26 @@ actor WayFinder {
 
     // MARK: Tiles
 
-    private static func tiles(around point: Point, _ room: Double) -> [Tile] {
+    static func tiles(around point: Point, _ room: Double) -> [Tile] {
         let low = ((point - room) / OpenMap.edge).rounded(.down), high = ((point + room) / OpenMap.edge).rounded(.down)
         return (Int(low.x)...Int(high.x)).flatMap { x in (Int(low.y)...Int(high.y)).map { Tile(z: OpenMap.zoom, x: x, y: $0) } }
     }
 
-    private func net(of tile: Tile) async throws -> WayNet {
+    func net(of tile: Tile) async throws -> WayNet {
         if let net = known[tile] { return net }
         let net = try await Self.read(tile, tiles)
         if known.updateValue(net, forKey: tile) == nil { order.append(tile) }
         if order.count > 100 { known[order.removeFirst()] = nil }
         return net
+    }
+
+    /// All of them but those that cannot be had. Fails when there is none.
+    func nets(of tiles: [Tile]) async throws -> [WayNet] {
+        let read = await read(Set(tiles))
+        try Task.checkCancellation()
+        let nets = read.compactMap { try? $0.1.get() }
+        if nets.isEmpty, case .failure(let error)? = read.first?.1 { throw error }
+        return nets
     }
 
     @concurrent private static func read(_ tile: Tile, _ tiles: TrailTiles) async throws -> WayNet {
@@ -86,18 +96,21 @@ actor WayFinder {
     }
 
     private func load(_ wanted: Set<Tile>, into search: inout WaySearch) async throws {
-        let wanted = wanted.filter { !search.knows($0) }
-        let read = await withTaskGroup(of: (Tile, Result<WayNet, any Error>).self) { group in
+        let read = await read(wanted.filter { !search.knows($0) })
+        try Task.checkCancellation()
+        for (tile, result) in read { search.add(tile, result) }
+    }
+
+    /// Several at a time, and in the same order whichever comes first.
+    private func read(_ wanted: Set<Tile>) async -> [(Tile, Result<WayNet, any Error>)] {
+        await withTaskGroup(of: (Tile, Result<WayNet, any Error>).self) { group in
             for tile in wanted {
                 group.addTask { do { return try await (tile, .success(self.net(of: tile))) } catch { return (tile, .failure(error)) } }
             }
             var read: [(Tile, Result<WayNet, any Error>)] = []
             for await result in group { read.append(result) }
-            return read
+            return read.sorted { ($0.0.x, $0.0.y) < ($1.0.x, $1.0.y) }
         }
-        try Task.checkCancellation()
-        // In the same order whichever came first.
-        for (tile, result) in read.sorted(by: { ($0.0.x, $0.0.y) < ($1.0.x, $1.0.y) }) { search.add(tile, result) }
     }
 }
 
@@ -106,13 +119,17 @@ struct Walked: Sendable {
     /// Each metre again counts for so many more: out and back is what one does when any other way back is 2.5 times as long.
     static let dislike = 1.5
     /// Units: along the other side of a road is the same way.
-    private static let side = 6.0
+    private let side: Double
     private var cells: Set<SIMD2<Int32>> = []
 
-    init(_ lines: [[MapPlace]] = []) {
+    init(_ lines: [[MapPlace]] = []) { self.init(lines.map { $0.map(\.point) }) }
+
+    /// What is `side` units beside a line, up to twice as many, still counts.
+    init(_ lines: [[Point]], side: Double = 6) {
+        self.side = side
         for line in lines {
-            Self.each(line.map(\.point)) { point, _ in
-                let cell = Self.cell(point)
+            each(line) { point, _ in
+                let cell = cell(point)
                 for x in -1...1 as ClosedRange<Int32> { for y in -1...1 as ClosedRange<Int32> { cells.insert(cell &+ SIMD2(x, y)) } }
             }
         }
@@ -124,20 +141,20 @@ struct Walked: Sendable {
     func share(of line: [Point]) -> Double {
         guard !cells.isEmpty else { return 0 }
         var all = 0.0, again = 0.0
-        Self.each(line) { point, length in
+        each(line) { point, length in
             all += length
-            if cells.contains(Self.cell(point)) { again += length }
+            if cells.contains(cell(point)) { again += length }
         }
         return all > 0 ? again / all : 0
     }
 
-    private static func cell(_ point: Point) -> SIMD2<Int32> {
+    private func cell(_ point: Point) -> SIMD2<Int32> {
         let cell = (point / side).rounded(.down)
         return SIMD2(Int32(cell.x), Int32(cell.y))
     }
 
     /// The middle of every bit of a line, and its length.
-    private static func each(_ line: [Point], _ body: (Point, Double) -> Void) {
+    private func each(_ line: [Point], _ body: (Point, Double) -> Void) {
         for (from, to) in zip(line, line.dropFirst()) {
             let length = (to - from).length, bits = max(1, (length / side).rounded(.up))
             for bit in 0..<Int(bits) { body(from + (to - from) * ((Double(bit) + 0.5) / bits), length / bits) }
