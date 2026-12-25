@@ -14,7 +14,7 @@ struct NoticesView: View {
         ScrollView {
             VStack(spacing: 0) {
                 modes
-                if notices.isPending && !book.watch.isConnected { away }
+                if notices.isPending { waiting }
                 if notices.mode == .chosen { chosen }
                 direct
             }
@@ -22,9 +22,11 @@ struct NoticesView: View {
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
             .animation(.settle, value: notices.mode)
             .animation(.settle, value: notices.isSetUp)
+            .animation(.settle, value: notices.isPending)
         }
         .fadesUnderBar()
         .background(Color.ground)
+        .modifier(Answer(text: Binding { notices.problem } set: { notices.problem = $0 }))
         .navigationTitle("iPhone notifications").navigationBarTitleDisplayMode(.inline)
         .task(id: book.watch.isConnected) { if !book.isSample { await notices.settle() } }
         .settles("notifications", "notificationsnew")
@@ -37,10 +39,15 @@ struct NoticesView: View {
         .pickerStyle(.segmented)
     }
 
-    /// The watch's own switch follows when it is back.
-    private var away: some View {
-        Text("Waiting for watch").font(.subheadline).foregroundStyle(Color.ink2)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 12)
+    /// The watch has to say yes; while it is away, when it is back.
+    private var waiting: some View {
+        HStack(spacing: 8) {
+            if book.watch.isConnected { ProgressView() }
+            Text("Waiting for watch").font(.subheadline).foregroundStyle(Color.ink2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.top, 12)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder

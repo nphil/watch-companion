@@ -8,7 +8,7 @@ import WatchLink
 /// What the notifications need of the watch.
 @MainActor
 protocol NoticeLink: AnyObject {
-    /// Puts a notice of the app's own on the watch. False when no watch is there.
+    /// Puts a notice of the app's own on the watch. False when no watch took it.
     func show(_ notice: WatchNotice) async -> Bool
     /// Tells the watch whether the app has notices for it.
     func offerNotices(_ isOn: Bool) async -> Bool
@@ -30,6 +30,8 @@ final class NoticesModel {
         var mode = Mode.all
         /// The watch's switch is not yet where the mode wants it.
         var isPending = false
+        /// The watch took one of the app's own.
+        var isProven: Bool?
         var lastHeard: Date?
         var board = NoticeBoard()
     }
@@ -44,6 +46,8 @@ final class NoticesModel {
     /// Never a word of a notification, nor its app.
     @ObservationIgnored private let note: (String, LogLevel) -> Void
     @ObservationIgnored private var isSettling = false
+    /// Why the last choice did not hold, for the page to say once.
+    var problem: String?
 
     var mode: Mode { saved.mode }
     var isPending: Bool { saved.isPending }
@@ -51,6 +55,8 @@ final class NoticesModel {
     /// The automation has handed something over at least once.
     var isSetUp: Bool { saved.lastHeard != nil }
     var hasModel: Bool { judge.hasModel }
+    /// What iOS sends the watch for apps stays on until the automation has handed something over: no gap between the two.
+    private var wantsApps: Bool { mode == .all || (mode == .chosen && !isSetUp) }
 
     /// Nil for `file`: nothing is kept.
     init(file: URL?, note: @escaping (String, LogLevel) -> Void) {
@@ -86,29 +92,36 @@ final class NoticesModel {
     // MARK: The watch's switch
 
     /// Brings the watch's own switch in line with the choice made here. With no change waiting it is the other way round:
-    /// somebody may have moved the switch on the watch.
+    /// somebody may have moved the switch on the watch. Before iOS's notifications are switched off for What matters, the
+    /// watch has to take one of the app's own: it must never be left without both.
     func settle() async {
         guard let link, !isSettling else { return }
         isSettling = true
         defer { isSettling = false }
         repeat {
-            let mode = mode
+            let mode = mode, wantsApps = wantsApps
             guard let isOn = await link.showsAppNotices() else { return }
             guard isPending else {
-                if isOn != (mode == .all) {
-                    note("Notices: the watch's switch for apps is \(isOn ? "on" : "off")", .normal)
-                    saved.mode = isOn ? .all : .none
-                    save()
-                }
-                return
+                guard isOn != wantsApps, isOn || mode == .all else { return }
+                note("Notices: the watch's switch for apps is \(isOn ? "on" : "off")", .normal)
+                saved.mode = isOn ? .all : .none
+                return save()
             }
-            if isOn != (mode == .all) {
-                guard await link.setAppNotices(mode == .all) else {
+            guard await link.offerNotices(mode == .chosen) else { return }  // out of reach: again when it is back
+            if mode == .chosen, saved.isProven != true {
+                saved.isProven = await link.show(Self.proof)
+                if saved.isProven != true {
+                    _ = await link.offerNotices(false)
+                    if mode == self.mode { giveUp(isOn ? .all : .none) }
+                    return
+                }
+            }
+            if isOn != wantsApps {
+                guard await link.setAppNotices(wantsApps) else {
                     return note("Notices: the watch did not take the change", .problem)
                 }
             }
-            _ = await link.offerNotices(mode == .chosen)
-            if mode == self.mode {
+            if mode == self.mode, wantsApps == self.wantsApps {
                 saved.isPending = false
                 save()
                 note("Notices: \(mode.rawValue)", .normal)
@@ -116,19 +129,44 @@ final class NoticesModel {
         } while isPending
     }
 
+    private func giveUp(_ before: Mode) {
+        (saved.mode, saved.isPending) = (before, false)
+        save()
+        problem = "Not accepted by watch"
+        note("Notices: the watch does not take the app's own", .problem)
+    }
+
+    /// The first of the app's own.
+    private static var proof: WatchNotice {
+        own("iPhone notifications", "Only what matters from now on.")
+    }
+
+    private static func own(_ title: String, _ text: String) -> WatchNotice {
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? title
+        return WatchNotice(id: UInt32(clamping: Int(Date.now.timeIntervalSince1970)), kind: .text,
+                           source: Bundle.main.bundleIdentifier ?? "app", sourceName: name, title: title, text: text, time: .now)
+    }
+
     // MARK: What the automation hands over
 
     func take(_ notice: PhoneNotice) async {
         guard !notice.isEmpty, notice.app != Bundle.main.bundleIdentifier else { return }
-        if !isSetUp { note("Notices: the first one from Shortcuts", .normal) }
+        let isFirst = !isSetUp
         saved.lastHeard = .now
+        if isFirst {
+            note("Notices: the first one from Shortcuts", .normal)
+            if mode == .chosen, link != nil { saved.isPending = true }
+        }
         guard mode == .chosen else { return save() }  // the watch has it from iOS, or shall have none
+        // Until the watch's switch is off it has this one from iOS, too.
+        let isThere = isPending
+        defer { if isThere { Task { await settle() } } }
         let start = ContinuousClock.now
         let finding = board.needsKind(notice) ? await judge.kind(of: notice, board.corrections) : nil
         let entry = saved.board.take(notice, kind: finding?.kind, isInUse: UIApplication.shared.isProtectedDataAvailable, now: .now)
         save()
         let sorted = start.duration(to: .now)
-        if entry.verdict == .shown, await link?.show(WatchNotice(entry)) != true {
+        if entry.verdict == .shown, !isThere, await link?.show(WatchNotice(entry)) != true {
             saved.board.missed(entry.id)
             save()
         }
@@ -139,11 +177,7 @@ final class NoticesModel {
     /// A message of the app's own that iOS shows on this iPhone. With the watch's switch for apps on it gets there by itself.
     func tell(title: String, _ text: String) async {
         guard mode != .all, let link else { return }
-        let id = UInt32(clamping: Int(Date.now.timeIntervalSince1970))
-        let source = Bundle.main.bundleIdentifier ?? "app"
-        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? title
-        let notice = WatchNotice(id: id, kind: .text, source: source, sourceName: name, title: title, text: text, time: .now)
-        _ = await link.show(notice)
+        _ = await link.show(Self.own(title, text))
     }
 
     private func save() {

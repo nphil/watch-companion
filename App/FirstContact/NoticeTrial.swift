@@ -59,7 +59,7 @@ final class NoticeTrial {
                 .add(UNNotificationRequest(identifier: "notice-trial-\(number)", content: content, trigger: nil))
             return link.phase == .ready
         }
-        return await link.show(WatchNotice(id: UInt32(Date.now.timeIntervalSince1970), kind: number % 3 == 1 ? .other : .text,
+        return await link.send(WatchNotice(id: UInt32(Date.now.timeIntervalSince1970), kind: number % 3 == 1 ? .other : .text,
                                            source: Bundle.main.bundleIdentifier ?? "app",
                                            sourceName: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "",
                                            title: title, text: text, time: .now))

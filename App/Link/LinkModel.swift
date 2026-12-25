@@ -60,6 +60,8 @@ final class LinkModel {
     @ObservationIgnored private var isFirstPairing = false
     /// The watch hears that the app has notices for it.
     @ObservationIgnored private var offersNotices = false
+    /// The numbers of the app's own notices whose text the watch has fetched.
+    @ObservationIgnored private var takenNotices: Set<UInt32> = []
     /// How often the watch was ready.
     @ObservationIgnored private var conversations = 0
     /// When an app on the watch last asked for something.
@@ -222,10 +224,21 @@ final class LinkModel {
         return phase == .ready
     }
 
-    /// Puts one of the app's own notices on the watch's screen. False when no watch is there.
-    func show(_ notice: WatchNotice) async -> Bool {
+    /// Hands one of the app's own notices to the watch. False when no watch is there.
+    func send(_ notice: WatchNotice) async -> Bool {
         guard await isThere() else { return false }
+        takenNotices.remove(notice.id)
         return await radio.show(notice)
+    }
+
+    /// The same, and waits for what becomes of it. False when the watch did not fetch its text: then it shows nothing.
+    func show(_ notice: WatchNotice) async -> Bool {
+        guard await send(notice) else { return false }
+        let end = Date.now + 10
+        while !takenNotices.contains(notice.id), Date.now < end, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return takenNotices.contains(notice.id)
     }
 
     /// Tells the watch whether the app has notices for it. It hears that when a conversation starts, so a change makes a
@@ -442,7 +455,9 @@ final class LinkModel {
             switch event {
             case .wanted(let isWanted): journal.note("Notices: the watch wants \(isWanted ? "them" : "none")")
             case .asked: break  // the trace says what it asked for
-            case .taken(let id): journal.note("Notices: \(id) is on the watch")
+            case .taken(let id):
+                takenNotices.insert(id)
+                journal.note("Notices: \(id) is on the watch")
             case .dismissed(let id): journal.note("Notices: \(id) put away on the watch")
             }
         case .event(.web(let request)):
