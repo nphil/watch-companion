@@ -26,6 +26,7 @@ try store.stepStreak(through: day)                  // days in a row with the st
 try store.days(from: a, through: b); try store.nights(from: a, through: b)       // spans of local days
 try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
 try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
+try store.hasWays()                                 // whether there is any, without reading one
 try store.holdings()                                // since when, how many activities, nights and days
 store.bestEfforts()                             // per activity: highest point; a run's fastest mile to marathon
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay

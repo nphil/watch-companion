@@ -26,6 +26,13 @@ logsearch-dark -sample years -page logsearch wait=20
 records-dark -sample years -page records wait=20
 records-light -sample years -page records look=light wait=20
 records-large -sample years -page records text=accessibility-large wait=20
+ways-dark -sample years -page ways wait=25
+ways-light -sample years -page ways look=light wait=25
+ways-large -sample years -page ways text=accessibility-large wait=25
+ways-year -sample years -page waysyear wait=25
+ways-touched -sample years -page waystouched wait=25
+ways-touched-light -sample years -page waystouched look=light wait=25
+ways-touched-large -sample years -page waystouched text=accessibility-large wait=25
 hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run

@@ -9,7 +9,7 @@ struct TrailsPanel: View {
     var book: Book
     @Binding var stop: PresentationDetent
 
-    private enum Page: Hashable { case trail(TrailVisit), drawing }
+    private enum Page: Hashable { case trail(TrailVisit), drawing, activity(ActivityRow) }
 
     /// The page that is open. That of a trail keeps its own visit until it is out of sight.
     @State private var pages: [Page] = []
@@ -31,8 +31,9 @@ struct TrailsPanel: View {
             .containerBackground(.clear, for: .navigation)
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .trail(let visit): TrailPage(book: book, visit: visit)
+                case .trail(let visit): TrailPage(book: book, visit: visit, open: openWalk)
                 case .drawing: DrawPage(book: book, drawing: model.drawing)
+                case .activity(let row): ActivityView(book: book, row: row, known: nil)
                 }
             }
         }
@@ -52,6 +53,11 @@ struct TrailsPanel: View {
         .settles("trailsearching", when: model.phase == .searching(0.45))
         .settles("trailsoff", "trailsrefused", when: hasFailed)
         .task(id: model.phase) { showAsked() }
+        // Which of them were walked, once they are all there, and again after new activities.
+        .task(id: model.phase == .done ? Optional(book.edition) : nil) {
+            guard model.phase == .done, let walks = await book.read({ try $0.walks() }) else { return }
+            await model.match(walks)
+        }
     }
 
     private var wanted: Page? { model.isDrawing ? .drawing : model.visit.map(Page.trail) }
@@ -70,6 +76,12 @@ struct TrailsPanel: View {
     private func open(_ trail: Trail) {
         stop = .trailsMiddle
         model.look(at: trail)
+    }
+
+    /// The activity that walked the trail looked at, over its page.
+    private func openWalk(_ row: ActivityRow) {
+        stop = .large
+        pages.append(.activity(row))
     }
 
     // MARK: Places
@@ -193,7 +205,8 @@ private struct TrailsList: View {
         if model.rows.isEmpty { note("No results") }
         ForEach(model.rows) { row in
             Button { open(row.trail) } label: {
-                TrailRow(row: row, profile: model.usual(row.trail), isSaved: book.routes.isSaved(row.trail), words: book.words)
+                TrailRow(row: row, profile: model.usual(row.trail), isSaved: book.routes.isSaved(row.trail),
+                         isWalked: model.isWalked(row.trail), words: book.words)
             }
             .buttonStyle(PressStyle())
             .task { await model.measure(row.trail) }
@@ -253,6 +266,10 @@ private struct TrailFilters: View {
                     Button { model.filter.withTracks.toggle() } label: { Chip(title: "Dirt roads", isOn: model.filter.withTracks) }
                         .accessibilityAddTraits(model.filter.withTracks ? .isSelected : [])
                 }
+                if model.hasBothKinds || model.onlyUnwalked {
+                    Button { model.onlyUnwalked.toggle() } label: { Chip(title: "Not walked", isOn: model.onlyUnwalked) }
+                        .accessibilityAddTraits(model.onlyUnwalked ? .isSelected : [])
+                }
             }
             .buttonStyle(PressStyle()).padding(.horizontal, 16)
         }
@@ -260,6 +277,7 @@ private struct TrailFilters: View {
         .onAppear { length = TrailLength.allCases.first { $0.metres(words) == model.filter.length } ?? .any }
         .onChange(of: length) { model.filter.length = length.metres(words) }
         .sensoryFeedback(.selection, trigger: model.filter)
+        .sensoryFeedback(.selection, trigger: model.onlyUnwalked)
     }
 }
 
@@ -287,6 +305,7 @@ private struct TrailRow: View {
     var row: TrailList.Row
     var profile: TrailProfile?
     var isSaved: Bool
+    var isWalked: Bool
     var words: Words
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -308,6 +327,10 @@ private struct TrailRow: View {
 
     private var marks: some View {
         HStack(spacing: 8) {
+            if isWalked {
+                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2)
+                    .accessibilityLabel("Walked")
+            }
             if isSaved {
                 Image(systemName: "bookmark.fill").font(.system(size: 12)).foregroundStyle(Color.accent)
                     .accessibilityLabel("Saved")

@@ -98,7 +98,7 @@ struct TrailsView: View {
 }
 
 /// A round button that floats, or a part of one that holds several.
-private struct RoundGlass: ViewModifier {
+struct RoundGlass: ViewModifier {
     var isAlone = true
 
     func body(content: Content) -> some View {
@@ -125,7 +125,7 @@ private struct TrailsMapLayer: View {
 
     var body: some View {
         let visit: TrailVisit? = model.visit, drawing: RouteDrawing? = model.isDrawing ? model.drawing : nil
-        TrailMap(trails: model.rows.map(\.trail), chosen: visit?.trail, line: visit?.shape?.line,
+        TrailMap(trails: model.rows.map(\.trail), walked: model.walkedTrails, chosen: visit?.trail, line: visit?.shape?.line,
                  spot: drawing?.spot ?? visit?.spot, drawn: drawing?.drawn, goal: model.goal, covered: covered, isSatellite: isSatellite, showsPerson: showsPerson && model.person != nil,
                  moved: { model.seen = $0 },
                  touched: { trail in
