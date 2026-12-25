@@ -31,7 +31,7 @@ struct FacesView: View {
 
     private func grid(_ designs: [FaceDesign]) -> some View {
         let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
-        return LazyVGrid(columns: columns, spacing: 22) {
+        return LazyVGrid(columns: columns, spacing: 24) {
             ForEach(designs) { design in cell(design) }
         }
     }
@@ -39,7 +39,9 @@ struct FacesView: View {
     private func cell(_ design: FaceDesign) -> some View {
         NavigationLink(value: WatchView.Page.face(design.id)) {
             VStack(spacing: 10) {
-                LiveFace(book: book, design: design, glass: Glass.size(caseWidth: 160, scale)) { _ in drawn.insert(design.id) }
+                LiveFace(book: book, design: design, part: .disc, glass: WatchPart.disc.display(within: 172, scale)) { _ in
+                    drawn.insert(design.id)
+                }
                     .matchedTransitionSource(id: design.id, in: zoom)
                 VStack(spacing: 2) {
                     Text(design.name).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)

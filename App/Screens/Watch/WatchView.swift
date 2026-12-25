@@ -77,15 +77,15 @@ struct WatchView: View {
     @ViewBuilder
     private var head: some View {
         let watch: Book.Watch = book.watch
-        PageTitle(watch.name).padding(.bottom, 18)
+        PageTitle(watch.name).padding(.bottom, 16)
         if book.takesFaces {
-            WatchHead(book: book, battery: battery, openFaces: { path.append(.faces) },
-                      openBattery: { path.append(.battery) }, drawn: { isDrawn = true })
-        } else {
-            BatteryHead(watch: watch, battery: battery) { path.append(.battery) }
+            WatchHead(book: book, open: { path.append(.faces) }, drawn: { isDrawn = true }).padding(.bottom, 18)
+        }
+        if let percent = watch.battery {
+            BatteryCard(percent: percent, page: battery, fact: book.takesFaces ? nil : watch.fact) { path.append(.battery) }
         }
         FindButton(isAway: !watch.isConnected, ringingUntil: watch.ringingUntil) { find() }
-            .padding(.top, 22)
+            .padding(.top, 12)
     }
 
     private var syncCard: some View {

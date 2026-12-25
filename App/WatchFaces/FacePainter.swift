@@ -133,7 +133,7 @@ actor FacePainter {
 
     /// The display's own two colours: it reflects, so its white is grey and its black is not quite black.
     private static func image(_ pixels: [UInt8]) -> CGImage? {
-        let colors: [[UInt8]] = [[20, 22, 20, 255], [214, 219, 205, 255], [0, 0, 0, 0]]
+        let colors: [[UInt8]] = [[15, 18, 21, 255], [214, 219, 205, 255], [0, 0, 0, 0]]
         var bytes: [UInt8] = []
         bytes.reserveCapacity(pixels.count * 4)
         for pixel in pixels { bytes += colors[Int(pixel)] }

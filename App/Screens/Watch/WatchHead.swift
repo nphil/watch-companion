@@ -2,110 +2,143 @@ import Faces
 import ScreenData
 import SwiftUI
 
-/// The watch with the face it shows, and beside it its battery. Each opens its own page.
+/// The watch as it looks now, with the name of its face. A touch opens the faces.
 struct WatchHead: View {
     var book: Book
-    var battery: BatteryPage?
-    var openFaces: () -> Void
-    var openBattery: () -> Void
+    var open: () -> Void
     var drawn: () -> Void
 
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                face
-                charge.frame(maxWidth: .infinity)
-            }
-            VStack(spacing: 20) { face; charge }.frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    /// The face on the watch. While that is not known, the one that would go there, and no name that says otherwise.
-    @ViewBuilder
-    private var face: some View {
+        // While the face on the watch is not known, the one that would go there, and no name that says otherwise.
         let shown: FaceDesign? = book.faces.shown(book.faceApp)
         let picture: FaceDesign? = shown ?? book.faces.design(book.faces.status.chosen) ?? book.faces.designs.first
         if let picture {
-            Button(action: openFaces) {
-                VStack(spacing: 8) {
-                    LiveFace(book: book, design: picture, glass: Glass.size(caseWidth: 160, scale)) { _ in drawn() }
-                    HStack(spacing: 6) {
-                        Text(shown?.name ?? "Faces").font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
-                        Chevron()
-                    }
+            Button(action: open) {
+                VStack(spacing: 10) {
+                    watch(picture)
+                    name(shown)
                 }
-                .contentShape(.rect)
+                .frame(maxWidth: .infinity).contentShape(.rect)
             }
+            .buttonStyle(PressStyle())
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(shown.map { "Face, \($0.name)" } ?? "Faces")
         }
     }
 
-    @ViewBuilder
-    private var charge: some View {
-        if battery != nil {
-            Button(action: openBattery) { chargeWords.contentShape(.rect) }
-        } else {
-            chargeWords
-        }
+    private func watch(_ design: FaceDesign) -> some View {
+        let isAway: Bool = !book.watch.isConnected
+        return LiveFace(book: book, design: design, part: .whole, glass: WatchPart.whole.display(within: 270, scale)) { _ in drawn() }
+            .saturation(isAway ? 0.2 : 1).opacity(isAway ? 0.6 : 1)
+            .animation(.settle, value: isAway)
+            .modifier(Stand())
     }
 
-    private var chargeWords: some View {
-        VStack(spacing: 8) {
-            BatteryRing(percent: book.watch.battery)
-            if let battery {
-                HStack(spacing: 6) {
-                    Text(battery.left).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
-                    Chevron()
-                }
-            }
-            if let fact = book.watch.fact { Text(fact).font(.subheadline).foregroundStyle(Color.ink2) }
+    private func name(_ shown: FaceDesign?) -> some View {
+        HStack(spacing: 6) {
+            Text(shown?.name ?? "Faces").fontWeight(.semibold).foregroundStyle(Color.ink)
+            if let fact: String = book.watch.fact { Text(fact).foregroundStyle(Color.ink2) }
+            Chevron()
         }
-        .multilineTextAlignment(.center)
+        .lineLimit(1)
     }
 }
 
-/// The percentage in its ring, and beside it how long that lasts once the app knows.
-struct BatteryHead: View {
-    var watch: Book.Watch
-    var battery: BatteryPage?
+/// A dark watch stands in a soft light, or it would drown in a dark page. On a light one it throws a shadow.
+private struct Stand: ViewModifier {
+    func body(content: Content) -> some View {
+        let light = Color(0x6B5794, 0xA79BF5, 0.12, 0.24), none = Color(0x6B5794, 0xA79BF5, 0, 0)
+        content
+            .shadow(color: Color(0x261C30, 0x000000, 0.28, 0), radius: 14, y: 13)
+            .background {
+                RadialGradient(colors: [light, none], center: .center, startRadius: 0, endRadius: 190)
+                    .frame(width: 380, height: 380)
+            }
+    }
+}
+
+/// What the watch has left: the percentage, how long that lasts once the app knows, and a line cut into those days.
+struct BatteryCard: View {
+    var percent: Int
+    var page: BatteryPage?
+    /// What the connection does, where no picture of the watch says it.
+    var fact: String?
     var open: () -> Void
 
     var body: some View {
-        let fact = watch.fact
-        if let battery {
-            Button(action: open) {
-                HStack(spacing: 24) {
-                    BatteryRing(percent: watch.battery)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(battery.left)
-                            .font(.head(29, like: .title)).foregroundStyle(Color.ink).titleSize()
-                        if let fact { Text(fact).foregroundStyle(Color.ink2) }
-                    }
+        let card = VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    figure
                     Spacer(minLength: 0)
-                    Chevron().padding(.trailing, 16)
+                    words
                 }
-                .contentShape(.rect)
+                VStack(alignment: .leading, spacing: 4) { figure; words }
             }
-            .buttonStyle(PressStyle())
-        } else {
-            VStack(spacing: 12) {
-                BatteryRing(percent: watch.battery)
-                if let fact { Text(fact).foregroundStyle(Color.ink2) }
+            ChargeLine(percent: percent, days: page?.daysLeft)
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel()
+        Group {
+            if page != nil { Button(action: open) { card.contentShape(.rect) }.buttonStyle(PressStyle()) } else { card }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Battery")
+        .accessibilityValue([Optional("\(percent)%"), page?.left, fact].compactMap(\.self).joined(separator: ", "))
+        .accessibilityAddTraits(page != nil ? .isButton : [])
+    }
+
+    private var figure: some View {
+        let sign = Text("%").font(.head(22)).foregroundStyle(Color.ink2)
+        return Text("\(Text("\(percent)").foregroundStyle(Color.ink))\(sign)")
+            .font(.head(34, like: .largeTitle)).tracking(-0.7).monospacedDigit().titleSize()
+            .contentTransition(.numericText(value: Double(percent))).animation(.settle, value: percent)
+    }
+
+    private var words: some View {
+        HStack(spacing: 6) {
+            if let fact { Text(fact).foregroundStyle(Color.ink2) }
+            if let page {
+                Text(page.left).fontWeight(.semibold).foregroundStyle(Color.ink)
+                Chevron()
             }
-            .frame(maxWidth: .infinity)
         }
     }
+}
+
+/// A line as long as the charge, cut into the days it still lasts.
+private struct ChargeLine: View {
+    var percent: Int
+    var days: Int?
+
+    private static let height: CGFloat = 14, gap: CGFloat = 2
+
+    var body: some View {
+        GeometryReader { space in
+            let width: CGFloat = max(Self.height, space.size.width * CGFloat(percent) / 100)
+            // A piece too narrow to be told from the next says nothing.
+            let pieces: Int = min(max(days ?? 1, 1), max(1, Int(width / 6)))
+            HStack(spacing: Self.gap) {
+                ForEach(0..<pieces, id: \.self) { _ in RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color) }
+            }
+            .frame(width: width)
+        }
+        .frame(height: Self.height)
+        .background(Color.raised)
+        .clipShape(.capsule)
+        .animation(.settle, value: percent)
+    }
+
+    private var color: Color { percent <= 10 ? .bad : percent <= 20 ? Color(0xBD7415, 0xF6C177) : .energy }
 }
 
 private extension BatteryPage {
     var left: String { daysLeft == 1 ? "1 day left" : "\(daysLeft) days left" }
 }
 
-private extension Book.Watch {
+extension Book.Watch {
     /// What the connection does, where it is not simply there.
     var fact: String? {
         isSyncing ? "Syncing" : isConnecting ? "Connecting" : isConnected ? nil : "Not connected"

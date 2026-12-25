@@ -16,7 +16,7 @@ This is the specification for the SwiftUI screens. The clickable mock-up in `moc
 ## The app in one view
 Four places at the bottom, three when no watch takes apps, always in this order: **Today** (clock), **Activities** (route), **Apps** (grid, a gold dot while an update waits), **Watch** (watch). Each keeps its own pages and scroll position. Touching the place you are in goes one page back, or to the top; on Today it goes to now.
 
-One idea runs through it: **the ring**. A day is a ring, an activity is a ring, the battery is a ring. Settings and lists are plain rows. Back always goes to the parent page.
+One idea runs through it: **the ring**. A day is a ring, an activity is a ring, a widget's battery is a ring; on its own page the watch is the round thing. Settings and lists are plain rows. Back always goes to the parent page.
 
 | Page | What a person comes to do |
 |---|---|
@@ -293,8 +293,8 @@ A failure stands on the button in two or three words with an arrow to try again:
 ## Watch
 One page, no segments: what you check first, then what you do now, then everything you can set, in one plain list where nothing is hidden.
 1. **Title**: the watch's own name, exactly as it reports it. With more than one watch it carries a small arrow and opens the list (see A second watch).
-2. **The watch**, as a live picture with the face it shows and that face's name; it opens **Faces**. While the shown face is not known, "Faces" stands under it. A watch without our faces has no picture.
-   **Battery** beside it: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands without words and opens nothing.
+2. **The watch**, as it really looks (see The watch, drawn), in the middle of the page with the face it shows now; the face's name with an arrow stands under it. A touch on either opens **Faces**. While the shown face is not known, "Faces" stands there. Beside the name "Not connected", "Connecting" or "Syncing" while true, else nothing, so that nothing on the page ever moves; away, the watch pales. A watch without our faces has no picture.
+   **Battery**, one card under it: the percentage large, days left at the right with an arrow, and a line 14 high as long as the charge, cut into the days it still lasts. The accent of energy, gold from 20 %, red from 10 %. It opens **Battery**. The days need a few days of our own battery record; until then the card has the percentage and an uncut line, and opens nothing.
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
 4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock. Then **History**.
 5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, below the name when both do not fit, and follows a change at once. **Notifications** says what comes through, in the watch's words: "Calls, Texts, Apps", or "Off". No row leads to a page with nothing to set. The rows are kept from last time; without the watch they are dimmed like Find watch.
@@ -310,9 +310,9 @@ A change is made at once on the phone and sent by itself. If the watch refuses o
 **Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Numbers, durations, times, dates and heights are picked on wheels on a sheet, texts typed in a system dialog, an action may ask first with the watch's words; long choices have their own page. A page without rows shows only what the watch says ("No Settings"). A page the watch crashed on is never asked again until it has new software, and its row leaves. Alarms and Watch face get their own pages later; until then they open like the rest. Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it. **A list of the watch's own** (its Controls) is the system's list with the handles there at once: each thing with its symbol and name, the system's minus where it can be taken off, and below, under the watch's own heading, what could join it, each with a green plus. A tap moves it up at once; if the watch says no, it goes back.
 
 ### Faces
-**Faces:** every face as the watch would draw it now, two in a row, in the groups Evening, Outdoor, Digital, Classic. Under each its name, and "On watch" with a check, or "Waiting" with a gold clock. A touch opens it, growing out of its picture.
+**Faces:** every face as the watch would draw it now, in the watch's own glass, two in a row, in the groups Evening, Outdoor, Digital, Classic. Under each its name, and "On watch" with a check, or "Waiting" with a gold clock. A touch opens it, growing out of its picture.
 
-**One face:** large at the top. Every value that can be changed has a soft outline; a touch opens a list over the lower half with what can stand there, each with its present reading. The list stays open, the picture above changes at once, and a touch on another outline changes the list. Under the picture black or white, then the one button **Use this face**, then the same places as rows (the way for VoiceOver), and **City** while a second city is on the face.
+**One face:** the watch as wide as the page, its strap fading out above and below. Every value that can be changed has a soft outline; a touch opens a list over the lower half with what can stand there, each with its present reading. The list stays open, the picture above changes at once, and a touch on another outline changes the list. Under the picture black or white, then the one button **Use this face**, then the same places as rows (the way for VoiceOver), and **City** while a second city is on the face.
 
 Where Home Assistant is paired, a place that can show a value of the home has a section **Home Assistant** under the list: each marked value by its name there, with its present reading. With nothing marked it is one row, **Choose in Home Assistant**, which opens LibreWatch's page there; while Home Assistant does not answer it says **No answer**. A value that is no longer marked reads "--".
 
@@ -330,7 +330,10 @@ Where Home Assistant is paired, a place that can show a value of the home has a 
 
 There is no spinner. A change of the face on the watch goes there by itself, and the button shows it going. While the page is open it finds out by itself when the watch shows the face.
 
-**The picture** is made by the watch's own drawing rules, 176 x 176 pixels, always a whole number of screen pixels for each, never smoothed. Paper `#D6DBCD`, ink `#141614`: the display reflects, so it is never pure white. Case `#0C0B12` with rim `#35324A` in both appearances. It is drawn again once a minute and when a choice changes, with a cross-fade of 0.15 s; the old picture stays until the new one is there. Readings are the real ones; what the phone does not know (weather, elevation) shows a likely value. The outlines take the accent that suits the face's ground, not the page's.
+**The picture** is made by the watch's own drawing rules, 176 x 176 pixels, always a whole number of screen pixels for each, never smoothed. Paper `#D6DBCD`, ink `#0F1215`: the display reflects, so it is never pure white, and its black is a trace lighter than the glass around it. It is drawn again once a minute and when a choice changes, with a cross-fade of 0.15 s; the old picture stays until the new one is there. Readings are the real ones; what the phone does not know (weather, elevation) shows a likely value. The outlines take the accent that suits the face's ground, not the page's.
+
+### The watch, drawn
+`design/watch/draw.mjs` draws the watch from the front, traced to within a pixel or two of the real one in his colours: black case and strap, grey inner bezel, orange-red metal above and below the glass and around the round window, the printed and the cut words. No photo, no maker's name, letters of its own. It writes `watch.svg` and from it the app's one picture (`WatchFront`, 3 pixels a unit), which stays the same in both appearances. **Whole** (380 x 476 units, a unit is a pixel of the display): the Watch page and the page of one face. **Disc**, only the glass in a plain rim (257): where several stand side by side, the list of faces and an app's pictures. On a dark page it stands in a soft light of the accent, on a light one it throws a shadow; nothing about it moves by itself.
 
 ### Home Assistant
 1. **One line**: "Connected" with the time of the last delivery, or "Not connected, since 8:41 AM" with **Try again** under it, which says "Connecting" and then the new time.
@@ -399,9 +402,9 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Store tile | own app; **not proven yet** | the grid ends with the last app |
 | Maps, Add map, Map around me | own app on the watch (Outland) | that part of the app's page leaves |
 | Battery percentage | live | no ring until the first answer |
-| Days left, Empty, Daily use, the chart | computed from our own battery record | the ring stands alone and opens nothing |
+| Days left, Empty, Daily use, the chart | computed from our own battery record | the card has the percentage and an uncut line, and opens nothing |
 | Solar bars | watch file (light, not charge) | a lower chart without them |
-| The watch with its face, Faces | own app on the watch: on it, or offered by a source | the battery stands alone |
+| The watch with its face, Faces | own app on the watch: on it, or offered by a source | the battery's card stands alone |
 | Next event on a face | the iPhone's calendar, switched on by choosing it | the value leaves the list while iOS refuses |
 | Values of the home on a face | LibreWatch 0.2 or later, paired | not paired: no section; older: as with nothing marked |
 | Find watch | live | the button leaves |

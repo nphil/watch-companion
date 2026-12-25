@@ -13,6 +13,7 @@ struct AppPageView: View {
     @State private var isDeleting = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         let app: ListedApp? = book.apps.list.app(id, from: source)
@@ -79,17 +80,17 @@ struct AppPageView: View {
     @ViewBuilder
     private func pictures(_ pictures: [URL]) -> some View {
         if !pictures.isEmpty {
+            let glass: CGFloat = WatchPart.disc.display(within: 172, scale)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 12) {
                     ForEach(pictures, id: \.self) { url in
-                        RemotePicture(url: url) { Color.raised }
-                            .frame(width: 132, height: 132).clipShape(.circle)
+                        WatchFront(part: .disc, glass: glass) { RemotePicture(url: url, isPixels: true) { Color.clear } }
                     }
                 }
                 .padding(.horizontal, 16)
             }
             .scrollIndicators(.hidden)
-            .frame(height: 132).padding(.horizontal, -16).padding(.top, 18)
+            .frame(height: 172).padding(.horizontal, -16).padding(.top, 18)
         }
     }
 

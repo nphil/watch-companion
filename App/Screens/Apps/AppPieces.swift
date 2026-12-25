@@ -222,6 +222,8 @@ private struct StorePicture<Placeholder: View>: View {
 /// A picture from a source, kept for as long as the app runs.
 struct RemotePicture<Placeholder: View>: View {
     var url: URL?
+    /// It shows single pixels, which stay sharp.
+    var isPixels = false
     @ViewBuilder var placeholder: Placeholder
 
     @State private var image: UIImage?
@@ -229,7 +231,7 @@ struct RemotePicture<Placeholder: View>: View {
     var body: some View {
         ZStack {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().interpolation(isPixels ? .none : .medium).scaledToFill()
             } else {
                 placeholder
             }

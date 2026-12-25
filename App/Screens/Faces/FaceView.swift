@@ -21,7 +21,8 @@ struct FaceView: View {
     var body: some View {
         GeometryReader { space in
             let height: CGFloat = space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom
-            let glass: CGFloat = Glass.size(caseWidth: min(space.size.width - 32, 0.36 * height), scale)
+            // The case may run off the screen by a few points: the display is what counts.
+            let glass: CGFloat = WatchPart.whole.display(within: min(space.size.width + 14, 0.62 * height), scale)
             ScrollView { content(glass) }.scrollPosition($position)
         }
         .fadesUnderBar()
@@ -45,19 +46,27 @@ struct FaceView: View {
             TimelineView(.everyMinute) { _ in FaceButton(book: book, design: design) }.padding(.top, 18)
             rows.padding(.top, 26)
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
+        .padding(.horizontal, 16).padding(.bottom, 24)
     }
 
     private var choices: FaceChoices { book.faces.choices(for: design) }
 
+    /// The watch is as wide as the page, and its strap fades out above and below.
     private func picture(_ glass: CGFloat) -> some View {
-        LiveFace(book: book, design: design, glass: glass) { zones = $0.zones }
+        let height: CGFloat = 392 * glass / CGFloat(FacePicture.size)
+        let fade: [Gradient.Stop] = [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
+                                     .init(color: .black, location: 0.93), .init(color: .clear, location: 1)]
+        return Color.clear.frame(maxWidth: .infinity).frame(height: height)
+            .overlay {
+                LiveFace(book: book, design: design, part: .whole, glass: glass) { zones = $0.zones }
+                    .frame(height: height)
+                    .mask { LinearGradient(stops: fade, startPoint: .top, endPoint: .bottom) }
+            }
             .overlay {
                 FaceZones(zones: zones, glass: glass, chosen: isChoosing ? slot : nil, choose: choose)
                     // The outlines stand on the face, not on the page.
                     .environment(\.colorScheme, choices.isBlack == true ? .dark : .light)
             }
-            .frame(maxWidth: .infinity)
     }
 
     private var rows: some View {
@@ -171,7 +180,7 @@ private struct GroundPicker: View {
 
     private func swatch(_ black: Bool) -> some View {
         let isChosen: Bool = black == isBlack
-        let color: Color = black ? Color(0x141614, 0x141614) : Color(0xD6DBCD, 0xD6DBCD)
+        let color: Color = black ? Color(0x0F1215, 0x0F1215) : Color(0xD6DBCD, 0xD6DBCD)
         return Button { set(black) } label: {
             Circle().fill(color)
                 .overlay(Circle().strokeBorder(Color.ink3, lineWidth: 1))

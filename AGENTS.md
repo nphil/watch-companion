@@ -65,7 +65,7 @@ The app:
 - `design/`: `DESIGN.md` is the specification of every page, state and word; `mock/` is the same as a clickable iPhone (`node design/check/serve.mjs`, port 8181, `/mock/`); `check/` presses every control and checks layout, texts and motion. A screen is done when it matches the mock.
 - `Resources/Faces`: engine, fonts and designs of the watch faces, written by `node watch/face/tools/face.mjs app <checkout>` in the notes repository, never edited here.
 - `Resources/Fonts`: Manrope in two weights, Latin letters only. `Resources/Licences`: the texts the app shows under Licences.
-- `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`.
+- `Resources/Assets.xcassets`: `PickerWatch` comes from `design/picker/watch.svg` through `tools/make_picker_picture.py`. `WatchFront`, the watch in every preview, comes from `design/watch/draw.mjs` (needs `chromium`); `WatchFront(part:glass:)` in `App/Screens/Faces/FaceOnWatch.swift` puts a display's picture into it.
 - `Resources/AppIcon.icon`: the app icon in Apple's layered Icon Composer format: flat drawings in `Assets/`, colours and glass in `icon.json` (groups run front to back). iOS makes the dark, tinted and clear versions itself. The compile run saves pictures of all six as the artifact `icon`.
 
 ## How data moves

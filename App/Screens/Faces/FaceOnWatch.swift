@@ -3,70 +3,71 @@ import SwiftUI
 
 // The views of this folder are cut small and their types written out: in one piece Apple's compiler gives up on them.
 
-/// The watch's display, in points: always a whole number of screen pixels for each of its own, so that it stays sharp.
-enum Glass {
-    /// The case beside its display.
-    static let casing: CGFloat = 304 / 235
+/// How much of the watch a picture shows. Sizes are in pixels of its display.
+enum WatchPart {
+    /// With its case and the ends of its strap.
+    case whole
+    /// The round glass in a plain rim: where several stand side by side.
+    case disc
 
-    /// The largest display whose case is no wider than `width`.
-    static func size(caseWidth width: CGFloat, _ scale: CGFloat) -> CGFloat {
-        let pixels = CGFloat(FacePicture.size)
-        return max(1, (width / casing * scale / pixels).rounded(.down)) * pixels / scale
+    var size: CGSize {
+        switch self {
+        case .whole: CGSize(width: 380, height: 476)
+        case .disc: CGSize(width: 257, height: 257)
+        }
+    }
+
+    /// How wide the display is, in points, when this part is to be no wider than `width`: always a whole number of screen
+    /// pixels for each of its own, so that it stays sharp.
+    func display(within width: CGFloat, _ scale: CGFloat) -> CGFloat {
+        max(1, (width / size.width * scale).rounded(.down)) * CGFloat(FacePicture.size) / scale
     }
 }
 
-/// The watch around a picture of its display. `glass` is the width of the display.
-struct FaceOnWatch: View {
-    var picture: FacePicture?
+/// The watch from the front (`design/watch`) around what its display shows.
+struct WatchFront<Display: View>: View {
+    var part: WatchPart
+    /// The width of the display, from `WatchPart.display`.
     var glass: CGFloat
-
-    private static let casing = Color(0x0C0B12, 0x0C0B12)
-    private static let rim = Color(0x35324A, 0x35324A)
+    @ViewBuilder var display: Display
 
     var body: some View {
-        let size: CGFloat = glass * Glass.casing
-        ZStack {
-            ForEach(WatchButton.all) { button in nub(button, size) }
-            Circle().fill(Self.casing)
-            Circle().strokeBorder(Self.rim, lineWidth: size * 0.018)
-            display
-            window
+        let unit: CGFloat = glass / CGFloat(FacePicture.size)
+        let whole: CGSize = WatchPart.whole.size, size: CGSize = part.size
+        let watch = ZStack {
+            Image(.watchFront).resizable().interpolation(.high).frame(width: whole.width * unit, height: whole.height * unit)
+            display.frame(width: glass, height: glass)
         }
-        .frame(width: size, height: size)
+        .frame(width: size.width * unit, height: size.height * unit)
+        Group {
+            if part == .disc { watch.clipShape(.circle).overlay { rim(3.4 * unit) } } else { watch }
+        }
         .accessibilityHidden(true)
     }
 
-    private struct WatchButton: Identifiable {
-        /// Degrees clockwise from the right.
-        var id: Double
-        static let all: [WatchButton] = [-28, 28, 152, 180, 208].map { WatchButton(id: $0) }
+    private func rim(_ width: CGFloat) -> some View {
+        let light = Color(0x8A8783, 0x8A8783), dark = Color(0x4B4946, 0x4B4946)
+        return Circle().strokeBorder(LinearGradient(colors: [light, dark], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                     lineWidth: width)
     }
+}
 
-    private func nub(_ button: WatchButton, _ size: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: size * 0.012, style: .continuous).fill(Self.rim)
-            .frame(width: size * 0.05, height: size * 0.1)
-            .offset(x: size * 0.497)
-            .rotationEffect(.degrees(button.id))
-    }
+/// The watch with a face on it.
+struct FaceOnWatch: View {
+    var picture: FacePicture?
+    var part: WatchPart
+    var glass: CGFloat
 
-    private var display: some View {
-        ZStack {
-            if let picture {
-                Image(decorative: picture.image, scale: 1).interpolation(.none).resizable()
-                    .id(ObjectIdentifier(picture)).transition(.opacity)
+    var body: some View {
+        WatchFront(part: part, glass: glass) {
+            ZStack {
+                if let picture {
+                    Image(decorative: picture.image, scale: 1).interpolation(.none).resizable()
+                        .id(ObjectIdentifier(picture)).transition(.opacity)
+                }
             }
+            .animation(.easeInOut(duration: 0.15), value: picture.map { ObjectIdentifier($0) })
         }
-        .frame(width: glass, height: glass)
-        .animation(.easeInOut(duration: 0.15), value: picture.map { ObjectIdentifier($0) })
-    }
-
-    /// The ring around the small round window at the top right.
-    private var window: some View {
-        let pixel: CGFloat = glass / CGFloat(FacePicture.size)
-        let middle = CGFloat(FacePicture.size) / 2
-        return Circle().stroke(Self.rim, lineWidth: 2 * pixel)
-            .frame(width: 65 * pixel, height: 65 * pixel)
-            .offset(x: (144 - middle) * pixel, y: (31 - middle) * pixel)
     }
 }
 
@@ -74,6 +75,7 @@ struct FaceOnWatch: View {
 struct LiveFace: View {
     var book: Book
     var design: FaceDesign
+    var part: WatchPart
     var glass: CGFloat
     var drawn: (FacePicture) -> Void = { _ in }
 
@@ -84,7 +86,7 @@ struct LiveFace: View {
     }
 
     private func face(_ order: FaceOrder) -> some View {
-        FaceOnWatch(picture: picture, glass: glass)
+        FaceOnWatch(picture: picture, part: part, glass: glass)
             .task(id: order) {
                 guard order.data > 0, let made = await book.faces.painter.picture(order) else { return }
                 picture = made
