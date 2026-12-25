@@ -6,6 +6,8 @@ import Trails
 /// Apple's map with the trails on it. All trails are one drawing, however many there are, so that it moves smoothly.
 struct TrailMap: UIViewRepresentable {
     var trails: [Trail]
+    /// The ids of those walked: calmer lines.
+    var walked: Set<String>
     /// The one looked at, as its page has it: its whole line once that is there.
     var chosen: Trail?
     var line: [MapPlace]?
@@ -64,7 +66,7 @@ final class TrailMapView: MKMapView {
 /// Keeps what is drawn on the map in step with the page.
 @MainActor
 final class TrailMapKeeper: NSObject {
-    private enum Look { case edge, path, track, chosenEdge, chosen, straight, ahead }
+    private enum Look { case edge, path, track, walkedPath, walkedTrack, chosenEdge, chosen, straight, ahead }
 
     /// Many lines with one look.
     private final class Lines: MKMultiPolyline {
@@ -145,7 +147,7 @@ final class TrailMapKeeper: NSObject {
         }
         if page.covered != last.covered { cover(map) }
         if page.showsPerson != map.showsUserLocation { map.showsUserLocation = page.showsPerson }
-        if page.trails != last.trails { drawAll(on: map) }
+        if page.trails != last.trails || page.walked != last.walked { drawAll(on: map) }
         if page.chosen != last.chosen || page.line != last.line { drawOne(on: map, isNew: page.chosen != last.chosen) }
         if page.drawn != last.drawn { drawWay(on: map, last: last.drawn) }
         if page.spot != last.spot || page.line != last.line { moveDot(on: map) }
@@ -195,9 +197,18 @@ final class TrailMapKeeper: NSObject {
 
     private func drawAll(on map: TrailMapView) {
         map.removeOverlays(all)
-        let paths = page.trails.filter { $0.kind != .track }.map { Self.line($0.line) }
-        let tracks = page.trails.filter { $0.kind == .track }.map { Self.line($0.line) }
-        all = [lines(paths, .edge), lines(tracks, .track), lines(paths, .path)].compactMap(\.self)
+        var paths: [MKPolyline] = [], tracks: [MKPolyline] = [], walkedPaths: [MKPolyline] = [], walkedTracks: [MKPolyline] = []
+        for trail in page.trails {
+            let line = Self.line(trail.line)
+            switch (trail.kind == .track, page.walked.contains(trail.id)) {
+            case (false, false): paths.append(line)
+            case (true, false): tracks.append(line)
+            case (false, true): walkedPaths.append(line)
+            case (true, true): walkedTracks.append(line)
+            }
+        }
+        all = [lines(paths + walkedPaths, .edge), lines(walkedTracks, .walkedTrack), lines(walkedPaths, .walkedPath),
+               lines(tracks, .track), lines(paths, .path)].compactMap(\.self)
         // Below the one looked at.
         for (i, lines) in all.enumerated() { map.insertOverlay(lines, at: i, level: .aboveRoads) }
     }
@@ -335,6 +346,7 @@ extension TrailMapKeeper: MKMapViewDelegate {
         let (color, width): (Color, CGFloat) = switch lines.look {
         case .edge: (.routeEdge.opacity(0.75), 6)
         case .path, .track: (.accent, 3)
+        case .walkedPath, .walkedTrack: (.quiet, 3)
         case .chosenEdge: (.routeEdge, 9)
         case .chosen: (.route, 5)
         // Gaps in the line below it.
@@ -346,7 +358,7 @@ extension TrailMapKeeper: MKMapViewDelegate {
         renderer.lineWidth = width
         renderer.lineCap = .round
         renderer.lineJoin = .round
-        if lines.look == .track { renderer.lineDashPattern = [6, 6] }
+        if lines.look == .track || lines.look == .walkedTrack { renderer.lineDashPattern = [6, 6] }
         if lines.look == .straight || lines.look == .ahead {
             renderer.lineDashPattern = [5, 9]
             renderer.lineCap = lines.look == .ahead ? .round : .butt

@@ -3,6 +3,7 @@ import Diagnostics
 import Foundation
 import Observation
 import Outland
+import ScreenData
 import Trails
 import WatchLink
 
@@ -27,7 +28,14 @@ final class TrailsModel {
     /// What was found, and of that what the filter leaves. The map shows them while the search goes on.
     private(set) var list = TrailList()
     private(set) var rows: [TrailList.Row] = []
-    var filter = TrailFilter() { didSet { rows = list.rows(filter) } }
+    var filter = TrailFilter() { didSet { filterRows() } }
+    var onlyUnwalked = false { didSet { filterRows() } }
+    /// The share of each trail found that activities went along, 0 to 1; one none came near is left out.
+    private(set) var walkedShares: [String: Double] = [:]
+    /// Those of which enough was walked to count.
+    private(set) var walkedTrails: Set<String> = []
+    /// The activities' lines the shares were found with, oldest first.
+    @ObservationIgnored private var walks: [WaysPage.Walk] = []
     /// The land searched last.
     private(set) var searched: TrailRegion?
     /// The land the map shows.
@@ -154,7 +162,49 @@ final class TrailsModel {
         profiles[trail].map { trail.usualWalk($0).profile($0) }
     }
 
+    // MARK: Walked
+
+    /// Once a search is done: off the main thread, so that the list never waits for it.
+    func match(_ walks: [WaysPage.Walk]) async {
+        let run = run, shares = await Self.shares(walks, among: list.rows.map(\.trail))
+        guard run == self.run else { return }
+        (self.walks, walkedShares) = (walks, shares)
+        walkedTrails = Set(shares.filter { $0.value >= Walked.whole }.keys)
+        filterRows()
+    }
+
+    func isWalked(_ trail: Trail) -> Bool { walkedTrails.contains(trail.id) }
+
+    /// Whether "Not walked" would leave some and hide some.
+    var hasBothKinds: Bool {
+        list.rows.contains { isWalked($0.trail) } && !list.rows.allSatisfy { isWalked($0.trail) }
+    }
+
+    /// The newest activity that went along a good part of it, or else any of it.
+    func lastWalk(of trail: Trail) async -> ActivityRow? { await Self.last(walks, along: trail) }
+
+    @concurrent
+    private static func shares(_ walks: [WaysPage.Walk], among trails: [Trail]) async -> [String: Double] {
+        walked(walks.map { $0.line.map(\.onMap) }, among: trails)
+    }
+
+    @concurrent
+    private static func last(_ walks: [WaysPage.Walk], along trail: Trail) async -> ActivityRow? {
+        var some: ActivityRow?
+        for walk in walks.reversed() {
+            guard let share = walked([walk.line.map(\.onMap)], among: [trail])[trail.id] else { continue }
+            if share >= Walked.partly { return walk.row }
+            some = some ?? walk.row
+        }
+        return some
+    }
+
     // MARK: Inside
+
+    private func filterRows() {
+        rows = list.rows(filter)
+        if onlyUnwalked { rows.removeAll { isWalked($0.trail) } }
+    }
 
     private func begin(_ phase: Phase, _ work: @escaping () async throws -> Void) {
         end()
@@ -197,8 +247,12 @@ final class TrailsModel {
 
     private func show(_ trails: [Trail]) {
         list = TrailList(trails, near: searched, person: person)
-        rows = list.rows(filter)
+        filterRows()
     }
+}
+
+extension Place {
+    fileprivate var onMap: MapPlace { MapPlace(latitude: latitude, longitude: longitude) }
 }
 
 /// The trail someone looks at, which way they would walk it, and where their finger is on it.
