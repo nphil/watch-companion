@@ -25,5 +25,10 @@ struct Phrases: AppShortcutsProvider {
             intent: FindTrails(),
             phrases: ["Find trails with \(.applicationName)", "Find trails in \(.applicationName)", "Open \(.applicationName) trails"],
             shortTitle: "Find trails", systemImageName: "signpost.right.and.left")
+        AppShortcut(
+            intent: PlanHike(),
+            phrases: ["Plan a hike with \(.applicationName)", "Plan a hike in \(.applicationName)",
+                      "Find a hike with \(.applicationName)"],
+            shortTitle: "Plan a hike", systemImageName: "figure.hiking")
     }
 }

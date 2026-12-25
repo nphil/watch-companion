@@ -90,6 +90,12 @@ final class Book {
 
     func findTrails() { isFindingTrails = true }
 
+    /// The same, looking for what somebody said they want to walk.
+    func planHike(_ words: String) {
+        trails.plan(words, isImperial: self.words.isImperial)
+        isFindingTrails = true
+    }
+
     /// The same, ready for a route somebody draws.
     func drawRoute() {
         trails.drawing.open(beside: routes)
@@ -188,7 +194,7 @@ final class Book {
             sampleTrails = TrailsModel(source: source, spot: {
                 if Show.asked.page == "trailsrefused" { throw AroundFailure.notAllowed }
                 return (SampleTrails.place.latitude, SampleTrails.place.longitude)
-            }) { _, _ in }
+            }, find: { name, _ in (SampleTrails.place, name) }) { _, _ in }
             let workoutShare = Show.asked.page == "workout" ? Show.asked.value.map { $0 / 100 } : nil
             sampleWorkouts = await SampleWorkouts.model(state, held: workoutShare)
             let faces = SampleFaces.model(state, apps: sampleApps)

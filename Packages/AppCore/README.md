@@ -47,6 +47,9 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   a day without a connection. `WalkDay`: a walk of a certain length on one of those days: what one gets when setting off
   at a time, and the best time to do so.
 - `WorkoutOutline`: a workout's steps and repeats as one list of rows, the way they are moved, added and removed.
+- `TrailWish`: what somebody wants to walk, read from their own words: length or time, loops, how hard, not walked yet, dirt
+  roads, and where. Rules, no language model: a misread number sends people on the wrong trail. Words that ask for nothing
+  are a place's name (nil).
 - `Notices/`: which of the iPhone's notifications go on to the watch. `NoticeBoard` holds the person's rules (kinds, apps,
   while the iPhone is in use), decides about each `PhoneNotice` and remembers the last two days and what the person put
   right; the same words within a minute are one, and somebody who writes several times in a row keeps one place on the

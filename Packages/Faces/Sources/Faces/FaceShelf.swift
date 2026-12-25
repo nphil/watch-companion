@@ -109,10 +109,13 @@ public final class FaceShelf: Sendable {
         var face: String, build: Int, at: Date
         var fuse: FaceFuse?
         var pulse: FacePulse?
+        /// Its last try to read the watch's records never ended, so rings and graphs only know the newest half hour.
+        var lacksDay: Bool?
         /// When it said so without asking for anything.
         var seen: Date?
         /// The design that is really to be seen there.
         var design: String? { face.isEmpty || fuse?.isBlown == true ? nil : String(face.prefix { $0 != "." }) }
+        var trouble: String? { fuse?.words ?? (lacksDay == true ? "the watch's records cannot be read" : nil) }
     }
 
     /// A face as it was written for the watch, and the number that tells it from the ones before.
@@ -235,7 +238,7 @@ public final class FaceShelf: Sendable {
             let memory = state.memory
             let report = memory.report
             var status = FaceStatus(chosen: memory.chosen, shown: report?.design, asked: report.map { max($0.at, $0.seen ?? $0.at) },
-                                    trouble: report?.fuse?.words, pulse: report?.pulse?.words)
+                                    trouble: report?.trouble, pulse: report?.pulse?.words)
             guard let wanted = memory.wanted, memory.chosen != nil else { return status }
             let refused: FaceStatus.Stage = memory.isTooSlow == true ? .tooSlow : .refused
             status.stage = memory.there == wanted ? .onWatch : memory.isRefused ? refused : .waiting
@@ -318,7 +321,7 @@ public final class FaceShelf: Sendable {
               parts.path == "/1/now" else { return .status(404) }
         let asked = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
         let report = Report(face: asked["face"] ?? "", build: asked["build"].flatMap(Int.init) ?? 1, at: now,
-                            fuse: FaceFuse(asked), pulse: FacePulse(asked))
+                            fuse: FaceFuse(asked), pulse: FacePulse(asked), lacksDay: asked["day"] == "bad")
         var bytes: [UInt8]?
         change { state in
             state.memory.report = report

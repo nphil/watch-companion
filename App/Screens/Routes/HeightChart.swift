@@ -219,13 +219,4 @@ extension TrailGrade {
         case .veryHard: .veryHard
         }
     }
-
-    var title: String {
-        switch self {
-        case .easy: "Easy"
-        case .moderate: "Moderate"
-        case .hard: "Hard"
-        case .veryHard: "Very hard"
-        }
-    }
 }

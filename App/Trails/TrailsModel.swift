@@ -32,8 +32,21 @@ final class TrailsModel {
         didSet {
             if filter.onlyLoops != oldValue.onlyLoops || filter.length != oldValue.length { findRounds() }
             filterRows()
+            if filter != oldValue { measureAll() }
         }
     }
+    /// How hard they may be, which only their heights tell. Nil: any.
+    var grade: TrailGrade? {
+        didSet {
+            guard grade != oldValue else { return }
+            filterRows()
+            measureAll()
+        }
+    }
+    /// Their heights are being fetched, because only some of them are wanted.
+    private(set) var isMeasuring = false
+    @ObservationIgnored private var measuring: Task<Void, Never>?
+    @ObservationIgnored private var grades: [Trail: TrailGrade] = [:]
     /// Round trips over several trails, looked for once someone wants loops only. They stand among the loops.
     @ObservationIgnored private var rounds: [Trail] = []
     private(set) var isFindingRounds = false
@@ -60,10 +73,17 @@ final class TrailsModel {
     let drawing: RouteDrawing
     /// The place that was looked for by its name, while the land around it is the one searched.
     private(set) var place: String?
+    /// The name that is looked for, until there is a place for it.
+    private var sought: String?
+    /// What the field says.
+    var placeName: String? { place ?? sought }
 
     @ObservationIgnored private let source: any TrailSource & LoopSource
     @ObservationIgnored private var finding: Task<Void, Never>?
     @ObservationIgnored private let spot: MapAround.Place
+    /// A place by its name, best one near the land given, and what it is called. Nil when there is none.
+    typealias Finder = @MainActor (String, TrailRegion?) async throws -> (place: MapPlace, name: String)?
+    @ObservationIgnored private let find: Finder
     /// Never a name or a place.
     @ObservationIgnored private let note: (String, LogLevel) -> Void
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -76,8 +96,9 @@ final class TrailsModel {
     /// The page opens with what it showed last, unless that was longer ago.
     private static let lasts = 1800.0
 
-    init(source: any TrailSource & WaySource & LoopSource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
-        (self.source, self.spot, self.note) = (source, spot, note)
+    init(source: any TrailSource & WaySource & LoopSource, spot: @escaping MapAround.Place, find: @escaping Finder,
+         note: @escaping (String, LogLevel) -> Void) {
+        (self.source, self.spot, self.find, self.note) = (source, spot, find, note)
         drawing = RouteDrawing(source: source, note: note)
         drawing.trails = { [weak self] in self?.list.rows.map(\.trail) ?? [] }
     }
@@ -130,6 +151,7 @@ final class TrailsModel {
 
     /// The same once more, after a failure.
     func searchAgain() {
+        if let sought { return search(for: sought) }
         guard let searched else { return searchNearby() }
         let place = place
         begin(.searching(0)) { try await self.look(in: searched, movesMap: false) }
@@ -139,6 +161,36 @@ final class TrailsModel {
     func search(around place: MapPlace, called name: String) {
         begin(.searching(0)) { try await self.look(in: TrailRegion(around: place), movesMap: true) }
         self.place = name
+    }
+
+    /// What somebody says they want to walk: how long, what kind, how hard and where. Words that ask for none of it are
+    /// the name of a place. `at` is that place where it was picked from a list.
+    func plan(_ text: String, isImperial: Bool, at chosen: (place: MapPlace, name: String)? = nil) {
+        let wish = TrailWish(text, isImperial: isImperial)
+        (visit, isDrawing) = (nil, false)
+        if let wish {
+            filter = TrailFilter(wish)
+            (onlyUnwalked, grade) = (wish.onlyUnwalked, wish.grade)
+        }
+        if let chosen { return search(around: chosen.place, called: chosen.name) }
+        switch wish?.place ?? .named(text) {
+        case .named(let name): search(for: name)
+        case .nearby: searchNearby()
+        // The list there is only gets shorter.
+        case .shown where phase == .done && offer == .nothing: break
+        case .shown: seen == nil ? searchNearby() : searchHere()
+        }
+    }
+
+    private func search(for name: String) {
+        let near = seen
+        begin(.locating) {
+            guard let found = try await self.find(name, near) else { throw AroundFailure.unknownPlace }
+            try Task.checkCancellation()
+            (self.place, self.sought) = (found.name, nil)
+            try await self.look(in: TrailRegion(around: found.place), movesMap: true)
+        }
+        sought = name
     }
 
     /// What was found so far stays.
@@ -162,8 +214,35 @@ final class TrailsModel {
 
     /// The heights of one on the screen. Left out when they cannot be had: the row then says less.
     func measure(_ trail: Trail) async {
-        guard profiles[trail] == nil else { return }
-        if let profile = try? await source.profile(of: trail) { profiles[trail] = profile }
+        guard profiles[trail] == nil, let profile = try? await source.profile(of: trail) else { return }
+        profiles[trail] = profile
+        grades[trail] = usual(trail)?.grade
+    }
+
+    /// Some that could fit are left out, because their heights could not be had.
+    var lacksHeights: Bool {
+        grade != nil && !isMeasuring && (list.rows(filter).map(\.trail) + rounds).contains { profiles[$0] == nil }
+    }
+
+    /// The heights of all that the other filters leave, the nearest first.
+    func measureAll() {
+        measuring?.cancel()
+        (measuring, isMeasuring) = (nil, false)
+        guard grade != nil, phase == .done else { return }
+        var left = (list.rows(filter).map(\.trail) + rounds).filter { profiles[$0] == nil }[...]
+        guard !left.isEmpty else { return }
+        isMeasuring = true
+        measuring = Task {
+            await withTaskGroup(of: Void.self) { group in
+                for trail in left.prefix(4) { group.addTask { await self.measure(trail) } }
+                left = left.dropFirst(4)
+                while await group.next() != nil, !Task.isCancelled {
+                    filterRows()
+                    if let trail = left.popFirst() { group.addTask { await self.measure(trail) } }
+                }
+            }
+            if !Task.isCancelled { isMeasuring = false }
+        }
     }
 
     /// What it takes, the way people walk it.
@@ -198,6 +277,7 @@ final class TrailsModel {
                 // All of one place at once: they join the list by how near they are, and it should not jump all the time.
                 rounds += here.filter { new in !rounds.contains { $0.id == new.id } }
                 filterRows()
+                measureAll()
             }
             isFindingRounds = false
             await match(walks)
@@ -255,12 +335,13 @@ final class TrailsModel {
         rows = list.rows(filter)
         if !rounds.isEmpty { rows = TrailList(rows.map(\.trail) + rounds, near: searched, person: person).rows }
         if onlyUnwalked { rows.removeAll { isWalked($0.trail) } }
+        if let grade { rows.removeAll { grades[$0.trail] != grade } }
     }
 
     private func begin(_ phase: Phase, _ work: @escaping () async throws -> Void) {
         end()
         let run = run
-        (visit, place) = (nil, nil)
+        (visit, place, sought) = (nil, nil, nil)
         self.phase = phase
         task = Task {
             var failure: AroundFailure?
@@ -276,7 +357,8 @@ final class TrailsModel {
 
     private func end() {
         finding?.cancel()
-        (rounds, isFindingRounds) = ([], false)
+        measuring?.cancel()
+        (rounds, isFindingRounds, isMeasuring) = ([], false, false)
         run += 1
         task?.cancel()
         task = nil
@@ -295,6 +377,7 @@ final class TrailsModel {
         try Task.checkCancellation()
         (phase, foundAt) = (.done, .now)
         findRounds()
+        measureAll()
         drawing.nameAgain()
         let took = began.duration(to: .now).components
         note("Trails: \(list.rows.count) found in \(took.seconds) s", .normal)
@@ -303,6 +386,13 @@ final class TrailsModel {
     private func show(_ trails: [Trail]) {
         list = TrailList(trails, near: searched, person: person)
         filterRows()
+    }
+}
+
+extension TrailFilter {
+    fileprivate init(_ wish: TrailWish) {
+        self.init()
+        (length, onlyLoops, withTracks) = (wish.length, wish.onlyLoops, wish.withTracks)
     }
 }
 

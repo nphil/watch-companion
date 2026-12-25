@@ -112,7 +112,9 @@ final class LinkModel {
         }
         mapRoutes = MapRoutes(apps: apps, library: routes)
         let trailTiles = URL.cachesDirectory.appending(path: "trails", directoryHint: .isDirectory)
-        trails = TrailsModel(source: TrailFinder(keeping: trailTiles), spot: PhoneSpot.read) { journal.note($0, $1) }
+        trails = TrailsModel(source: TrailFinder(keeping: trailTiles), spot: PhoneSpot.read, find: PlaceSearch.find) {
+            journal.note($0, $1)
+        }
         workouts = ShelfModel(shelf: Shelf(folder: kept("workouts")), link: radio, files: kind.workouts) {
             journal.note($0, $1)
         }

@@ -366,6 +366,17 @@ struct FaceShelfTests {
         #expect(shelf.status.pulse == nil)
     }
 
+    @Test func tellsThatTheWatchsRecordsCannotBeRead() {
+        let shelf = open()
+        let watch = PretendWatch()
+        watch.fuse = "&day=bad"
+        watch.ask(shelf)
+        #expect(shelf.status.trouble == "the watch's records cannot be read")
+        watch.fuse = ""
+        watch.ask(shelf)
+        #expect(shelf.status.trouble == nil)
+    }
+
     @Test func anOlderWatchFaceGetsNoDesignItCannotDraw() async throws {
         let list = Data(#"{"format":1,"faces":[{"face":1,"id":"new","name":"New","needs":3,"elements":[{"draw":"disc","at":[88,88],"radius":3}]},{"face":1,"id":"old","name":"Old","needs":1,"elements":[]}]}"#.utf8)
         let shelf = open()

@@ -26,6 +26,22 @@ final class PlaceSearch: NSObject {
         completer.queryFragment = text
     }
 
+    /// The best one for a name, near the land given if there is one. Nil when nothing is called so.
+    static func find(_ name: String, near land: TrailRegion?) async throws -> (place: MapPlace, name: String)? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = name
+        if let land { request.region = land.region }
+        do {
+            guard let item = try await MKLocalSearch(request: request).start().mapItems.first else { return nil }
+            let place = item.location.coordinate
+            return (MapPlace(latitude: place.latitude, longitude: place.longitude), item.name ?? name)
+        } catch let error as MKError where error.code == .placemarkNotFound {
+            return nil
+        } catch {
+            throw AroundFailure.noConnection
+        }
+    }
+
     /// Where one of them is. Nil without a connection.
     func place(_ chosen: MKLocalSearchCompletion) async -> MapPlace? {
         let answer = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: chosen)).start()

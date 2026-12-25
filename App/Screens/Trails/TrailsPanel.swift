@@ -47,10 +47,12 @@ struct TrailsPanel: View {
             follow()
         }
         .onChange(of: isTyping) { if isTyping { stop = .large } }
-        .onChange(of: text) { if isTyping { search.type(text, near: model.seen) } }
-        .onChange(of: model.place, initial: true) { if !isTyping { text = model.place ?? "" } }
+        .onChange(of: text) { if isTyping { search.type(placeTyped, near: model.seen) } }
+        .onChange(of: model.placeName, initial: true) { if !isTyping { text = model.placeName ?? "" } }
         .settles("trails", "trailsall", "trailslow", when: model.phase == .done)
         .settles("trailsloops", when: model.phase == .done && model.filter.onlyLoops && !model.isFindingRounds)
+        .settles("trailseasy", when: model.phase == .done && model.grade != nil && !model.isMeasuring)
+        .settles("trailswish", when: isTyping && !text.isEmpty)
         .settles("trailsearching", when: model.phase == .searching(0.45))
         .settles("trailsoff", "trailsrefused", when: hasFailed)
         .task(id: model.phase) { showAsked() }
@@ -87,13 +89,25 @@ struct TrailsPanel: View {
 
     // MARK: Places
 
+    /// What was typed is more than a place.
+    private var wish: TrailWish? { TrailWish(text, isImperial: book.words.isImperial) }
+
+    /// A wish that names no place may still be a name: "long lake".
+    private var placeTyped: String {
+        switch wish?.place {
+        case .named(let name): name
+        case .nearby: ""
+        case .shown, nil: text
+        }
+    }
+
     private var field: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.ink2).accessibilityHidden(true)
-                TextField("Search a place", text: $text)
+                TextField("Place or hike", text: $text)
                     .foregroundStyle(Color.ink).focused($isTyping).submitLabel(.search).autocorrectionDisabled()
-                    .onSubmit { if let first = search.found.first { choose(first) } }
+                    .onSubmit { if wish == nil, let first = search.found.first { choose(first) } else { plan() } }
                 if !text.isEmpty {
                     Button("Clear", systemImage: "xmark.circle.fill", action: clear).labelStyle(.iconOnly)
                         .foregroundStyle(Color.ink3).frame(width: 32, height: 44)
@@ -113,6 +127,13 @@ struct TrailsPanel: View {
     private var places: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                if let wish {
+                    Button(action: plan) {
+                        PlaceRow(title: wish.title(book.words), detail: wish.placeTitle, symbol: "figure.hiking", tint: .accent)
+                    }
+                    .buttonStyle(PressStyle())
+                    Hairline().padding(.leading, 54)
+                }
                 ForEach(search.found, id: \.self) { place in
                     Button { choose(place) } label: { PlaceRow(title: place.title, detail: place.subtitle) }
                         .buttonStyle(PressStyle())
@@ -131,19 +152,31 @@ struct TrailsPanel: View {
 
     private func cancel() {
         clear()
-        text = model.place ?? ""
+        text = model.placeName ?? ""
         isTyping = false
         stop = .trailsMiddle
     }
 
+    /// Looks for what was typed, whatever it asks for.
+    private func plan() {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        isTyping = false
+        stop = .trailsMiddle
+        if !words.isEmpty { model.plan(words, isImperial: book.words.isImperial) }
+        text = model.placeName ?? ""
+    }
+
     private func choose(_ place: MKLocalSearchCompletion) {
+        let words = text
         text = place.title
         isTyping = false
         stop = .trailsMiddle
         Task {
-            if let found = await search.place(place) { return model.search(around: found, called: place.title) }
+            if let found = await search.place(place) {
+                return model.plan(words, isImperial: book.words.isImperial, at: (found, place.title))
+            }
             answer = "No connection"
-            text = model.place ?? ""
+            text = model.placeName ?? ""
         }
     }
 
@@ -154,6 +187,8 @@ struct TrailsPanel: View {
         if page == "trailweather" { stop = .large }
         if page == "trailsall" { stop = .large }
         if page == "trailsloops" { model.filter.onlyLoops = true }
+        if page == "trailseasy", model.grade == nil { model.plan("easy trails under 4 miles near me", isImperial: true) }
+        if page == "trailswish" { (text, isTyping) = ("easy loop under 5 miles near Bear Lake", true) }
         if page == "trailslow" { stop = .trailsLow }
     }
 }
@@ -161,10 +196,12 @@ struct TrailsPanel: View {
 private struct PlaceRow: View {
     var title: String
     var detail: String
+    var symbol = "mappin"
+    var tint = Color.ink2
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "mappin").font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
+            Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(tint).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Color.ink)
                 if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Color.ink2) }
@@ -198,6 +235,7 @@ private struct TrailsList: View {
             .padding(.horizontal, 16).padding(.bottom, 24)
             // Round trips join the loops when they are found.
             .animation(.smooth(duration: 0.35), value: model.isFindingRounds)
+            .animation(.smooth(duration: 0.35), value: model.isMeasuring)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -207,7 +245,14 @@ private struct TrailsList: View {
         // Below the edge of the lowest stop, which shows the field alone.
         TrailFilters(model: model, words: book.words).padding(.top, 6).padding(.bottom, 4)
         if model.rows.isEmpty {
-            if model.isFindingRounds { ProgressView().padding(.top, 72) } else { note("No results") }
+            if model.isFindingRounds || model.isMeasuring {
+                ProgressView().padding(.top, 72)
+            } else if model.lacksHeights {
+                note("No answer")
+                again("Try again", model.measureAll)
+            } else {
+                note("No results")
+            }
         }
         ForEach(model.rows) { row in
             Button { open(row.trail) } label: {
@@ -234,6 +279,7 @@ private struct TrailsList: View {
                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
             }
         case .noData: note("No trails here")
+        case .unknownPlace: note(failure.words)
         case .tooLarge: note("Zoom in")
         case .noPlace, .noConnection, .stopped, .other:
             note(failure == .noPlace ? "No location" : failure == .noConnection ? failure.words : "No answer")
@@ -250,18 +296,37 @@ private struct TrailsList: View {
 private struct TrailFilters: View {
     @Bindable var model: TrailsModel
     var words: Words
-    @State private var length = TrailLength.any
+
+    /// Nil for a length somebody asked for in their own words.
+    private var length: TrailLength? {
+        guard let wanted = model.filter.length else { return .any }
+        return TrailLength.allCases.first { $0.metres(words) == wanted }
+    }
+
+    private var lengthTitle: String {
+        guard let wanted = model.filter.length else { return "Length" }
+        return length?.title(words) ?? words.lengths(wanted)
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 Menu {
-                    Picker("Length", selection: $length) {
-                        ForEach(TrailLength.allCases) { Text($0.title(words)).tag($0) }
+                    Picker("Length", selection: Binding { length } set: { model.filter.length = $0?.metres(words) }) {
+                        ForEach(TrailLength.allCases) { Text($0.title(words)).tag(TrailLength?.some($0)) }
                     }
                 } label: {
-                    Chip(title: length == .any ? "Length" : length.title(words), isOn: length != .any, hasMenu: true)
+                    Chip(title: lengthTitle, isOn: model.filter.length != nil, hasMenu: true)
                 }
+                Menu {
+                    Picker("Difficulty", selection: $model.grade) {
+                        Text("Any difficulty").tag(TrailGrade?.none)
+                        ForEach(TrailGrade.allCases, id: \.self) { Text($0.title).tag(TrailGrade?.some($0)) }
+                    }
+                } label: {
+                    Chip(title: model.grade?.title ?? "Difficulty", isOn: model.grade != nil, hasMenu: true)
+                }
+                .accessibilityValue(model.isMeasuring ? "Searching" : "")
                 Button { model.filter.onlyLoops.toggle() } label: {
                     // Its arrow turns while round trips over several trails are looked for.
                     Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops,
@@ -281,9 +346,8 @@ private struct TrailFilters: View {
             .buttonStyle(PressStyle()).padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden).padding(.horizontal, -16)
-        .onAppear { length = TrailLength.allCases.first { $0.metres(words) == model.filter.length } ?? .any }
-        .onChange(of: length) { model.filter.length = length.metres(words) }
         .sensoryFeedback(.selection, trigger: model.filter)
+        .sensoryFeedback(.selection, trigger: model.grade)
         .sensoryFeedback(.selection, trigger: model.onlyUnwalked)
     }
 }

@@ -42,11 +42,21 @@ open class MKLocalSearchCompletion: NSObject {
 
 open class MKMapItem: NSObject {
     public var location: CLLocation { fatalError() }
+    public var name: String? { nil }
+}
+
+public struct MKError: Error {
+    public enum Code: Sendable { case unknown, serverFailure, loadingThrottled, placemarkNotFound }
+    public var code: Code
 }
 
 open class MKLocalSearch: NSObject {
     open class Request: NSObject {
+        public override init() {}
         public init(completion: MKLocalSearchCompletion) {}
+        public var naturalLanguageQuery: String?
+        public var region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+                                               span: MKCoordinateSpan(latitudeDelta: 0, longitudeDelta: 0))
     }
 
     open class Response: NSObject {

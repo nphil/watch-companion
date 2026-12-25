@@ -31,7 +31,7 @@ struct MapAround: Sendable {
 
 /// Why there is no map around here.
 enum AroundFailure: Error, Equatable {
-    case notAllowed, noPlace, noConnection, noData, tooLarge, stopped, other
+    case notAllowed, noPlace, unknownPlace, noConnection, noData, tooLarge, stopped, other
 
     init(_ error: any Error) {
         switch error {
@@ -49,6 +49,7 @@ enum AroundFailure: Error, Equatable {
         case .notAllowed: "Location not allowed"
         case .noConnection: "No connection"
         case .noData: "Not enough data here"
+        case .unknownPlace: "Place not found"
         case .noPlace, .tooLarge, .stopped, .other: "Try again"
         }
     }
@@ -58,6 +59,7 @@ enum AroundFailure: Error, Equatable {
         switch self {
         case .notAllowed: "location not allowed"
         case .noPlace: "no location"
+        case .unknownPlace: "unknown place"
         case .noConnection: "no connection"
         case .noData: "not enough data"
         case .tooLarge: "too large"
