@@ -117,9 +117,19 @@ new number and is sent again.
 ## Size and speed
 
 Measured on the shared Linux server in a release build with a sample a minute for heart rate, stress, Body
-Battery and breathing: a year is about 42 MB of database and 14 MB of files. Everything the Today screen shows
-takes 4 ms (opening 4 ms), importing a day 25 to 45 ms depending on how busy the machine is, the same with a
-month or a year stored.
+Battery and breathing: a year is about 42 MB of database and 14 MB of files.
+
+One made-up year (913 files, a night each day, an activity every other day), with the server overloaded, so that these
+are upper bounds: everything the Today screen shows 3 ms, all days 5 ms, all nights 15 ms, `daily` 5 ms, all activities
+2 ms, `ways` 3 ms, `holdings` under 1 ms. Opening took 100 ms there and 4 ms on a quieter machine.
+
+Not measured yet: the same with five years, how long importing and reading again take on a quiet machine, and anything
+on an iPhone. Overloaded, 913 files took about two minutes for either, and a file that came in while they were read
+again waited 0.9 s at most. To measure, with the number of years in `WATCH_STORE_YEARS`:
+
+```sh
+WATCH_STORE_YEARS=5 swift test -c release -Xswiftc -enable-testing --build-system native --package-path Packages/WatchStore --scratch-path "$CODY_SCRATCH/ws-release" --filter yearsInTheStore
+```
 
 ## Test
 
@@ -128,5 +138,5 @@ cd iphone
 ~/toolchains/swift/usr/bin/swift test --build-system native --package-path Packages/WatchStore --scratch-path "$CODY_SCRATCH/ws"
 ```
 
-The tests use `PretendData` (in `WatchData`), a made-up brand. The speed test, `StoreSpeedTests`, needs files of
-real size and lives beside a brand's reader, whose README says how to run it.
+The tests use `PretendData` (in `WatchData`), a made-up brand. `SpeedTests` (above) measures the store alone;
+`StoreSpeedTests` needs files of real size and lives beside a brand's reader, whose README says how to run it.
