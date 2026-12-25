@@ -38,6 +38,10 @@ public struct Holdings: Equatable, Sendable {
     /// Without naps.
     public var nights = 0
     public var days = 0
+
+    public init(first: LocalDay? = nil, activities: Int = 0, nights: Int = 0, days: Int = 0) {
+        (self.first, self.activities, self.nights, self.days) = (first, activities, nights, days)
+    }
 }
 
 /// What pages about months and years read.
