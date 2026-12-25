@@ -13,12 +13,12 @@ public struct MapPlace: Equatable, Sendable {
         self.longitude = longitude
     }
 
-    init(_ point: Point) {
+    package init(_ point: Point) {
         longitude = point.x / Self.around * 360 - 180
         latitude = atan(sinh(.pi * (1 - 2 * point.y / Self.around))) * 180 / .pi
     }
 
-    var point: Point {
+    package var point: Point {
         let latitude = min(max(latitude, -85), 85) * .pi / 180
         return Point((longitude + 180) / 360, (1 - asinh(tan(latitude)) / .pi) / 2) * Self.around
     }

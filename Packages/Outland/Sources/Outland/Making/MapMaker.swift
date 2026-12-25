@@ -2,7 +2,7 @@ import AppSources
 import Foundation
 
 /// A place in units of the closest zoom level, 255 to a tile: a pixel of the watch there.
-typealias Point = SIMD2<Double>
+package typealias Point = SIMD2<Double>
 
 /// What a map shows, with the numbers the watch knows it by: lines in the order they are drawn, then places.
 enum Kind: UInt8, CaseIterable, Sendable {
@@ -392,7 +392,7 @@ struct MapMaker {
 // MARK: Lines
 
 extension Point {
-    var length: Double { (x * x + y * y).squareRoot() }
+    package var length: Double { (x * x + y * y).squareRoot() }
 }
 
 /// Without the points nobody misses: what is left stays within `tolerance` of the line (Douglas and Peucker).
