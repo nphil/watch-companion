@@ -104,6 +104,16 @@ file.monitoring, file.sleep, file.heartRateVariability, file.metrics, file.activ
 - Monitoring totals run from local midnight per kind of movement. `monitoring.increments` covers one file; for
   a day made of several files pass all their `totals` to `ActivityIncrement.between`, or counts are doubled.
 
+## The maker's export
+
+`GarminHistory` reads the ZIP of "Export Your Data" on the maker's account page: recordings lie in ZIPs inside it,
+next to JSON files. Names and folders differ, so everything is told apart by what is in it: a ZIP is opened (three
+deep), a file with `.FIT` at byte 8 is a recording (up to 64 MB), a JSON with `summarizedActivitiesExport` gives the
+activities' names (`startTimeGmt` in milliseconds; a name that is just the sport's is not taken). Settings, courses and
+other files that say nothing about the wearer are skipped, and a part that cannot be read loses only itself. The
+export's other JSON (nights, daily figures) is not read: the recordings hold the same. A single `.fit` file or a ZIP of
+them, from any source, is taken too.
+
 ## Messages
 
 Certainty: **known** = in Garmin's published profile (FIT SDK); **likely** = community decoders
