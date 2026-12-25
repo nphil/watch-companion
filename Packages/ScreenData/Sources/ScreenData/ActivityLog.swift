@@ -176,13 +176,14 @@ extension Words {
 extension Pages {
     /// All activities as light rows. Reads them in one go: the clock's offsets too.
     public func activityLog(monthNames: [String]) throws -> ActivityLog {
+        ActivityLog(rows: try allRows(), monthNames: monthNames)
+    }
+
+    func allRows() throws -> [ActivityRow] {
         let all = try store.activities(limit: .max)
-        var rows: [ActivityRow] = []
-        if let newest = all.first, let oldest = all.last {
-            let offsets = try offsets(days: oldest.start / 86400..<newest.start / 86400 + 1)
-            rows = all.map { ActivityRow($0, offsets: offsets) }
-        }
-        return ActivityLog(rows: rows, monthNames: monthNames)
+        guard let newest = all.first, let oldest = all.last else { return [] }
+        let offsets = try offsets(days: oldest.start / 86400..<newest.start / 86400 + 1)
+        return all.map { ActivityRow($0, offsets: offsets) }
     }
 
     /// Since when, and how much of each there is.

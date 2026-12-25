@@ -18,7 +18,7 @@ struct ActivitiesView: View {
     @Namespace private var listZoom
 
     private enum Place: Hashable {
-        case training, routes, workouts, log
+        case training, routes, workouts, log, records
         case route(String), workout(String)
         /// An activity opened from a list page, growing out of `source`.
         case activity(ActivityRow, source: String)
@@ -94,6 +94,7 @@ struct ActivitiesView: View {
     /// The rows that lead to what is made for the watch.
     @ViewBuilder
     private var shelves: some View {
+        if held.activities + held.days + held.nights > 0 { shelfRow(.records, "trophy", "Records", 0) }
         shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
         shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }
@@ -125,6 +126,7 @@ struct ActivitiesView: View {
         case .log:
             ActivityLogView(book: book, zoom: listZoom, open: { path.append(Place.activity($0, source: $0.id)) },
                             removed: { removals += 1 })
+        case .records: RecordsView(book: book, zoom: listZoom, open: { path.append(Place.activity($0, source: $1)) })
         case .activity(let row, let source):
             ActivityView(book: book, row: row, known: nil).navigationTransition(.zoom(sourceID: source, in: listZoom))
         case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
@@ -171,6 +173,7 @@ struct ActivitiesView: View {
         case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
         case "log", "logheld", "logsearch": if path.isEmpty { path.append(Place.log) }
+        case "records": if path.isEmpty { path.append(Place.records) }
         default: break
         }
     }

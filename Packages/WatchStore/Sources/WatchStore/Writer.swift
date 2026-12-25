@@ -529,6 +529,7 @@ struct Writer {
             summary.name = edit[0] ?? summary.name
         }
         try keepWay(track, of: summary.id)
+        try keepEfforts(track, of: summary)
         if let data = try Data.fetchOne(db, sql: "SELECT record FROM activity WHERE id = ?", arguments: [summary.id]),
            try JSONDecoder().decode(ActivitySummary.self, from: data) == summary {
             try db.execute(sql: "UPDATE activity SET file = ? WHERE id = ?", arguments: [file, summary.id])

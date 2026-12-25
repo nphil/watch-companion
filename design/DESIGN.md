@@ -112,8 +112,17 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title, and at its right **Trails**, which opens the trail finder.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
-5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
+4. A card with the row **Recovery, 34 h**, which opens Training, the row **Records** (once anything is stored), and the rows **Routes** and **Workouts** with how many there are. Without activities these rows stand above "No activities".
+5. **Earlier**: the last ten, plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
+6. **All activities**, with how many there are.
+
+### All activities
+- On top **the year as a picture** in a card: the year (tap for a menu; a swipe there changes it), its time, distance and climb as three figures (a tap chooses what the bars show, time at first), twelve bars parted by sport in calm tones, and their names below. A finger on the bars reads a month into the same places, with a click for each; a tap scrolls the list to that month.
+- A chip for each sport there is, when there is more than one. **Search** in the bar takes what people type: name, sport, month, year ("hike oct", "2024 run"). The picture follows both.
+- **The list** month by month under a quiet sticky line, "October 2026" left and "14 h, 52 mi" right. Rows as in Earlier; a tap opens the activity with the same zoom. Swipe: **Delete**, asked once more. "No activities", "No results".
+
+### Records
+By sport group, one line each: label, value, date. **Farthest** or **Longest distance**, **Longest time**, **Most climb**, **Highest point**; runs also **1 mile**, **5 km**, **10 km**, **Half marathon**, **Marathon**, the fastest stretch of that length inside any run, pauses counted. Then **Days**: **Most steps**, **Step goal streak**, **Best sleep score**, **Lowest resting heart rate**. A tap opens the activity; a day's line has no arrow. A record of the last 30 days has a small gold dot. No medals, no praise.
 
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
@@ -430,7 +439,9 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
+| Activities | Trails, Recovery, Records, Routes, Workouts, Earlier, All activities, No activities |
+| All activities | Search, Time, Distance, Climb, Hike, Run, Ride, Walk, Swim, Strength, Other, Delete, No results |
+| Records | Farthest, Longest distance, Longest time, Most climb, Highest point, 1 mile, 5 km, 10 km, Half marathon, Marathon, Days, Most steps, Step goal streak, Best sleep score, Lowest resting heart rate, New, No records |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
 | Drawing a route | New route, Tap the start, Tap the next place; Loop, There and back, Reverse; Undo, Save, Saved, Share, Clear; No other way back, Too far, tap in between, No connection, No answer; the words of one trail |

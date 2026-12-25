@@ -13,6 +13,8 @@ struct ActivityLogView: View {
     @State private var search = Show.asked.page == "logsearch" ? "hike" : ""
     @State private var sport: Doing?
     @State private var doomed: ActivityRow?
+    /// The year of the picture; nil for the newest.
+    @State private var year: Int?
 
     var body: some View {
         content
@@ -46,24 +48,42 @@ struct ActivityLogView: View {
     }
 
     private func list(_ log: ActivityLog) -> some View {
-        List {
-            if log.sports.count > 1 { chips(log.sports).plain() }
-            if shown.months.isEmpty { empty("No results").padding(.top, 80).plain() }
-            ForEach(shown.months) { month in
-                Section {
-                    ForEach(month.rows) { row in line(row) }
-                } header: {
-                    header(month)
+        ScrollViewReader { proxy in
+            List {
+                if let picture {
+                    YearPicture(years: shown.years, shown: picture, words: book.words, choose: { year = $0 },
+                                jump: { jump(to: $0, proxy) })
+                        .plain()
+                }
+                if log.sports.count > 1 { chips(log.sports).plain() }
+                if shown.months.isEmpty { empty("No results").padding(.top, 80).plain() }
+                ForEach(shown.months) { month in
+                    Section {
+                        ForEach(month.rows) { row in line(row) }
+                    } header: {
+                        header(month)
+                    }
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .scrollDismissesKeyboard(.immediately)
         .confirmationDialog("Delete \(doomed?.title ?? "")?", isPresented: isAsking, titleVisibility: .visible,
                             presenting: doomed) { row in
             Button("Delete", role: .destructive) { delete(row) }
         }
+    }
+
+    /// The chosen year, or the nearest one that has something.
+    private var picture: LogYear? {
+        guard let year else { return shown.years.last }
+        return shown.years.last { $0.id <= year } ?? shown.years.first
+    }
+
+    private func jump(to month: Int, _ proxy: ScrollViewProxy) {
+        guard let first = shown.months.first(where: { $0.id == month })?.rows.first else { return }
+        withAnimation(.settle) { proxy.scrollTo(first.id, anchor: .top) }
     }
 
     private var isAsking: Binding<Bool> {

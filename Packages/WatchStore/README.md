@@ -24,6 +24,7 @@ try store.days(from: a, through: b); try store.nights(from: a, through: b)      
 try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
 try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
 try store.holdings()                                // since when, how many activities, nights and days
+store.bestEfforts()                             // per activity: highest point; a run's fastest mile to marathon
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
 try store.importFiles(many, defaultUTCOffset: phoneOffset)
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
@@ -59,6 +60,10 @@ try store.fileURLs()                                // the raw files, for sharin
   joins the `heartRate` series unless the all-day data has a sample in that minute; all-day data that comes later
   takes its place. These samples travel by the change numbers like any other and go when their activity goes (the
   hour then says so in `removedAt`).
+- **Bests** of each activity, worked out from the recording as it comes in (table `effort`): the highest point, and
+  for runs the fewest seconds over a mile, 5 km, 10 km, half marathon and marathon anywhere in it, pauses counted.
+  A stretch ends where the distance leaps or goes back, and what is faster than anybody runs is left out. Activities
+  stored before the table came have none until their files are read again.
 - **Training values**, in tables of their own, without change numbers: they go to no destination, screens hear
   of them through `updates()`.
   - `recovery()`: the newest recovery time the watch gave, also one that has ended.

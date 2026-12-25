@@ -99,6 +99,7 @@ public final class WatchStore: Sendable {
                 CREATE TABLE edit (activity TEXT PRIMARY KEY, own TEXT, name TEXT, removed INTEGER NOT NULL) WITHOUT ROWID;
                 """)
         }
+        effortTable(&migrator)
         return migrator
     }
 
