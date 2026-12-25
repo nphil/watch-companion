@@ -192,7 +192,7 @@ public struct WeekLoad: Equatable, Sendable {
     /// The band the watch calls optimal, if it said one.
     public var optimal: ClosedRange<Int>?
 
-    public init(week: LocalDay, load: Int, optimal: ClosedRange<Int>?) {
+    public init(week: LocalDay, load: Int, optimal: ClosedRange<Int>? = nil) {
         (self.week, self.load, self.optimal) = (week, load, optimal)
     }
 }
