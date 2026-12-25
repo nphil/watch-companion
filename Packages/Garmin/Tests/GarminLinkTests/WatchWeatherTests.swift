@@ -6,7 +6,9 @@ import WatchLink
 struct WatchWeatherTests {
     private static let hourly = "https://api.invalid/weather/v2/forecast/hour?lat=1&lon=2"
 
-    private static func hour(_ number: Int, _ rest: String) -> String { "{\"epochSeconds\": \(1_800_000_000 + number * 3600), \(rest)}" }
+    private static func hour(_ number: Int, _ rest: String) -> String {
+        "{\"epochSeconds\": \(1_800_000_000 + number * 3600), \(rest)}"
+    }
 
     private static func read(_ body: String, from address: String = hourly, status: Int = 200) -> [WeatherHour]? {
         WatchWeather.hours(WebRequest(id: 1, address: address, format: .raw), .content(Array(body.utf8), status: status))
@@ -26,8 +28,8 @@ struct WatchWeatherTests {
     @Test(arguments: [(27, 90, 20, .storm), (38, 60, -2, .snow), (40, 70, 0, .ice), (17, 40, 8, .dry), (15, 60, 8, .rain),
                       (15, 60, -3, .snow)] as [(Int, Int, Int, WeatherHour.Sky)])
     func theSkyComesFromChanceAndPicture(icon: Int, chance: Int, degrees: Int, sky: WeatherHour.Sky) {
-        let body = "[" + Self.hour(0, #""temp": {"value": \#(degrees), "units": "CELSIUS"}, "precipProb": \#(chance), "icon": \#(icon)"#) + "]"
-        #expect(Self.read(body)?.first?.sky == sky)
+        let hour = Self.hour(0, #""temp": {"value": \#(degrees), "units": "CELSIUS"}, "precipProb": \#(chance), "icon": \#(icon)"#)
+        #expect(Self.read("[\(hour)]")?.first?.sky == sky)
     }
 
     @Test func otherAnswersAreNoForecast() {

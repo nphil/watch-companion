@@ -117,8 +117,8 @@ public enum FaceValue {
     private static let groups: [(name: String, values: KeyValuePairs<String, String>)] = [
         ("Body", ["pulse": "Heart rate", "energy": "Energy", "stress": "Stress", "steps": "Steps", "floors": "Floors",
                   "calories": "Calories", "distance": "Distance", "recovery": "Recovery"]),
-        ("Day", ["words": "Briefing", "event": "Next event", "date": "Date", "weekday": "Weekday", "day": "Day", "month": "Month", "week": "Week",
-                 "seconds": "Seconds", "ampm": "AM or PM", "zone": "Second city", "sun": "Next sunrise or sunset",
+        ("Day", ["words": "Briefing", "event": "Next event", "date": "Date", "weekday": "Weekday", "day": "Day",
+                 "month": "Month", "week": "Week", "seconds": "Seconds", "ampm": "AM or PM", "zone": "Second city", "sun": "Next sunrise or sunset",
                  "sunrise": "Sunrise", "sunset": "Sunset", "light": "Daylight left", "moon": "Moon"]),
         ("Weather", ["weather": "Weather", "temperature": "Temperature", "rain": "Rain", "wind": "Wind"]),
         ("Outdoors", ["altitude": "Elevation", "climb": "Climb", "pressure": "Pressure"]),

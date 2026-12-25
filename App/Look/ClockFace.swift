@@ -316,7 +316,9 @@ extension Path {
             if let number = Double(word) { numbers.append(number) }
             word = ""
             switch letter {
-            case "M": points().first.map { path.move(to: $0) }
+            // Places after the first of a move are lines.
+            case "M":
+                for (i, point) in points().enumerated() { if i == 0 { path.move(to: point) } else { path.addLine(to: point) } }
             case "L": points().forEach { path.addLine(to: $0) }
             case "H": numbers.forEach { path.addLine(to: CGPoint(x: $0, y: at.y)) }
             case "V": numbers.forEach { path.addLine(to: CGPoint(x: at.x, y: $0)) }
