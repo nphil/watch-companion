@@ -35,6 +35,10 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `Shelf`: the routes or the workouts kept on the iPhone, which are waiting to go to the watch and which watch has
   them. A route (`SavedRoute`) has its whole line in a file of its own, and the watch's own file it came in; a workout
   (`SavedWorkout`) is whole in the list.
+- `Forecast`: the weather of the next days at a place, hour by hour, with the service's warnings; `USWeather` gets it from
+  the U.S. National Weather Service (nil for a place abroad), asks again after half an hour and keeps it on disk for half
+  a day without a connection. `WalkDay`: a walk of a certain length on one of those days: what one gets when setting off
+  at a time, and the best time to do so.
 - `WorkoutOutline`: a workout's steps and repeats as one list of rows, the way they are moved, added and removed.
 - `PhoneRing`: how the iPhone rings when the watch looks for it (alarm or notification), for how long, and when the
   person is asked to allow alarms.

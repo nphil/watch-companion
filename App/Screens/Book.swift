@@ -75,6 +75,14 @@ final class Book {
     /// The routes on Outland's map.
     var mapRoutes: MapRoutes { sampleMapRoutes ?? link.mapRoutes }
     var trails: TrailsModel { sampleTrails ?? link.trails }
+    /// Where the weather on a trail comes from.
+    var forecasts: any ForecastSource {
+        guard isSample else { return weather }
+        let date = date
+        return SampleWeather(now: { date })
+    }
+    private let weather = USWeather(keeping: .cachesDirectory.appending(path: "weather", directoryHint: .isDirectory),
+                                    fetch: WeatherWeb.fetch)
     /// The trail finder is open, over the place in front.
     var isFindingTrails = false
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
@@ -93,6 +101,8 @@ final class Book {
         sample?.now ?? Clock.minute(Int(Date.now.timeIntervalSince1970), offset: TimeZone.current.secondsFromGMT())
     }
     var today: Int { Clock.day(of: now) }
+    /// Now, or then in the made-up day.
+    var date: Date { sample.map { Date(timeIntervalSince1970: $0.now * 60 - Double(TimeZone.current.secondsFromGMT())) } ?? .now }
 
     var watch: Watch {
         if let state = sample?.state {

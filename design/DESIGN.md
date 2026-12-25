@@ -163,7 +163,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 **A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
 - The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse** and **Share**, a GPX file for other apps.
 - **Distance, Climb, Time**, the way people walk it, as in the list. A trail that can be reached by car at both ends begins at the lower one. Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
-- **There and back**, a switch that is on at first (see the rows) and changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. **Sunset** there today, unless the trail is a journey away.
+- **There and back**, a switch that is on at first (see the rows) and changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. Then the weather (see When to go).
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
 
 Whose data it is stands at the end of the list and of a trail; **Map data** there shows the whole list. No other hiking service is named as a source, and there are no ratings, photos or reviews.
@@ -172,6 +172,17 @@ Whose data it is stands at the end of the list and of a trail; **Map data** ther
 For a trail and a route alike. The line of heights, 96 high and 3 wide, coloured by how steep it is, up or down: easy to 6 %, steady to 12 %, hard to 20 %, very hard above. The ground under it is one soft colour, fading downwards; coloured by slope it was all stripes. At least 50 m fill the height, so a flat way stays flat. Above it stands from the lowest to the highest place, "1,720 to 4,340 ft".
 
 **A finger on it** walks the way: the mark of the night's line under it, the dot on the map, the three figures say what lies behind it (Distance, Elevation, Time), and the line above how steep it is there, with an arrow up or down. It clicks as the night does, harder at every whole mile or kilometre. Letting go brings the whole back. VoiceOver: adjustable, "Height profile", *"2.1 mi, 4,120 ft"*, in steps of 2 %.
+
+### When to go
+For a trail and a route alike, below everything else of the page: the weather there on the days ahead, for exactly as long as the walk takes. Only where the weather service knows the place (the United States) and the way has heights, for they say how long it takes. Elsewhere, or without a connection, it is not there; a trail near here then has a row **Sunset**.
+- **Warnings** first, the worst before the others, at most three: "Winter Storm Warning", "Until Wed 10:00 AM", the sign red for one that endangers life, else in the colour of hard. A touch opens the service's own text.
+- **The days**, up to seven side by side: Today, Wed, Thu; the sky as a sign; how warm it gets on the walk, not at some other hour. So the days can be compared.
+- **The time:** "10:30 AM to 1:04 PM", then what one gets on the way: "42° to 47°", the highest chance of rain behind a drop, the strongest wind, and "3 h 52 m before sunset". Gold and "after sunset" when the walk ends in the dark.
+- **The day** as a drawing 118 high, from an hour before sunrise to an hour after sunset, on the place's own clock: the light as a soft ground with sunrise and sunset below its edges, the temperature as a gold line with its lowest and highest written at it, the chance of rain as bars from the ground up, 52 high for certain rain. The walk is a bar of its own length in the accent colour, with someone hiking in it.
+- **A finger moves the walk**, from wherever it touches, one to one; it clicks at every quarter of an hour, harder at the full hour, and stops at both ends of the day. Let go, it falls into its quarter. A tap puts its middle there.
+- **It stands where the weather is best**, until somebody moves it: dry before all else, then neither cold nor hot, no storm, and back before sunset; two hours after sunrise when all hours are alike. The day in front is the first that still has room for the walk.
+- **Add to Calendar** opens iOS's own page for a new event with the name, the time and the place in it.
+- Whose weather it is stands below it. VoiceOver: adjustable in half hours, "Start", *"10:30 AM to 1:04 PM, 42° to 47°, rain 19 percent, 3 h 52 m before sunset"*.
 
 ### Workouts
 Planned training, made here and sent to the watch as a route is. It stays on the iPhone and goes to the watch only. It is made in the app, or comes in as a FIT workout file opened in it or shared to it.
@@ -414,6 +425,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
+| When to go | When to go; Today and the short days; 10:30 AM to 1:04 PM, 42° to 47°, 19%, 7 mph, before sunset, after sunset; Until Wed 10:00 AM, Done and the weather service's own warnings; Add to Calendar; National Weather Service |
 | Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
 | One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again, Share |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
@@ -454,7 +466,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Widgets | WidgetKit, one extension; small and wide ones are drawn by us, round ones are iOS's `Gauge`; still pictures made ahead |
 | Buttons outside | `ControlWidget` with App Intents that run in the app |
 | On its way | ActivityKit, updated by the app |
-| Haptics | `Clicker` (Core Haptics) for the ring, the night and the heights of a way, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
+| New event | EventKitUI's own page: it needs no permission |
+| Haptics | `Clicker` (Core Haptics) for the ring, the night, the heights of a way and the time to go, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
 
 ## Icon
 `icon/`: a disc with a round bite holding a small lit disc: the ring and its round window, and a planet with its moon. Flat layers for Icon Composer (`background`, `background-dark`, `layer-*`) and three 1024 pictures. iOS adds shape, edge light and shadow. Inside the app the mark appears only on the connecting pages and as the small sync glyph. `node icon/render.mjs` draws the pictures again.

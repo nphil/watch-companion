@@ -27,14 +27,17 @@ struct TrailPage: View {
                     if !trail.isLoop { SwitchRow(symbol: "arrow.left.and.right", title: "There and back", isOn: $visit.walk.isBothWays) }
                     Button(action: showWay) { Row("car", "Directions", away.map(book.words.distance) ?? "", isLink: true) }
                         .buttonStyle(PressStyle())
-                    if let sunset { Row("sunset", "Sunset", sunset) }
                 }
                 .padding(.top, 18)
+                if let shape = visit.shape, let start = shape.line.first, let seconds: Double = shape.profile?.seconds {
+                    WhenToGo(book: book, name: trail.name, place: start, length: seconds, isNear: away != nil)
+                }
                 TrailCredits()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(Show.asked.page == "trailweather" ? .bottom : .top)
         .containerBackground(.clear, for: .navigation)
         .navigationTitle(trail.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -74,13 +77,6 @@ struct TrailPage: View {
 
     /// Metres from here. Nil when nobody knows, or it is a journey.
     private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }
-
-    /// Today's. Not for a trail a journey away: it may have another clock.
-    private var sunset: String? {
-        guard away != nil else { return nil }
-        let place = Place(latitude: trail.start.latitude, longitude: trail.start.longitude)
-        return Sun.daylight(day: book.today, at: place, offset: TimeZone.current.secondsFromGMT()).map { book.words.time($0.set) }
-    }
 
     // MARK: Heights
 

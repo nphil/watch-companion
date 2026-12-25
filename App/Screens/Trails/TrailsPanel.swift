@@ -128,7 +128,8 @@ struct TrailsPanel: View {
     /// For the pictures: the page of one of the made-up trails.
     private func showAsked() {
         guard model.phase == .done, model.visit == nil, let page: String = Show.asked.page else { return }
-        if ["trail", "trailheld", "trailsaved"].contains(page), let first = model.rows.first?.trail { open(first) }
+        if ["trail", "trailheld", "trailsaved", "trailweather"].contains(page), let first = model.rows.first?.trail { open(first) }
+        if page == "trailweather" { stop = .large }
         if page == "trailsall" { stop = .large }
         if page == "trailslow" { stop = .trailsLow }
     }

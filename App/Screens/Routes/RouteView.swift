@@ -60,6 +60,9 @@ struct RouteView: View {
                 .frame(minHeight: 122).padding(.top, 16)
             }
             RouteSender(book: book, id: id).padding(.top, 20)
+            if let shape, let start = shape.line.first, let seconds: Double = shape.profile?.seconds {
+                WhenToGo(book: book, name: route.name, place: start, length: seconds, isNear: false)
+            }
         }
         .padding(.horizontal, 16).padding(.bottom, 24)
         .settles("routeheld", when: held != nil)
