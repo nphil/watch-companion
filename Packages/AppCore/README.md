@@ -6,6 +6,12 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `WatchStore.wish(for:)` / `keep(_:_:)`: what the watch's conversation is told about a piece; `keep` is true only
   once the piece is stored. `knownWatch` / `remember`: the watch's name, battery and last sync, kept with the data
   so that a launch without the watch can still send.
+- `HistoryImport`: a person's past from a maker's export (a `HistoryReader`, `WatchData`) into the watch's store, newest
+  first, and all recordings out again as one ZIP. Files go in 50 at a time (or 8 MB), so memory stays level however
+  large the export is. Only recordings that say something are kept (`HistoryReader.holds`); a name the export has for
+  an activity is given to the one that began within two seconds, unless the person renamed it here. Cancelling leaves
+  the store whole, and the same file again only adds what is missing. Temporary files live in the `scratch` folder
+  it is given and are removed however it ends.
 - `SyncPace`: when to read a watch that keeps quiet about new data: once an hour, while it has the app awake anyway.
 - `WatchFaults`: what the watch wrote down about apps that crashed on it and forced restarts, kept as files for the report,
   its words for the journal. A report is asked for twice at most, should asking be what breaks the link.

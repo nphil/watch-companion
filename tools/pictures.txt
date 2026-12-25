@@ -74,6 +74,9 @@ training-light -sample normal -page training look=light
 health-dark -sample normal -page health
 health-light -sample normal -page health look=light
 health-refused -sample normal -page health.1
+history-dark -sample normal -page history
+history-light -sample normal -page history look=light
+history-importing -sample normal -page history.40
 test-dark -sample normal -page test
 test-light -sample normal -page test look=light
 logs-dark -sample normal -page logs

@@ -72,6 +72,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $book.isFindingTrails) { TrailsView(book: book) }
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: book.workouts.request, initial: true) { if $1 != nil { place = .activities } }
+        .onChange(of: HistoryModel.shared.isAsked, initial: true) { if $1 { place = .watch } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
     }
 
@@ -104,7 +105,7 @@ struct RootView: View {
         case "workouts": book.workouts.request = .list
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
-        case "watch", "battery", "home", "health", "test", "logs", "settings", "choices", "wheel", "reorder",
+        case "watch", "battery", "home", "health", "history", "test", "logs", "settings", "choices", "wheel", "reorder",
              "remove", "controls", "faces", "face", "facevalues", "facehome", "facesending", "facefirst": place = .watch
         default: break
         }
