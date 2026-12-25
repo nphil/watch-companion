@@ -43,8 +43,7 @@ public final class TrailFinder: TrailSource {
     public func profile(of trail: Trail) async throws -> TrailProfile { try await ground.profile(of: trail) }
 
     public func route(of trail: Trail) async throws -> Route {
-        // A point every 30 m at least, or the hills between two of them would be lost.
-        let line = trail.way.spaced(30).places
+        let line = trail.way.spaced(Ground.pace).places
         let heights = try await ground.heights(at: line)
         return Route(name: trail.name, sport: .hiking, points: zip(line, heights).map {
             Route.Point(latitude: $0.latitude, longitude: $0.longitude, height: $1)

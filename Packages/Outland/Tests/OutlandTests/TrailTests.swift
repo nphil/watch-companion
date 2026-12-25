@@ -361,6 +361,9 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         #expect(try await finder.profile(of: trail) == profile && web.asked.withLock { $0.count } == asked)
         let route = try await finder.route(of: trail)
         #expect(route.name == "Over the Top" && route.sport == .hiking && route.points.allSatisfy { $0.height != nil })
-        #expect(abs((route.ascent() ?? 0) - profile.up) < 10 && abs((route.distances().last ?? 0) - trail.metres) < 1)
+        #expect(abs((route.distances().last ?? 0) - trail.metres) < 1)
+        // The page of a saved route says exactly what the page of the trail said.
+        let saved = TrailProfile(zip(route.distances(), route.points).map { .init(at: $0, metres: $1.height ?? 0) })
+        #expect(saved.up == profile.up && saved.down == profile.down && saved.grade == profile.grade && abs(saved.seconds - profile.seconds) < 1)
     }
 }

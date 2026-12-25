@@ -9,6 +9,9 @@ actor Ground {
     private var order: [Tile] = []
     private var profiles: [String: Task<TrailProfile, any Error>] = [:]
 
+    /// Metres from one place looked at to the next. A trail and the route made of it have the same, or they would not agree
+    /// about the climb.
+    static let pace = 15.0
     private static let zoom = 13
     private static let edge = OpenMap.edge * Double(1 << (OpenMap.zoom - zoom))
 
@@ -19,7 +22,7 @@ actor Ground {
         let key = "\(trail.id) \(Int(trail.metres))"
         if let known = profiles[key] { return try await known.value }
         let task = Task {
-            let line = trail.way.spaced(15), heights = try await heights(at: line.places)
+            let line = trail.way.spaced(Self.pace), heights = try await heights(at: line.places)
             return TrailProfile(zip(line.at, heights).map { TrailProfile.Height(at: $0, metres: $1) })
         }
         profiles[key] = task
