@@ -25,7 +25,7 @@ extension GPX {
     /// `readings` belong to the points one for one, or are none.
     private static func data(of route: Route, creator: String, readings: [(time: Date, heart: Int?)]) -> Data {
         let extensions = readings.contains { $0.heart != nil }
-            ? " xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v1\"" : ""
+            ? " xmlns:gpxdata=\"http://www.cluetrust.com/XML/GPXDATA/1/0\"" : ""
         var out = """
             <?xml version="1.0" encoding="UTF-8"?>
             <gpx version="1.1" creator="\(escaped(creator))" xmlns="http://www.topografix.com/GPX/1/1"\(extensions)>
@@ -47,7 +47,7 @@ extension GPX {
             if i < readings.count {
                 out += "<time>\(readings[i].time.formatted(times))</time>"
                 if let heart = readings[i].heart {
-                    out += "<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>\(heart)</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>"
+                    out += "<extensions><gpxdata:hr>\(heart)</gpxdata:hr></extensions>"
                 }
             }
             out += "</trkpt>\n"

@@ -149,6 +149,13 @@ final class Book {
         return await Self.run(pages, body)
     }
 
+    /// Changes what is stored; every page reads again.
+    func write(_ body: @escaping @Sendable (Pages) throws -> Void) async {
+        _ = await read(body)
+        // A store of a watch says so itself; the made-up one has nobody listening.
+        if sample != nil { sampleVersion += 1 }
+    }
+
     @concurrent
     private static func run<Value: Sendable>(_ pages: Pages, _ body: @Sendable (Pages) throws -> Value) async -> Value? {
         try? body(pages)

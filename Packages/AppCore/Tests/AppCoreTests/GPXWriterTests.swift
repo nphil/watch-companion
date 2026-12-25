@@ -42,8 +42,8 @@ struct GPXActivityTests {
         let data = try #require(GPX.data(of: activity, named: "Walk", creator: "Test"))
         let text = String(decoding: data, as: UTF8.self)
         #expect(text.contains("<time>1970-01-01T00:00:00Z</time>"))
-        #expect(text.contains("<gpxtpx:hr>101</gpxtpx:hr>"))
-        #expect(text.components(separatedBy: "gpxtpx:hr>").count == 3)
+        #expect(text.contains("<gpxdata:hr>101</gpxdata:hr>"))
+        #expect(text.components(separatedBy: "gpxdata:hr>").count == 3)
         #expect(GPX.route(data)?.points.count == 2)
     }
 }

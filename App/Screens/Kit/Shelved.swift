@@ -7,6 +7,8 @@ import SwiftUI
 struct NameField: View {
     var current: String
     var rename: (String) -> Void
+    /// Where an emptied name means something else than leaving it, like bringing back the watch's own.
+    var clear: (() -> Void)?
     @State private var name = ""
     @FocusState private var isNaming: Bool
 
@@ -21,7 +23,12 @@ struct NameField: View {
     }
 
     private func keep() {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { name = current } else if name != current { rename(name) }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+            name = current
+            clear?()
+        } else if name != current {
+            rename(name)
+        }
     }
 }
 

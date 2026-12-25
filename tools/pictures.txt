@@ -16,6 +16,12 @@ hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run
 run-light -sample normal -page run look=light
+hike-strips -sample normal -page hike.101
+hike-splits -sample normal -page hike.102
+hike-figures -sample normal -page hike.103
+run-splits -sample normal -page run.102 look=light
+run-large -sample normal -page run text=accessibility-large
+run-splits-large -sample normal -page run.102 text=accessibility-large
 routes-dark -sample normal -page routes
 route-dark -sample normal -page route
 route-light -sample normal -page route look=light
