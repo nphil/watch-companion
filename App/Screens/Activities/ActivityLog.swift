@@ -6,7 +6,6 @@ struct ActivityLogView: View {
     var book: Book
     var zoom: Namespace.ID
     var open: (ActivityRow) -> Void
-    var removed: () -> Void
 
     @State private var log: ActivityLog?
     @State private var shown = ActivityLog.Shown()
@@ -142,11 +141,7 @@ struct ActivityLogView: View {
     }
 
     private func delete(_ row: ActivityRow) {
-        Task {
-            _ = await book.read { try $0.remove(activity: row.id) }
-            removed()
-            await load()
-        }
+        Task { await book.write { try $0.remove(activity: row.id) } }
     }
 }
 
