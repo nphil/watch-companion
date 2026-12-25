@@ -71,6 +71,8 @@ public struct Trail: Identifiable, Sendable {
     public let isLoop: Bool
     /// It goes on beyond what was loaded: `metres` is what it has at least.
     public let isOpenEnded: Bool
+    /// A road or a car park is about as near to its end as to its start: one may as well walk it the other way round.
+    public let canStartAtEnd: Bool
     /// The line for a map on a phone: 80 points at most, the first and the last of the whole one among them.
     public let line: [MapPlace]
     public let box: TrailRegion
@@ -82,22 +84,25 @@ public struct Trail: Identifiable, Sendable {
     public var start: MapPlace { line[0] }
 
     /// `way`: two points at least.
-    public init(id: String, name: String, kind: Kind = .path, way: [MapPlace], isLoop: Bool = false, isOpenEnded: Bool = false) {
-        self.init(id: id, name: name, kind: kind, way: way, isLoop: isLoop, isOpenEnded: isOpenEnded, isRing: false)
+    public init(id: String, name: String, kind: Kind = .path, way: [MapPlace], isLoop: Bool = false, isOpenEnded: Bool = false,
+                canStartAtEnd: Bool = false) {
+        self.init(id: id, name: name, kind: kind, way: way, isLoop: isLoop, isOpenEnded: isOpenEnded, canStartAtEnd: canStartAtEnd,
+                  isRing: false)
     }
 
-    init(id: String, name: String, kind: Kind, way: [MapPlace], isLoop: Bool, isOpenEnded: Bool, isRing: Bool) {
+    init(id: String, name: String, kind: Kind, way: [MapPlace], isLoop: Bool, isOpenEnded: Bool, canStartAtEnd: Bool = false, isRing: Bool) {
         precondition(way.count > 1, "a trail is a line")
         (self.id, self.name, self.kind, self.way, self.isLoop, self.isOpenEnded) = (id, name, kind, way, isLoop, isOpenEnded)
-        self.isRing = isRing
+        (self.canStartAtEnd, self.isRing) = (canStartAtEnd, isRing)
         metres = way.distances().last ?? 0
         line = Self.thinned(way)
         box = TrailRegion(around: way)
     }
 
-    /// The same trail with another line, or another id.
-    func with(id: String? = nil, way: [MapPlace]? = nil) -> Trail {
-        Trail(id: id ?? self.id, name: name, kind: kind, way: way ?? self.way, isLoop: isLoop, isOpenEnded: isOpenEnded, isRing: isRing)
+    /// The same trail with another line or id.
+    func with(id: String? = nil, way: [MapPlace]? = nil, canStartAtEnd: Bool? = nil) -> Trail {
+        Trail(id: id ?? self.id, name: name, kind: kind, way: way ?? self.way, isLoop: isLoop, isOpenEnded: isOpenEnded,
+              canStartAtEnd: canStartAtEnd ?? self.canStartAtEnd, isRing: isRing)
     }
 
     /// The 80 points that matter most: again and again the line is split where it strays farthest from the straight one.
@@ -129,6 +134,7 @@ extension Trail: Hashable {
     public static func == (one: Trail, other: Trail) -> Bool {
         one.id == other.id && one.name == other.name && one.kind == other.kind && one.metres == other.metres
             && one.isLoop == other.isLoop && one.isOpenEnded == other.isOpenEnded && one.start == other.start
+            && one.canStartAtEnd == other.canStartAtEnd
     }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }

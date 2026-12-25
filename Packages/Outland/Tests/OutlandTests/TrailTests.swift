@@ -267,18 +267,25 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
 
     @Test func beginsWhereOneArrives() async throws {
         let trail = path("Up the Hill", [(-2000, 0), (2000, 0)]), region = TrailRegion(around: place(0, 0), metres: 1500)
-        func start(_ ways: [Way], parking: (Double, Double)? = nil) async throws -> Double {
+        /// How far to the east it starts, to 10 m, and whether it could start at its end.
+        func start(_ ways: [Way], parking: (Double, Double)? = nil) async throws -> [Int] {
             let (finder, folder) = finder(country(ways, parking: parking))
             defer { try? FileManager.default.removeItem(at: folder) }
             let first = try #require(try await search(finder, region).first)
-            return [place(0, 0), MapPlace(latitude: 45, longitude: first.start.longitude)].distances()[1] * (first.start.longitude < 10 ? -1 : 1)
+            let east = [place(0, 0), MapPlace(latitude: 45, longitude: first.start.longitude)].distances()[1] * (first.start.longitude < 10 ? -1 : 1)
+            return [Int((east / 10).rounded()) * 10, first.canStartAtEnd ? 1 : 0]
         }
+        let west = way("minor", [(-2100, -500), (-2100, 500)]), east = way("minor", [(2050, -500), (2050, 500)])
         // From the west unless something speaks against it.
-        #expect(abs(try await start([trail]) + 2000) < 5)
-        #expect(abs(try await start([trail, way("minor", [(2050, -500), (2050, 500)])]) - 2000) < 5)
-        #expect(abs(try await start([trail, way("minor", [(-2100, -500), (-2100, 500)])], parking: (2090, 10)) - 2000) < 5)
+        #expect(try await start([trail]) == [-2000, 1])
+        #expect(try await start([trail, east]) == [2000, 0])
+        #expect(try await start([trail, west, east]) == [2000, 1])
+        #expect(try await start([trail, west], parking: (2090, 10)) == [2000, 1])
         let ring = path("Round the Lake", [(0, 900), (900, 0), (0, -900), (-900, 0), (0, 900)])
-        #expect(abs(try await start([ring], parking: (930, 0)) - 900) < 5)
+        #expect(try await start([ring], parking: (930, 0)) == [900, 0])
+        #expect(try await start([trail, west, way("trunk", [(2050, -500), (2050, 500)])]) == [2000, 1])
+        // A dirt road begins at the paved one.
+        #expect(try await start([Way(values: ["class": "track", "name": "Mill Road"], line: trail.line), east]) == [2000, 0])
     }
 
     @Test func aTrailIsTheSameFromEverywhere() async throws {
@@ -287,12 +294,28 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         defer { try? FileManager.default.removeItem(at: folder) }
         let here = try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)), asked = web.asked.withLock { $0.count }
         let there = try await search(finder, TrailRegion(around: place(-3000, 0), metres: 2500))
-        #expect(here.map(\.id) == ["brook trail@2249,500", "long way@2250,499"] || here.map(\.name) == ["Brook Trail", "Long Way"])
+        // Somebody's library knows it by this: it must never change.
+        #expect(here.map(\.id) == ["brooktrail@2249,500", "longway@2250,499"])
         #expect(there == here.filter { found in there.contains { $0.id == found.id } } && there.contains { $0.name == "Long Way" })
         // Looked at again without a network, it is still there.
         web.trouble.withLock { $0 = { _ in throw URLError(.notConnectedToInternet) } }
         #expect(try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)) == here)
         #expect(asked > 0)
+    }
+
+    @Test func oneTrailWithTwoNamesIsOne() async throws {
+        let line = [(-1500.0, 0.0), (0.0, 200.0), (1500.0, 0.0)]
+        let (finder, folder) = finder(country([
+            path("Sam's Ridge Trail", line, ["route_1_network": "lwn", "route_1_name": "Sams Ridge Trail"]),
+            Way(values: ["class": "track", "name": "Mill Fire Road", "route_1_network": "rwn", "route_1_name": "Mill Road"], line: line.map { ($0.0, $0.1 - 900) }),
+            Way(values: ["class": "track", "name": "White Oak Road", "route_1_network": "lwn", "route_1_name": "Whiteoak Road"], line: line.map { ($0.0, $0.1 + 900) }),
+            // Next to each other, but two; and two routes on one path.
+            path("Mill Trail", line.map { ($0.0, $0.1 - 1000) }), path("Other Way", line.map { ($0.0, $0.1 + 500) }, ["route_1_network": "lwn", "route_1_name": "High Route"]),
+        ]))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trails = try await search(finder, TrailRegion(around: place(0, 0), metres: 2000))
+        #expect(trails.map(\.name) == ["High Route", "Mill Road", "Mill Trail", "Other Way", "Sam's Ridge Trail", "White Oak Road"])
+        #expect(trails.map(\.kind) == [.signed, .signed, .path, .path, .signed, .signed])
     }
 
     @Test func aVeryLongTrailIsNotFollowedToItsEnd() async throws {

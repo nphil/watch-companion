@@ -221,18 +221,21 @@ private struct Findings {
     }
 
     /// The places where one may arrive to walk one of the trails.
-    func arrivals() -> [Point] { names.values.flatMap(\.trails).filter { $0.kind != .track }.flatMap(Self.beginnings) }
+    func arrivals() -> [Point] { names.values.flatMap(\.trails).flatMap(Self.beginnings) }
 
-    /// Turns the trails so that they begin where a car park or a road is nearest.
+    /// Turns the trails so that they begin where a car park or a road is nearest, and notes which could begin at their end.
     mutating func arrive(_ near: [Point: Double]) {
         for (name, named) in names {
             names[name]!.trails = named.trails.map { trail in
-                guard trail.kind != .track else { return trail }
                 let places = Self.beginnings(trail), far = places.map { near[$0] ?? .infinity }
-                guard let best = far.min(), best.isFinite, let at = far.firstIndex(of: best), far[0] > best + 15 else { return trail }
-                guard trail.isRing else { return trail.with(way: trail.way.reversed()) }
-                let start = trail.way.firstIndex { $0.point == places[at] } ?? 0
-                return trail.with(way: Array(trail.way[start...] + trail.way[1...start]))
+                guard let best = far.min(), let worst = far.max(), let at = far.firstIndex(of: best) else { return trail }
+                let isBetter = far[0] > best + 15
+                if trail.isRing {
+                    guard isBetter, let start = trail.way.firstIndex(where: { $0.point == places[at] }) else { return trail }
+                    return trail.with(way: Array(trail.way[start...] + trail.way[1...start]))
+                }
+                // A walk of 200 m, or hardly more than at the start: so is it, too, where no road is near to either.
+                return trail.with(way: isBetter ? trail.way.reversed() : nil, canStartAtEnd: !trail.isOpenEnded && worst <= max(100, best + 50))
             }
         }
     }
@@ -243,14 +246,40 @@ private struct Findings {
         return trail.isLoop ? [] : [trail.way[0].point, trail.way[trail.way.count - 1].point]
     }
 
+    /// The letters of a name: signs, maps and routes write "Sam's Ridge" and "Sams Ridge", "White Oak" and "Whiteoak".
     private static func key(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        String(words(name).joined())
+    }
+
+    private static func words(_ name: String) -> [Substring] {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
+    }
+
+    /// What is left of a name without the words for what it is.
+    private static func core(_ name: String) -> String {
+        words(name).filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
+    }
+
+    /// Leaves one of two trails with nearly the same name on the same line: "Mill Fire Road", and "Mill Road" for the route
+    /// that runs on it.
+    private static func single(_ trails: [Trail]) -> [Trail] {
+        let ranks: [Trail.Kind] = [.signed, .path, .track]
+        return Dictionary(grouping: trails) { core($0.name) }.values.flatMap { same in
+            same.sorted { (ranks.firstIndex(of: $0.kind)!, $0.id) < (ranks.firstIndex(of: $1.kind)!, $1.id) }.reduce(into: [Trail]()) { kept, trail in
+                let line = trail.line.map(\.point)
+                let isKnown = kept.contains { other in
+                    guard abs(other.metres - trail.metres) < 0.05 * trail.metres + 50 else { return false }
+                    let along = other.line.map(\.point)
+                    return line.allSatisfy { along.distance(to: $0) < 25 }
+                }
+                if !isKnown { kept.append(trail) }
+            }
+        }
     }
 
     mutating func trails() -> [Trail] {
         for (key, named) in names where named.isNew { names[key] = joined(named, key) }
-        return names.values.flatMap(\.trails)
+        return Self.single(names.values.flatMap(\.trails))
     }
 
     /// The tiles in which trails go on that have not been read, those of the shortest trails first.
@@ -265,12 +294,14 @@ private struct Findings {
         var named = named
         named.isNew = false
         named.next = []
-        let kind = named.lengths.max { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }?.key ?? .path
+        // A dirt road that is signed for hikers all the way is a hiking route.
+        let most = named.lengths.max { ($0.value, $0.key.rawValue) < ($1.value, $1.key.rawValue) }
+        let kind = named.lengths[.signed] ?? 0 > 0.8 * (most?.value ?? 0) ? .signed : most?.key ?? .path
         let name = named.spellings.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? key
         let net = TrailNet(named.lines), all = tiles.union(named.beyond)
         named.gaps = net.gaps()
         var trails: [Trail] = [], taken: Set<String> = []
-        for walk in net.walks(likesLoops: Self.goesAround(key)) {
+        for walk in net.walks(likesLoops: Self.goesAround(name)) {
             let next = Set(walk.ends.flatMap { Self.around($0) }).subtracting(all)
             let way = walk.line.map { MapPlace($0) }
             guard way.count > 1 else { continue }
@@ -288,9 +319,10 @@ private struct Findings {
     }
 
     /// Words for a way that comes back to where it began.
-    private static func goesAround(_ key: String) -> Bool {
-        ["loop", "circuit", "circular", "ring", "rundweg", "runde", "boucle", "anello", "circular"].contains { word in
-            key.split { !$0.isLetter }.contains { $0 == word || word.count > 5 && $0.hasSuffix(word) }
+    private static func goesAround(_ name: String) -> Bool {
+        let words = words(name)
+        return ["loop", "circuit", "circular", "ring", "runde", "rundweg", "boucle", "anello"].contains { sign in
+            words.contains { $0 == sign || sign.count > 5 && $0.hasSuffix(sign) }
         }
     }
 
