@@ -6,7 +6,7 @@ public enum PhoneRing {
     /// Who ended it.
     public enum End: String, Sendable { case watch, time, person }
 
-    /// Only an alarm sounds on silent and in a Focus. Without one there is the notification.
+    /// What stands beside the tone: an alarm, with a Stop on the Lock Screen, or without one a notification.
     public static func way(_ alarms: Permission) -> Way { alarms == .allowed ? .alarm : .notification }
 
     /// Once (iOS keeps the answer), only while the app is in front, and only after the watch has rung.
@@ -14,6 +14,6 @@ public enum PhoneRing {
         alarms == .notAsked && hasRung && isInFront
     }
 
-    /// How long to ring. A request without a length rings for half a minute.
-    public static func seconds(_ wanted: Int) -> Int { wanted > 0 ? wanted : 30 }
+    /// How long to ring: a minute at least, for whoever has to go through the house. The watch can end it before.
+    public static func seconds(_ wanted: Int) -> Int { max(60, wanted) }
 }

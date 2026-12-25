@@ -124,6 +124,7 @@ history-light -sample normal -page history look=light
 history-importing -sample normal -page history.40
 test-dark -sample normal -page test
 test-light -sample normal -page test look=light
+notices-dark -sample normal -page notices
 logs-dark -sample normal -page logs
 logs-refused -sample normal -page logs.1
 new-dark -sample new -page new

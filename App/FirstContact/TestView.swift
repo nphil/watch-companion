@@ -1,6 +1,5 @@
 import AppCore
 import SwiftUI
-import UserNotifications
 import WatchStore
 
 /// What has to work on a real watch, the numbers to hold against it, and what to send when something does not.
@@ -17,6 +16,7 @@ struct TestView: View {
                 Checks(link: link, trial: trial)
                 if let readings, readings.newest != nil { Numbers(readings: readings) }
                 Section {
+                    NavigationLink("Notifications", value: WatchView.Page.notices)
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
                     ReadSettings(link: link)
                     report
@@ -98,11 +98,10 @@ private struct Checks: View {
                         if let action = check.action {
                             Text(action).font(.callout).foregroundStyle(.secondary)
                         }
-                        if check == .notification { NotificationTest(link: link, trial: trial) }
                     }
                 }
                 .padding(.vertical, 2)
-                .accessibilityElement(children: check == .notification ? .contain : .combine)
+                .accessibilityElement(children: .combine)
                 .accessibilityValue(isPassed ? "Done" : "To do")
             }
         }
@@ -158,56 +157,6 @@ private struct Numbers: View {
     @ViewBuilder
     private func row(_ title: LocalizedStringKey, _ value: Int?) -> some View {
         if let value { LabeledContent(title) { Text(value, format: .number) } }
-    }
-}
-
-private struct NotificationTest: View {
-    let link: LinkModel
-    let trial: Trial
-    @State private var wasSent = false
-    @State private var isBlocked = false
-
-    var body: some View {
-        if wasSent {
-            Text("Lock the iPhone. Did it reach the watch?").font(.callout).foregroundStyle(.secondary)
-            HStack {
-                Button("Yes") { trial.pass(.notification) }
-                    .buttonStyle(.borderedProminent)
-                Button("No") {
-                    // Has iOS ask whether the watch may show notifications, then it can be tried again.
-                    if link.sharesNotifications == false { link.askToShareNotifications() }
-                    withAnimation { wasSent = false }
-                }
-                .buttonStyle(.bordered)
-            }
-        } else {
-            Button("Send a test") { Task { await send() } }
-                .buttonStyle(.borderedProminent)
-                .alert("Notifications are off", isPresented: $isBlocked) {
-                    Button("Settings") {
-                        if let settings = URL(string: UIApplication.openNotificationSettingsURLString) {
-                            UIApplication.shared.open(settings)
-                        }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                }
-        }
-    }
-
-    private func send() async {
-        let center = UNUserNotificationCenter.current()
-        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
-            isBlocked = true
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = "Hello, watch"
-        content.body = "This is a test."
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
-        try? await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: trigger))
-        link.journal.note("Test notification in 10 s, shared by iOS: \(link.sharesNotifications.map { $0 ? "yes" : "no" } ?? "unknown")")
-        withAnimation { wasSent = true }
     }
 }
 

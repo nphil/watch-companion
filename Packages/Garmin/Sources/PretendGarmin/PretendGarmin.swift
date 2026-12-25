@@ -72,6 +72,8 @@ public struct PretendGarmin: Sendable {
     /// The phone's answers to `fetchOwn`, and what the last one brought as a transfer.
     package private(set) var ownAnswers: [Fields] = []
     package private(set) var transferred: [UInt8] = []
+    /// The phone's notices, and whether it wants any: its wearer's own switch.
+    package var notices = PretendNotices()
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -188,6 +190,17 @@ public struct PretendGarmin: Sendable {
             receiveAnswer(ByteReader(message.payload))
         case .fileTypes:
             answer(message.kind, [0])
+        case .configuration:
+            answer(message.kind)
+            // It asks for notices only when the phone claims to have some.
+            if message.payload.count > 1, message.payload[1] & 1 << 6 != 0 { say(.notificationSubscription, [0, 0]) }
+        case .noticeHeadline:
+            answer(message.kind)
+            if let question = notices.receive(headline: message.payload) { say(.noticeQuestion, question) }
+        case .noticeText:
+            let (verdict, question) = notices.receive(piece: message.payload)
+            answer(message.kind, [verdict])
+            if let question { say(.noticeQuestion, question) }
         case .structuredRequest, .structuredReply:
             receiveStructured(message)
         case .download:
@@ -215,6 +228,10 @@ public struct PretendGarmin: Sendable {
         switch Message.Kind(rawValue: kind) {
         case .deviceInformation where reader.remaining > 0:
             say(.configuration, [UInt8(profile.features.count)] + profile.features)
+        case .notificationSubscription:
+            // The phone has some, and its wearer lets them through.
+            guard notices.isOn, reader.rest().elementsEqual([0, 0, 0]) else { return }
+            say(.notificationSubscription, [1, 0])
         case .structuredReply:
             guard let receipt = try? StructuredExchange.Receipt(&reader),
                   let more = exchange.nextPiece(of: .structuredReply, after: receipt) else { return }

@@ -213,6 +213,16 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Puts one of the app's own notices on the watch. False when none is there.
+    func show(_ notice: WatchNotice) async -> Bool {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                done.resume(returning: keeper.showNotice(notice, now: Self.now))
+                work()
+            }
+        }
+    }
+
     /// Asks the watch for a page of its settings; nil is the first one.
     func askSettings(_ address: SettingsAddress?) {
         queue.async { [self] in

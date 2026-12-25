@@ -95,6 +95,7 @@ public enum WatchEvent: Equatable, Sendable {
     case web(WebRequest)
     case apps(AppsEvent)
     case file(SendEvent)
+    case notice(NoticeEvent)
     /// The conversation is over. Reconnect to start a new one.
     case failed(LinkFailure)
     /// One line for each message, both ways, while `isTracing` is on. `live` is the same without anything a message

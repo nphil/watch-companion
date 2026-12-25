@@ -106,6 +106,8 @@ targets:
         UIBackgroundModes:
           - bluetooth-central
           - fetch
+          # The tone that rings the iPhone when the watch looks for it. Nothing else plays.
+          - audio
         BGTaskSchedulerPermittedIdentifiers:
           - $(APP_BUNDLE_ID).awakening
           - $(APP_BUNDLE_ID).history

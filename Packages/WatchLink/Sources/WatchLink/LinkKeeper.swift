@@ -173,6 +173,13 @@ public struct LinkKeeper: Sendable {
 
     public mutating func cancelFile(id: String, now: Double) { _ = withWatch(now: now) { $0.cancelFile(id: id) } }
 
+    /// False when no watch is there. See `WatchConversation.showNotice`.
+    public mutating func showNotice(_ notice: WatchNotice, now: Double) -> Bool {
+        withWatch(now: now) { $0.showNotice(notice) }
+    }
+
+    public mutating func hideNotice(id: UInt32, now: Double) { _ = withWatch(now: now) { $0.hideNotice(id: id) } }
+
     private mutating func withWatch(now: Double, _ body: (inout any WatchConversation) -> Void) -> Bool {
         guard phase == .ready, var talk = conversation else { return false }
         body(&talk)

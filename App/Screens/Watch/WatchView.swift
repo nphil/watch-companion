@@ -25,7 +25,7 @@ struct WatchView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Page: Hashable {
-        case battery, home, health, history, test, logs, faces, city
+        case battery, home, health, history, test, logs, notices, faces, city
         case face(String)
         case settings(SettingsAddress, title: String)
         case choices(page: Int, row: Int)
@@ -116,6 +116,7 @@ struct WatchView: View {
         let rows: [SettingsRow] = book.settings.firstRows
         return SettingsRows(book: book, page: number, rows: rows, open: open, choose: choose, answer: $answer) {
             CalendarRow(book: book)
+            RingRow()
         }
     }
 
@@ -156,6 +157,7 @@ struct WatchView: View {
         case .history: HistoryView(book: book, history: .shared)
         case .test: TestView(link: link, trial: link.trial)
         case .logs: LogsView(logs: .shared)
+        case .notices: NoticeTrialView(link: link)
         case .settings(let address, let title): settingsPage(address, title: title)
         case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
         }
@@ -258,6 +260,7 @@ struct WatchView: View {
         case "history": path = [.history]
         case "test": path = [.test]
         case "logs": path = [.test, .logs]
+        case "notices": path = [.test, .notices]
         case "battery":
             while battery == nil { try? await Task.sleep(for: .milliseconds(50)) }
             path = [.battery]
@@ -278,6 +281,26 @@ private struct CalendarRow: View {
     private var note: String? {
         if book.isCalendarRefused { return "Not allowed" }
         return nil
+    }
+}
+
+/// Rings this iPhone the way the watch does, to hear that it gets through silent mode.
+private struct RingRow: View {
+    private let ringer = Ringer.shared
+
+    var body: some View {
+        let rings: Bool = ringer.isRinging
+        Button { rings ? ringer.stop(by: .person) : ringer.test() } label: {
+            HStack(spacing: 12) {
+                Text("Find iPhone").foregroundStyle(Color.ink)
+                Spacer(minLength: 0)
+                Text(rings ? "Stop" : "Test").fontWeight(.semibold).foregroundStyle(rings ? Color.sun : Color.accent)
+            }
+            .font(.body)
+            .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .animation(.settle, value: rings)
     }
 }
 

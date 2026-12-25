@@ -16,8 +16,9 @@ struct PhoneRingTests {
         #expect(!PhoneRing.shouldAsk(.refused, hasRung: true, isInFront: true))
     }
 
-    @Test func ringsForALengthTheWatchLeftOut() {
-        #expect(PhoneRing.seconds(0) == 30)
-        #expect(PhoneRing.seconds(12) == 12)
+    @Test func ringsForAMinuteAtLeast() {
+        #expect(PhoneRing.seconds(0) == 60)
+        #expect(PhoneRing.seconds(30) == 60)
+        #expect(PhoneRing.seconds(90) == 90)
     }
 }

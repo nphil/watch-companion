@@ -38,6 +38,17 @@ Linux.
     thing stands at the list's end. The row's number is 1000 above the item it becomes. Items (field 6) and rows
     (field 18) name their picture by number; `ControlSymbols` gives the system's symbol for each control.
   - **Calendar** (`CalendarMessage`): the watch's request and the answer, texts cut to the asked UTF-8 lengths.
+  - **Notices of the app's own** (`NoticeExchange`): what iOS shows, the watch gets from iOS itself. Beside that the watch
+    takes notices from a phone's app, the way it does on phones without iOS. With `LinkOptions.offersNotices` the app sets
+    bit 6 of its abilities; the watch then sends message 5036 (one byte: wants them or not, its wearer's own switch, and one
+    unknown), answered with 0 for "has some" or 1 and the same two bytes. A notice goes out as a headline (5033: 0 new, 1
+    changed, 2 gone; flags 0x12; the category, 12 a text, 0 other; how many of it there are; its number, 32 bits; 2 = has
+    actions). The watch asks for the texts it wants (5034: 0, number, then for each text its own number and, for title,
+    subtitle, text and actions, the most bytes) and for the name of the source (5034: 1, identifier), or says what its wearer
+    did (5034: 128, number, action; 98 = put away). Each question is acknowledged with two more bytes (0, 0) and answered in
+    pieces of at most 300 bytes (5035: whole length, checksum of everything up to the end of the piece, where it starts),
+    the next once the last is confirmed. The size of the text goes last, wherever the watch asks for it. **Not yet proven on
+    the real watch**: whether it takes them from an iPhone, and whether those of iOS still come meanwhile.
   - Web requests of the watch's apps (service 2, field 1) come out as `WatchEvent.web` when their host is in
     `LinkOptions.webHosts`; everything else is refused as unknown. Headers and text travel as `WatchObject`, the watch
     apps' own value format. The answer goes out in pieces as large as the watch's own (its message limit minus 38

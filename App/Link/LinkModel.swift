@@ -56,6 +56,10 @@ final class LinkModel {
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
+    /// The watch hears that the app has notices for it.
+    @ObservationIgnored private var offersNotices = false
+    /// How often the watch was ready.
+    @ObservationIgnored private var conversations = 0
     /// When an app on the watch last asked for something.
     @ObservationIgnored private var lastWeb = Date.distantPast
     @ObservationIgnored private var pace = SyncPace()
@@ -204,6 +208,26 @@ final class LinkModel {
 
     func stopRinging() { radio.stopFinding() }
 
+    /// Puts one of the app's own notices on the watch's screen. False when no watch is there.
+    func show(_ notice: WatchNotice) async -> Bool { await radio.show(notice) }
+
+    /// Tells the watch whether the app has notices for it. It hears that when a conversation starts, so a change makes a
+    /// new one. False when the watch does not come back.
+    func offerNotices(_ isOn: Bool) async -> Bool {
+        guard offersNotices != isOn else { return phase == .ready }
+        offersNotices = isOn
+        let before = conversations, end = Date.now.addingTimeInterval(45)
+        startRadio()
+        radio.restart()
+        while conversations == before {
+            guard Date.now < end, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        // It says what it wants in the first seconds.
+        try? await Task.sleep(for: .seconds(3))
+        return phase == .ready
+    }
+
     /// Starts a sync. False when no watch is connected.
     @discardableResult
     func syncNow() async -> Bool { await radio.syncNow() }
@@ -297,6 +321,7 @@ final class LinkModel {
         options.isTracing = true
         options.webHosts = [MapShelf.host, FaceShelf.host]
         options.hasInternet = true
+        options.offersNotices = offersNotices
         radio.start(watch: watchID, as: kind, options)
     }
 
@@ -375,6 +400,7 @@ final class LinkModel {
             Ringer.shared.stop(by: .watch)
         case .event(.ready):
             isFirstPairing = false
+            conversations += 1
             // Someone is looking: then a short gap counts, too.
             if UIApplication.shared.applicationState == .active { Task { await syncNow() } }
             apps.watchIsReady()
@@ -394,6 +420,13 @@ final class LinkModel {
         case .event(.file(let event)):
             routes.heard(event)
             workouts.heard(event)
+        case .event(.notice(let event)):
+            switch event {
+            case .wanted(let isWanted): journal.note("Notices: the watch wants \(isWanted ? "them" : "none")")
+            case .asked: break  // the trace says what it asked for
+            case .taken(let id): journal.note("Notices: \(id) is on the watch")
+            case .dismissed(let id): journal.note("Notices: \(id) put away on the watch")
+            }
         case .event(.web(let request)):
             // Answered by the radio; its address can hold a position.
             if request.format != .raw { lastWeb = .now }

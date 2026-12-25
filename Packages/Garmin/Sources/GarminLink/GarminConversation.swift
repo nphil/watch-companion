@@ -28,6 +28,7 @@ public struct GarminConversation: WatchConversation {
     private var settings: SettingsExchange
     private var apps = AppsExchange()
     private var files = SendExchange()
+    private var notices = NoticeExchange()
     /// The watch's own requests whose content it wants to fetch piece by piece, and the newest such content.
     private var transferring: Set<UInt16> = []
     private var transfer: (number: UInt64, bytes: [UInt8]) = (0, [])
@@ -67,6 +68,7 @@ public struct GarminConversation: WatchConversation {
         (sync, nextSync, transferring, begun, unconfirmed) = (nil, nil, [], [], [:])
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
+        notices = NoticeExchange()
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
@@ -143,7 +145,7 @@ public struct GarminConversation: WatchConversation {
     public mutating func takeEvents() -> [WatchEvent] {
         defer { events.removeAll(keepingCapacity: true) }
         return events + settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
-            + files.takeEvents().map(WatchEvent.file)
+            + files.takeEvents().map(WatchEvent.file) + notices.takeEvents().map(WatchEvent.notice)
     }
 
     // MARK: Settings and calendar
@@ -184,6 +186,16 @@ public struct GarminConversation: WatchConversation {
     public mutating func sendFile(_ file: OutgoingFile) { if stage == .ready { files.send(file) } }
     public mutating func cancelFile(id: String) { files.cancel(id) }
     public var sendingFiles: [String] { files.sending }
+
+    // MARK: Notices
+
+    public mutating func showNotice(_ notice: WatchNotice) {
+        if stage == .ready { send(.noticeHeadline, notices.show(notice)) }
+    }
+
+    public mutating func hideNotice(id: UInt32) {
+        if stage == .ready, let headline = notices.hide(id) { send(.noticeHeadline, headline) }
+    }
 
     /// An app, a route or a workout is on its way: a sync waits.
     private var isCarryingFiles: Bool { apps.isInstalling || files.isSending }
@@ -306,7 +318,7 @@ public struct GarminConversation: WatchConversation {
     }
 
     private mutating func trace(_ direction: String, _ message: Message) {
-        let shown = message.kind == .fileData || Self.isPrivate(message) ? "\(message.payload.count) bytes"
+        let shown = [.fileData, .noticeText].contains(message.kind) || Self.isPrivate(message) ? "\(message.payload.count) bytes"
             : message.payload.prefix(96).map { String(format: "%02x", $0) }.joined()
                 + (message.payload.count > 96 ? "… (\(message.payload.count))" : "")
         // Away from the phone go only the kind and the size, of an answer also its first three bytes, which say to what
@@ -364,8 +376,19 @@ public struct GarminConversation: WatchConversation {
             case .structuredRequest, .structuredReply:
                 try receiveStructured(message.kind, &reader, now: now)
             case .notificationSubscription:
-                // First byte: 0 means the app delivers notifications, 1 that it does not. iOS delivers them itself.
-                answer(message.kind, .ok, [1] + reader.rest())
+                // First byte: 0 means the app has notices for the watch, 1 that it has none.
+                let wish = reader.rest()
+                answer(message.kind, .ok, [options.offersNotices ? 0 : 1] + wish)
+                notices.heard(isWanted: wish.first == 1)
+            case .noticeQuestion:
+                let reply = try notices.asked(&reader, now: now)
+                answer(message.kind, .ok, reply.receipt)
+                if let piece = reply.piece { send(.noticeText, piece) }
+                if let headline = reply.headline { send(.noticeHeadline, headline) }
+                if options.isTracing {
+                    let line = "Notices: the watch asks for " + reply.outline
+                    events.append(.trace(line, live: line))
+                }
             case .musicCapabilities:
                 answer(message.kind, .ok, [0])  // no music commands: the watch controls music through iOS
             case .authNegotiation:
@@ -417,8 +440,10 @@ public struct GarminConversation: WatchConversation {
     }
 
     private mutating func greet() {
+        var features = Self.ourFeatures
+        if options.offersNotices { features[0] |= 1 << 6 }
         answer(.configuration)
-        send(.configuration, [UInt8(Self.ourFeatures.count)] + Self.ourFeatures)
+        send(.configuration, [UInt8(features.count)] + features)
         send(.fileTypes)
         // Setting, length, value: start syncs by itself, ask for weather, no weather alerts.
         send(.deviceSettings, [3, 6, 1, 1, 7, 1, 1, 8, 1, 0])
@@ -439,9 +464,10 @@ public struct GarminConversation: WatchConversation {
         }
     }
 
-    /// The abilities a phone may claim, as one bit each: everything except live tracking, satellite data and
-    /// notifications (bit 6), which the watch gets from iOS itself. The apps on the watch depend on some of them: their
-    /// web requests on bit 10, installing and managing them on bits 12 to 16, opening one from here on bit 73.
+    /// The abilities a phone may claim, as one bit each: everything except live tracking, satellite data and, unless the
+    /// app offers some, notices (bit 6): without that bit the watch never asks for them, and has those of iOS. The apps on
+    /// the watch depend on some of them: their web requests on bit 10, installing and managing them on bits 12 to 16,
+    /// opening one from here on bit 73.
     private static let ourFeatures: [UInt8] = [
         0xBF, 0xFF, 0x3F, 0xEF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x03, 0xFF, 0x01,
     ]
@@ -469,6 +495,11 @@ public struct GarminConversation: WatchConversation {
             return try files.answered(kind, raw, &reader, now: now)
         }
         if kind == .fileFlags { return perform(sync?.answeredMark(now: now) ?? []) }
+        if kind == .noticeText {
+            let state = reader.remaining > 0 ? try reader.read(UInt8.self) : 0
+            if let piece = notices.confirmed(raw == 0 && state == 0, now: now) { send(.noticeText, piece) }
+            return
+        }
         guard Verdict(rawValue: raw) == .ok else {
             if kind == .download, sync != nil { perform(FileSync.failure) }
             return

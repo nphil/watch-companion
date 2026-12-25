@@ -17,6 +17,8 @@ public struct LinkOptions: Equatable, Sendable {
     public var webHosts: Set<String> = []
     /// The app passes on what the watch itself wants from the web and the brand lets through, such as the weather.
     public var hasInternet = false
+    /// The watch hears that the app has notices for it. `WatchEvent.notice` says whether it wants them.
+    public var offersNotices = false
     /// Report every message as a `WatchEvent.trace`.
     public var isTracing = false
 
@@ -89,6 +91,12 @@ public protocol WatchConversation: Sendable {
     mutating func cancelFile(id: String)
     /// The files that are not on the watch yet. The end of the conversation ends them.
     var sendingFiles: [String] { get }
+
+    /// Puts a notice of the app's own on the watch's screen, as a rule with `LinkOptions.offersNotices`. Only after
+    /// `ready`; `WatchEvent.notice` says what the watch does with it.
+    mutating func showNotice(_ notice: WatchNotice)
+    /// Takes it off the watch.
+    mutating func hideNotice(id: UInt32)
 
     /// What to hand the next conversation after a lost link, so that it goes on where this one stopped.
     var leftover: (any Sendable)? { get }

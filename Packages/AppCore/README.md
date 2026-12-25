@@ -47,8 +47,8 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   a day without a connection. `WalkDay`: a walk of a certain length on one of those days: what one gets when setting off
   at a time, and the best time to do so.
 - `WorkoutOutline`: a workout's steps and repeats as one list of rows, the way they are moved, added and removed.
-- `PhoneRing`: how the iPhone rings when the watch looks for it (alarm or notification), for how long, and when the
-  person is asked to allow alarms.
+- `PhoneRing`: what stands beside the tone when the watch looks for the iPhone (alarm or notification), how long it rings,
+  and when the person is asked to allow alarms.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command
   does (`CommandHands`). Cancel the task of `send` when time runs out; what did not arrive goes next time.
 - `HealthService`: which kinds (`HealthKind`) are switched on and what Apple Health lacks, as neutral `HealthItem`s
