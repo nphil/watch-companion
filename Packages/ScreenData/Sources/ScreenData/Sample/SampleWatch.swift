@@ -170,7 +170,25 @@ struct SampleReader: WatchReader {
         var sleep = Sleep()
         sleep.start = world.date(night.start)
         sleep.end = world.date(night.end)
-        sleep.score = SleepScore(overall: night.score)
+        let part = { (more: Int) in min(max(night.score + more, 0), 100) }
+        sleep.score = SleepScore(
+            overall: night.score, quality: part(-1), duration: part(5), recovery: part(2), deep: part(-7),
+            light: part(3), rem: part(-3), restlessness: part(-11), awakeTime: part(8))
+        sleep.awakenings = night.stages.filter { $0.level == .awake }.count
+        sleep.restlessMoments = 40 - night.score / 3
+        if let nap = [-1: (13 * 60 + 10, 13 * 60 + 40), -4: (15 * 60 + 5, 15 * 60 + 27)][night.day] {
+            let midnight = Double(night.day) * 1440
+            sleep.naps = [Nap(start: world.date(midnight + Double(nap.0)), end: world.date(midnight + Double(nap.1)),
+                              isDeleted: false)]
+        }
+        // What the watch wanted the evening before; after the newest night, what it wants for the next one.
+        var metrics = TrainingMetrics()
+        metrics.sleepNeed = [SleepNeed(time: world.date(night.start - 40), usualMinutes: 480,
+                                       tonightMinutes: 490 + abs(night.day) % 3 * 10)]
+        if night.day == 0 {
+            metrics.sleepNeed.append(SleepNeed(time: world.date(night.end + 30), usualMinutes: 480, tonightMinutes: 505))
+        }
+        report.metrics = metrics
         sleep.stages = night.stages.map {
             WatchData.SleepStage(start: world.date($0.start), end: world.date($0.end), level: $0.level)
         }
@@ -178,7 +196,8 @@ struct SampleReader: WatchReader {
         var variability = HeartRateVariability()
         variability.summary = HRVSummary(
             time: world.date(night.end), weeklyAverage: 60, lastNightAverage: Double(night.variability),
-            baselineBalancedLower: 52, baselineBalancedUpper: 71, status: .balanced)
+            baselineBalancedLower: 52, baselineBalancedUpper: 71,
+            status: night.variability < 52 ? .low : .balanced)
         report.heartRateVariability = variability
     }
 }

@@ -9,6 +9,12 @@ up-light -sample normal -page up look=light
 sleep-dark -sample normal -page sleep
 sleep-light -sample normal -page sleep look=light
 sleep-held -sample normal -page sleep.200
+sleep-nap -sample normal -page sleepnap
+sleep-score -sample normal -page sleepscore
+sleep-strips -sample normal -page sleepstrips.200
+sleep-hrv -sample normal -page sleephrv
+sleep-regular -sample normal -page sleepregular
+sleep-month -sample normal -page sleepmonth
 sleep-contrast -sample normal -page sleep look=light contrast=high
 activities-dark -sample normal -page acts
 activities-light -sample normal -page acts look=light
@@ -103,6 +109,7 @@ today-large -sample normal -page today text=accessibility-large
 training-large -sample normal -page training text=accessibility-large
 watch-large -sample normal -page watch text=accessibility-large
 sleep-large -sample normal -page sleep text=accessibility-large
+sleep-strips-large -sample normal -page sleepstrips text=accessibility-large
 apps-dark -sample normal -page apps
 apps-light -sample normal -page apps look=light
 apps-large -sample normal -page apps text=accessibility-large

@@ -77,7 +77,7 @@ public final class Pages: Sendable {
 
     /// The main sleep that ended on a day; naps are not nights.
     func night(on day: Int) throws -> Night? {
-        try store.nights(on: LocalDay(daysSince1970: day)).filter { !$0.isNap && !$0.stages.isEmpty }
+        try store.nights(on: LocalDay(daysSince1970: day)).filter { !$0.isNap }
             .max { $0.end - $0.start < $1.end - $1.start }
     }
 

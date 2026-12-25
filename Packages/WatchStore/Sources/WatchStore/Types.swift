@@ -104,6 +104,8 @@ public struct Night: Equatable, Sendable, Codable {
     /// Local time minus UTC in seconds.
     public var utcOffset: Int
     public var score: Int?
+    /// What the score is made of, as far as the watch says.
+    public var parts: SleepScore?
     public var stages: [Stage] = []
     public var awakenings: Int?
     public var restlessMoments: Int?
