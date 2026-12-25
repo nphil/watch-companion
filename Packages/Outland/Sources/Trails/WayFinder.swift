@@ -18,6 +18,8 @@ actor WayFinder {
     /// The nets used last, and when.
     private var known: [Tile: (net: WayNet, used: Int)] = [:]
     private var clock = 0, kept = 0
+    /// The official trails that the open map lacks, as far as somebody has looked for trails: a point every 15 m or less.
+    private var official: [String: (name: String, line: [Point])] = [:]
 
     /// Metres between two places. Nobody touches the map farther from the last touch and means a certain way.
     private static let farthest = 25_000.0
@@ -27,6 +29,18 @@ actor WayFinder {
     private static let mostKept = 100_000
 
     init(_ tiles: TrailTiles) { self.tiles = tiles }
+
+    /// From now on one can go along these as well.
+    func learn(_ trails: [Trail]) {
+        var touched: Set<Tile> = []
+        for trail in trails where official[trail.id] == nil {
+            let line = trail.way.spaced(Ground.pace).places.map(\.point)
+            official[trail.id] = (trail.name, line)
+            for point in line { touched.formUnion(Self.tiles(around: point, 0)) }
+        }
+        // Those are made anew when somebody wants them.
+        for tile in touched { if let old = known.removeValue(forKey: tile) { kept -= old.net.stretches.count } }
+    }
 
     func nearest(to place: MapPlace, within metres: Double) async throws -> MapPlace? {
         let point = place.point, room = metres * place.unitsPerMetre
@@ -85,7 +99,9 @@ actor WayFinder {
             known[tile]!.used = clock
             return net
         }
-        let net = try await Self.read(tile, tiles)
+        let low = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge
+        let here = official.values.filter { $0.line.contains { all($0 .>= low) && all($0 .<= low + OpenMap.edge) } }
+        let net = try await Self.read(tile, tiles, here.sorted { $0.name < $1.name })
         // Unless somebody else has read it meanwhile.
         if known.updateValue((net, clock), forKey: tile) == nil { kept += net.stretches.count }
         while kept > Self.mostKept, let (oldest, last) = known.min(by: { $0.value.used < $1.value.used }) {
@@ -107,10 +123,12 @@ actor WayFinder {
         return (nets, trouble)
     }
 
-    @concurrent private static func read(_ tile: Tile, _ tiles: TrailTiles) async throws -> WayNet {
+    @concurrent private static func read(_ tile: Tile, _ tiles: TrailTiles, _ official: [(name: String, line: [Point])]) async throws -> WayNet {
         let wanted = AllWays.wanted.merging(NamedWays.wanted) { one, _ in one }
         guard let map = try await VectorTile(tiles.content(.map, tile), wanted: wanted, edge: OpenMap.edge) else { throw AreaError.unreachable }
-        return WayNet(AllWays(map, tile: tile), NamedWays(map, tile: tile), tile: tile)
+        var ways = AllWays(map, tile: tile), named = NamedWays(map, tile: tile)
+        for trail in official { named.add(trail.name, ways.add(trail.line, tile: tile)) }
+        return WayNet(ways, named, tile: tile)
     }
 
     /// Several at a time, and in the same order whichever comes first.
