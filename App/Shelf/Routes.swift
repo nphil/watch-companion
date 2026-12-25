@@ -1,6 +1,7 @@
 import AppCore
 import Diagnostics
 import Foundation
+import Trails
 import WatchData
 import WatchLink
 
@@ -30,6 +31,23 @@ extension ShelfModel where Item == SavedRoute {
     /// `file` is the watch's own file the route was read from.
     func add(_ route: Route, file: [UInt8]? = nil) async {
         await show(added: try? await shelf.add(route, file: file).id)
+    }
+
+    /// A trail someone looks at: no page opens. `key`: which trail, and which way it is walked.
+    func keep(_ route: Route, as key: String) async -> String? {
+        guard let id = try? await shelf.add(route, trail: key).id else {
+            answer = "Not saved"
+            return nil
+        }
+        await reload()
+        return id
+    }
+
+    func saved(as key: String) -> SavedRoute? { items?.first { $0.trail == key } }
+
+    /// Whichever way it is walked.
+    func isSaved(_ trail: Trail) -> Bool {
+        items?.contains { $0.trail == trail.id || $0.trail?.hasPrefix("\(trail.id)|") == true } == true
     }
 
     /// The way of a recorded activity.

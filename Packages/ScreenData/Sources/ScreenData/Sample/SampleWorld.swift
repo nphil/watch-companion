@@ -250,12 +250,12 @@ struct Route: Sendable {
             length += hypot(b.x - a.x, b.y - a.y)
         }
         let scale = miles * 1609.344 / length
-        let start = (latitude: 35.33 + s * 0.012, longitude: -83.58 + s * 0.02), lean = s * 0.5 - 1.6
+        let start = (latitude: 38.52 + s * 0.012, longitude: -78.37 + s * 0.02), lean = s * 0.5 - 1.6
         for i in 0...count {
             let share = Double(i) / Double(count), p = shape(share)
             let x = (p.x * cos(lean) - p.y * sin(lean)) * scale, y = (p.x * sin(lean) + p.y * cos(lean)) * scale
             let rise = pow(sin(share * .pi), 1.4) * 0.86 + 0.09 * sin(share * 6 * .pi) * sin(share * .pi)
-            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * cos(35.33 * .pi / 180)),
+            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * cos(38.52 * .pi / 180)),
                            520 + rise * Double(climb) * 0.3048))
         }
     }

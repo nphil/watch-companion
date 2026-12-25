@@ -250,7 +250,7 @@ struct OpenMapTests {
 
 struct AreaTests {
     /// Made-up places all over the earth.
-    @Test(arguments: [(0, 0), (35.3, -83.6), (-33.9, 151.2), (51.5, -0.1), (64.1, -21.9), (78.2, 15.6), (84.9, 179.99), (-84.9, -179.99)])
+    @Test(arguments: [(0, 0), (38.5, -78.4), (-33.9, 151.2), (51.5, -0.1), (64.1, -21.9), (78.2, 15.6), (84.9, 179.99), (-84.9, -179.99)])
     func liesAroundThePlace(latitude: Double, longitude: Double) {
         let place = MapPlace(latitude: latitude, longitude: longitude), area = AreaMaker.area(around: place.point)
         #expect(area.x >= 0 && area.y >= 0 && area.x + area.width <= 4096 && area.y + area.height <= 4096)

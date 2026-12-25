@@ -3,15 +3,17 @@ import AppSources
 import Outland
 import ScreenData
 import SwiftUI
+import Trails
+import WatchLink
 
-/// One route: its way on the map, its climb, its name, and the one button that puts it on the watch: onto Outland's map
-/// where the watch has Outland, else into the watch's own list.
+/// One route: its way on the map, what it takes to walk it, its name, and the one button that puts it on the watch. A
+/// finger on its heights walks along it.
 struct RouteView: View {
     var book: Book
     var id: String
     @State private var shape: RouteShape?
-    /// The maps it runs through. Nil until read.
-    @State private var land: RouteLand?
+    /// Metres from the start to the finger.
+    @State private var held: Double?
 
     private var route: SavedRoute? { book.routes.item(id) }
 
@@ -30,73 +32,44 @@ struct RouteView: View {
         .toolbar { more }
         .modifier(Answer(text: $model.answer))
         .task(id: route?.id) { await load() }
-        .task(id: book.apps.maps) { await look() }
         .settles("route", when: shape != nil)
-        .settles("routemap", when: shape != nil && isMapDrawn)
-    }
-
-    /// For the pictures: the watch has it all, or the map is held on its way.
-    private var isMapDrawn: Bool {
-        if Show.asked.value == nil { return book.mapRoutes.isOnWatch(id) && land?.missing.isEmpty == true }
-        if case .making(let share) = book.mapRoutes.jobs[id] { return share > 0 && !book.mapRoutes.adding.contains(id) }
-        return false
     }
 
     private func load() async {
-        guard let line = await book.routes.line(id) else { return }
-        shape = await RouteShape.of(line)
+        guard let line: Route = await book.routes.line(id) else { return }
+        shape = await Self.shape(of: line)
+        if Show.asked.page == "routeheld", let share: Double = Show.asked.value, let shape { held = shape.metres * share / 100 }
     }
 
-    private func look() async {
-        guard book.mapRoutes.app != nil else { return }
-        let found: RouteLand? = await book.mapRoutes.land(id)
-        if !Task.isCancelled { land = found }
-    }
+    @concurrent
+    private static func shape(of route: Route) async -> RouteShape { RouteShape(route) }
 
     private func page(_ route: SavedRoute, _ size: CGFloat) -> some View {
         VStack(spacing: 0) {
             map(size)
             NameField(current: route.name) { book.routes.rename(id, to: $0) }.padding(.top, 18)
-            figures(route).padding(.top, 20)
-            // Before the profile, so that it is on screen without scrolling.
-            button(route).padding(.top, 22)
-            if book.mapRoutes.app != nil, book.mapRoutes.route(id) != nil, let land {
-                Card { RouteMapsRow(book: book, id: id, land: land) }.padding(.top, 12)
-            }
-            if let shape, shape.heights.count > 1 {
-                HeightProfile(heights: shape.heights, words: book.words).padding(.top, 24)
+            WayFigures(metres: route.distance, profile: shape?.profile, isWaiting: shape == nil && route.ascent != nil,
+                       shape: shape, held: held, words: book.words).padding(.top, 20)
+            // Before the heights, so that it is on screen without scrolling.
+            RouteSender(book: book, id: id).padding(.top, 22)
+            if let shape, shape.profile != nil {
+                HeightChart(shape: shape, words: book.words, held: $held).padding(16).panel().padding(.top, 24)
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 24)
+        .settles("routeheld", when: held != nil)
     }
-
-    /// Whichever way it is on right now shows its progress.
-    @ViewBuilder
-    private func button(_ route: SavedRoute) -> some View {
-        if let app: ListedApp = book.mapRoutes.app, !isGoingToList(route) {
-            MapRouteButton(book: book, app: app, id: id)
-        } else if book.routeList != nil {
-            SendButton(model: book.routes, id: id, isConnected: book.watch.isConnected)
-        }
-    }
-
-    private func isGoingToList(_ route: SavedRoute) -> Bool { route.isWanted || book.routes.progress[id] != nil }
 
     @ViewBuilder
     private func map(_ size: CGFloat) -> some View {
         if let shape {
-            RouteMap(id: "route \(id)", route: shape.places, dot: shape.places.first, size: Double(size))
+            let places: [Place] = shape.line.map { Place(latitude: $0.latitude, longitude: $0.longitude) }
+            let finger: MapPlace? = held.flatMap { shape.place(at: $0) } ?? shape.line.first
+            RouteMap(id: "route \(id)", route: places, dot: finger.map { Place(latitude: $0.latitude, longitude: $0.longitude) },
+                     size: Double(size))
         } else {
             Circle().fill(Color.raised).frame(width: size, height: size)
         }
-    }
-
-    private func figures(_ route: SavedRoute) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            NamedFigure(value: book.words.distance(route.distance), name: "Distance")
-            if let ascent: Double = route.ascent { NamedFigure(value: book.words.height(ascent), name: "Ascent") }
-        }
-        .titleSize()
     }
 
     private var more: some ToolbarContent {

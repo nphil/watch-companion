@@ -58,6 +58,7 @@ final class Book {
     private var sampleApps: AppsModel?
     private var sampleRoutes: ShelfModel<SavedRoute>?
     private var sampleMapRoutes: MapRoutes?
+    private var sampleTrails: TrailsModel?
     private var sampleWorkouts: ShelfModel<SavedWorkout>?
     private var sampleFaces: FacesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
@@ -73,6 +74,7 @@ final class Book {
     var routeList: String? { (isSample ? WatchKind.all.lazy.compactMap(\.routes).first : link.kind.routes)?.list }
     /// The routes on Outland's map.
     var mapRoutes: MapRoutes { sampleMapRoutes ?? link.mapRoutes }
+    var trails: TrailsModel { sampleTrails ?? link.trails }
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
     var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }
@@ -146,6 +148,10 @@ final class Book {
                 mapRoutes.add(first.id, isWatchThere: true)
             }
             (sampleApps, sampleRoutes, sampleMapRoutes) = (apps, routes, mapRoutes)
+            sampleTrails = TrailsModel(source: SampleTrails(), spot: {
+                if Show.asked.page == "trailsrefused" { throw AroundFailure.notAllowed }
+                return (SampleTrails.place.latitude, SampleTrails.place.longitude)
+            }) { _, _ in }
             let workoutShare = Show.asked.page == "workout" ? Show.asked.value.map { $0 / 100 } : nil
             sampleWorkouts = await SampleWorkouts.model(state, held: workoutShare)
             let faces = SampleFaces.model(state, apps: sampleApps)
@@ -175,6 +181,7 @@ final class Book {
 
     func stopLookingAround() {
         (sample, sampleApps, sampleRoutes, sampleMapRoutes, sampleWorkouts, sampleFaces) = (nil, nil, nil, nil, nil, nil)
+        sampleTrails = nil
     }
 
     // MARK: Files

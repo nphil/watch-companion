@@ -112,7 +112,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
+4. A card with the row **Recovery, 34 h**, which opens Training, then **Find trails**, and the rows **Routes** and **Workouts** with how many there are. Without activities these three rows stand above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 
 ### One activity
@@ -128,15 +128,50 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 **Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
 
 ### Routes
-Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come in as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses), picked with **Add route** (+), or from an activity.
-- **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and ascent, and a small watch for one that is on the watch. Swipe to delete, which also takes it off Outland's map. Empty: "No routes". A file without a line to follow, or one that cannot be read, answers "No route in this file".
-- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance and Ascent, one button, on screen without scrolling, and below it the height profile with its lowest and highest height where the file has heights. A route without heights has neither ascent nor profile.
+Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
+- **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and climb, and a small watch for one that is on the watch. Swipe to delete, which also takes it off Outland's map. Empty: "No routes" and the button Find trails. A file without a line to follow, or one that cannot be read, answers "No route in this file".
+- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance, Climb and Time (walking, without a rest), one button, on screen without scrolling, and below it the heights (see The heights of a way). A finger on them moves the dot on the map, which leans in, as on an activity. A route without heights has a distance only.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
   - **With Outland on it: onto Outland's map.** "Preparing" (its turns are looked for in the maps), then Outland opens on the watch and takes it; until then "Open Outland on watch", out of reach "Waiting for watch". An Outland that is too old for routes is brought up to date first ("Update Outland" when that did not begin by itself). A new name goes to the watch by itself.
   - **Below the button a row Map** (Maps when there are several) says how the land along the route stands: a bar while the missing maps are made, "Waiting", a bar on the way to the watch, then "On watch". **Send to watch** starts that by itself, for about 100 km of way at once. A failure is told in the row ("No connection", "Not enough data here", "Try again") and never holds up the route. **Get** makes what is still missing and gives the route's maps the room on the watch before others; what finds none even so says "On iPhone".
   - The menu in the bar: **Open Outland on watch** while it waits, **Take off watch**, and **Add to Courses**, which also puts it into the watch's own list. That shows its progress in the button, then "Added to Courses".
   - **Without Outland: into the watch's own list** (Courses). Out of reach it says "Sends when connected" and goes by itself later; queued behind a sync or an app "Waiting for watch". A failure: "Not accepted" or "No answer", with an arrow to try again. Once there, the bar has a menu with **Send again**. A new name makes it "Send to watch" again.
   - A watch that takes neither shows no button.
+
+### Trails
+Finding a trail near here or anywhere, and taking it along on the watch. It opens over everything, because it is a job of its own: Apple's map fills the screen, a panel stands on it, and the cross leads back. Opened from Activities, from Routes, and from an empty list of routes.
+
+**The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it.
+
+**Three round buttons**, 46: the cross at the left; at the right, as one, where I am and the globe. The compass appears below them only while the map is turned.
+
+**The pill** between them says what can be done with the land in sight, and it is the search's progress:
+| Face | When |
+|---|---|
+| nothing | the land in sight was searched: at least 70 % of its middle square |
+| **Search here** | it was not. It never searches by itself while the map moves: that costs data |
+| **Zoom in**, not a button | more than 45 km across |
+| **Locating**, **Searching** with a bar and a cross | while it runs. The cross keeps what was found |
+
+**The panel** is a system sheet with three stops: the field alone (92), half the screen, all of it. The map works under the first two.
+- **Search a place** at its top: typing pulls it up and lists places as Apple's maps know them, those in sight first. Choosing one moves the map there and searches.
+- **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name). The map shows what the list shows.
+- **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, and how far away it is behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A bookmark marks one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
+- The list appears when the search is done; the lines on the map appear one by one. While it runs a list that sorts itself would move away under the finger.
+- "No trails here", "No results" (the chips leave none), "No connection", "No location" or "No answer" with Try again, "Location not allowed" with Settings.
+
+**A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
+- The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse**.
+- **Distance, Climb, Time.** Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
+- **There and back**, a switch that changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins.
+- How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
+
+Whose data it is stands at the end of the list and of a trail. No other hiking service is named as a source, and there are no ratings, photos or reviews.
+
+### The heights of a way
+For a trail and a route alike. The line of heights, 96 high and 2.5 wide, over a ground of 20 %, both coloured by how steep it is, up or down: easy to 6 %, steady to 12 %, hard to 20 %, very hard above. At least 50 m fill the height, so a flat way stays flat. Above it stands from the lowest to the highest place, "1,720 to 4,340 ft".
+
+**A finger on it** walks the way: the mark of the night's line under it, the dot on the map, the three figures say what lies behind it (Distance, Elevation, Time), and the line above how steep it is there, with an arrow up or down. It clicks as the night does, harder at every whole mile or kilometre. Letting go brings the whole back. VoiceOver: adjustable, "Height profile", *"2.1 mi, 4,120 ft"*, in steps of 2 %.
 
 ### Workouts
 Planned training, made here and sent to the watch as a route is. It stays on the iPhone and goes to the watch only. It is made in the app, or comes in as a FIT workout file opened in it or shared to it.
@@ -376,9 +411,11 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Recovery, Routes, Workouts, Earlier, No activities |
-| Routes | Add route, No routes, Delete, No route in this file, Not saved |
-| One route | Name, Distance, Ascent, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again |
+| Activities | Recovery, Find trails, Routes, Workouts, Earlier, No activities |
+| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
+| One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Save, Saved, Reverse |
+| Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
+| One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
 | One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
 | One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |
@@ -410,13 +447,14 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Activity ring | the same drawing code; the touch area is the outer ring only |
 | The rest of the day | own sheet over Today with two stops; a system sheet would cover the tab bar |
 | Map | MapKit with own route line; the mock-up's relief shows the wanted calm, not a source |
+| Map of trails | `MKMapView`, all lines in one `MKMultiPolyline` a look; the panel a system sheet with three stops that lets touches through |
 | Alarm time, switches, share | system wheel, `Toggle`, share sheet |
 | Abilities | one set per watch, a union for the person's day; views take the set, never the model |
 | Connecting | own page, Core Bluetooth behind it; iOS asks for permission and shows the code |
 | Widgets | WidgetKit, one extension; small and wide ones are drawn by us, round ones are iOS's `Gauge`; still pictures made ahead |
 | Buttons outside | `ControlWidget` with App Intents that run in the app |
 | On its way | ActivityKit, updated by the app |
-| Haptics | `Clicker` (Core Haptics) for the ring and the night, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
+| Haptics | `Clicker` (Core Haptics) for the ring, the night and the heights of a way, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
 
 ## Icon
 `icon/`: a disc with a round bite holding a small lit disc: the ring and its round window, and a planet with its moon. Flat layers for Icon Composer (`background`, `background-dark`, `layer-*`) and three 1024 pictures. iOS adds shape, edge light and shadow. Inside the app the mark appears only on the connecting pages and as the small sync glyph. `node icon/render.mjs` draws the pictures again.

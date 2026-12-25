@@ -6,6 +6,7 @@ import Foundation
 import Observation
 import Outland
 import ScreenData
+import Trails
 import UIKit
 import WatchLink
 import WatchStore
@@ -50,6 +51,7 @@ final class LinkModel {
     let workouts: ShelfModel<SavedWorkout>
     /// The routes on Outland's map.
     let mapRoutes: MapRoutes
+    let trails: TrailsModel
     let faces: FacesModel
 
     @ObservationIgnored private let radio: WatchRadio
@@ -100,6 +102,8 @@ final class LinkModel {
             journal.note($0, $1)
         }
         mapRoutes = MapRoutes(apps: apps, library: routes)
+        let trailTiles = URL.cachesDirectory.appending(path: "trails", directoryHint: .isDirectory)
+        trails = TrailsModel(source: TrailFinder(keeping: trailTiles), spot: PhoneSpot.read) { journal.note($0, $1) }
         workouts = ShelfModel(shelf: Shelf(folder: kept("workouts")), link: radio, files: kind.workouts) {
             journal.note($0, $1)
         }
@@ -338,6 +342,8 @@ final class LinkModel {
             Ringer.shared.stop(by: .watch)
         case .event(.ready):
             isFirstPairing = false
+            // Someone is looking: then a short gap counts, too.
+            if UIApplication.shared.applicationState == .active { Task { await syncNow() } }
             apps.watchIsReady()
             routes.watchIsReady()
             workouts.watchIsReady()

@@ -27,6 +27,16 @@ struct SyncPaceTests {
         #expect(answers == [true, false])
     }
 
+    /// Coming and going for an hour, every two minutes.
+    @Test func doesNotStartOverAfterEveryShortGap() {
+        var last = start, syncs = 0
+        for minute in stride(from: 2.0, through: 60, by: 2) where SyncPace.isDue(afterGap: last, now: start + minute * 60) {
+            (last, syncs) = (start + minute * 60, syncs + 1)
+        }
+        #expect(syncs == 6)
+        #expect(SyncPace.isDue(afterGap: nil, now: start) && SyncPace.isDue(afterGap: start, now: start - 60))
+    }
+
     @Test func aClockSetBackDoesNotStopIt() {
         var pace = SyncPace()
         let isDue = pace.isDue(last: start, now: start - 86400)

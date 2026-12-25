@@ -18,7 +18,7 @@ struct SampleTests {
         #expect(ring.range?.lowerBound == m - 29 * 1440)
         #expect(ring.doing(at: m + 600) == .hiking)
         #expect(ring.stage(at: m + 200) != nil)
-        #expect(ring.sunEdge(at: m + 458)?.isRise == true)
+        #expect(ring.sunEdge(at: m + 447)?.isRise == true)
         let sheet = try #require(ring.daySoFar(at: m + 970))
         #expect((25_000...32_000).contains(sheet.steps))
         #expect((2800...3700).contains(sheet.calories ?? 0))
