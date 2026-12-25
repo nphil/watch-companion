@@ -61,6 +61,9 @@ targets:
       # Written by face.mjs of the notes repository, see Packages/Faces/README.md.
       - path: Resources/Faces
         buildPhase: resources
+      # Written by tools/make_numerals.py.
+      - path: Resources/Clocks
+        buildPhase: resources
       - path: Resources/Licences
         buildPhase: resources
       - path: Resources/Sounds
@@ -240,6 +243,10 @@ targets:
       - path: Widgets
         excludes:
           - Info.plist
+      - path: App/Look/Look.swift
+      - path: App/Look/Theme.swift
+      - path: App/Look/Themes.swift
+      - path: App/Look/Motif.swift
       - path: App/Screens/Kit/Palette.swift
       - path: App/Screens/Kit/Type.swift
       - path: App/Screens/Kit/Glyphs.swift

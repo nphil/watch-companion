@@ -50,7 +50,7 @@ struct ConnectView: View {
         }
         .padding(.horizontal, 24).padding(.top, 44).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.ground)
+        .background { Ground() }
         .overlay(alignment: .top) { corners(step) }
         .animation(.page, value: step).animation(.page, value: takesLong)
         .sensoryFeedback(trigger: step) { $1 == .connected ? .success : nil }

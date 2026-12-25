@@ -26,7 +26,7 @@ struct RecordsView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
         }
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("Records")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

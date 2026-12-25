@@ -31,7 +31,7 @@ struct AppsView: View {
     private var overview: some View {
         ScrollView { sections }
             .fadesUnderBar()
-            .background(Color.ground)
+            .background { Ground() }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await pull() }
             .navigationDestination(for: AppsPlace.self) { place in destination(place) }

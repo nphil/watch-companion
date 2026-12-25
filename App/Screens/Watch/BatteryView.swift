@@ -38,7 +38,7 @@ struct BatteryView: View {
             .padding(.bottom, 24)
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("Battery").navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: held.map { Clock.day(of: $0) })
         .settles("battery")

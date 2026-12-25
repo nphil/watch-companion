@@ -12,7 +12,7 @@ struct FacesView: View {
     var body: some View {
         ScrollView { groups }
             .fadesUnderBar()
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle("Faces").navigationBarTitleDisplayMode(.inline)
             .modifier(FeedsFaces(book: book))
             .settles("faces", when: drawn.count >= 5)

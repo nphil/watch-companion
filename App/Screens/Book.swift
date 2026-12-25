@@ -85,6 +85,8 @@ final class Book {
     }
     private let weather = USWeather(keeping: .cachesDirectory.appending(path: "weather", directoryHint: .isDirectory),
                                     fetch: WeatherWeb.fetch)
+    /// The clock and the colours are being chosen, over Today.
+    var isChoosingLook = false
     /// The trail finder is open, over the place in front.
     var isFindingTrails = false
 

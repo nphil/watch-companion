@@ -23,7 +23,7 @@ struct HistoryView: View {
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("History").navigationBarTitleDisplayMode(.inline)
         .modifier(Answer(text: Binding { history.answer } set: { history.answer = $0 }))
         .fileImporter(isPresented: $isPicking, allowedContentTypes: Self.types(support)) { result in

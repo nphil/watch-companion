@@ -25,7 +25,7 @@ struct AppPageView: View {
             .task { await showAsked(reader) }
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Delete \(app?.name ?? "")?", isPresented: $asksToDelete, titleVisibility: .visible) {
             Button("Delete app", role: .destructive) { delete(app) }

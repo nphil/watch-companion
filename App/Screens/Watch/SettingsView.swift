@@ -22,7 +22,7 @@ struct SettingsView: View {
         let waits: [Bool] = [book.watch.isConnected, model.isLoaded]
         shape(page)
             .fadesUnderBar()
-            .background(Color.ground)
+            .background { Ground() }
             .modifier(SettingsBar(items: page?.links ?? [], open: open))
             .navigationTitle(shown)
             .navigationBarTitleDisplayMode(.inline)
@@ -619,7 +619,7 @@ struct ChoicesView: View {
             if let choices { list(choices) }
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle(shown)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(Answer(text: $answer))

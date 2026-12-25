@@ -16,7 +16,7 @@ struct RoutesView: View {
     var body: some View {
         @Bindable var model: ShelfModel<SavedRoute> = book.routes
         content
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle("Routes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { adding }

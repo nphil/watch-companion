@@ -50,7 +50,7 @@ struct WatchView: View {
     private var overview: some View {
         ScrollView { sections }
             .fadesUnderBar()
-            .background(Color.ground)
+            .background { Ground() }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await pull() }
             .modifier(Answer(text: $answer))
@@ -129,6 +129,11 @@ struct WatchView: View {
         }
     }
 
+    private var lookRow: some View {
+        let clock: String = (ClockFace(rawValue: Look.shared.choice.clock) ?? .atelier).name
+        return Button { book.isChoosingLook = true } label: { Row("paintpalette", "Look", clock, isLink: true) }
+    }
+
     @ViewBuilder
     private var softwareCard: some View {
         if let software: String = book.watch.software {
@@ -138,6 +143,7 @@ struct WatchView: View {
 
     private var lastCard: some View {
         Card {
+            lookRow
             Button { path.append(.test) } label: { Row("checklist", "Test", "", isLink: true) }
             removeButton
         }

@@ -73,6 +73,7 @@ struct RootView: View {
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: book.workouts.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: HistoryModel.shared.isAsked, initial: true) { if $1 { place = .watch } }
+        .onChange(of: book.isChoosingLook) { if $1 { place = .today } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
     }
 

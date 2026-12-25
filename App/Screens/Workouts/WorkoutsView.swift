@@ -11,7 +11,7 @@ struct WorkoutsView: View {
     var body: some View {
         @Bindable var model: ShelfModel<SavedWorkout> = book.workouts
         content
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle("Workouts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { adding }

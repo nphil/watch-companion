@@ -379,7 +379,7 @@ private struct WarningPage: View {
                 Text(warning.text).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled).padding(20)
             }
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle(warning.title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

@@ -28,7 +28,7 @@ struct TestView: View {
             }
             .listRowBackground(Color.panel)
         }
-        .scrollContentBackground(.hidden).background(Color.ground)
+        .scrollContentBackground(.hidden).background { Ground() }
         .task(id: link.dataVersion) {
             readings = await link.read { try Readings($0) }
             files = (await link.read { try $0.fileURLs() } ?? []) + WatchFaults(folder: .applicationSupportDirectory).files

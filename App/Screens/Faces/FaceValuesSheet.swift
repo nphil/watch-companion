@@ -20,7 +20,7 @@ struct FaceValuesSheet: View {
                     if let chosen, Show.asked.page != "facehome" { reader.scrollTo(chosen, anchor: .center) }
                 }
         }
-        .background(Color.ground)
+        .background { Ground() }
         .task { await book.readHomeValues() }
         .task(id: order.data) {
             let words: [String] = Array(Set(design.slots.flatMap(\.values)))

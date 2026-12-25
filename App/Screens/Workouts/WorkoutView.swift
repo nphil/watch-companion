@@ -32,7 +32,7 @@ struct WorkoutView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
-        .background(Color.ground)
+        .background { Ground() }
         .fadesUnderBar()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { more }

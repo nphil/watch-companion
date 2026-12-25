@@ -1,7 +1,7 @@
 import ScreenData
 import SwiftUI
 
-/// The first page: the day as a ring, its three measures, and the rest of the day in a sheet.
+/// The first page: the clock with the hours behind it, its three measures, and the rest of the day in a sheet.
 struct TodayView: View {
     var book: Book
     /// A widget asked for the ring or for last night.
@@ -9,6 +9,9 @@ struct TodayView: View {
     @State private var model = TodayModel(clock: DisplayClock())
     @State private var lift = SheetLift()
     @State private var opened: DayPage?
+    /// While a look is chosen the page shows the theme that was touched, light or dark.
+    @State private var scheme: ColorScheme?
+    @Environment(\.colorScheme) private var current
 
     var body: some View {
         NavigationStack {
@@ -18,7 +21,6 @@ struct TodayView: View {
                       bottom: safe.bottom)
                     .ignoresSafeArea()
             }
-            .background(Color.ground)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $opened) { page in
                 switch page {
@@ -26,6 +28,15 @@ struct TodayView: View {
                 case .training: TrainingView(book: book)
                 }
             }
+        }
+        .environment(\.colorScheme, scheme ?? current)
+        .sheet(isPresented: Bindable(book).isChoosingLook, onDismiss: { withAnimation { scheme = nil } }) {
+            LookSheet(scheme: $scheme)
+                .environment(\.colorScheme, scheme ?? current)
+                .presentationDetents([.height(238)])
+                .presentationBackgroundInteraction(.enabled)
+                .presentationDragIndicator(.visible)
+                .presentationBackground { Color.panel }
         }
         .task(id: book.edition) { await model.load(book) }
         .task(id: Clock.day(of: model.time.told)) { await model.reachBack(book) }
@@ -49,20 +60,22 @@ struct TodayView: View {
     }
 
     private func board(size: CGSize, top: CGFloat, bottom: CGFloat) -> some View {
-        let layout = RingLayout(size: min(size.width - 24, 0.48 * size.height).rounded())
-        let isSmall = size.height <= 700
-        let buttons = top + 78 + layout.size
+        let place = ClockPlace(width: size.width, height: size.height, top: top)
+        let buttons = place.bottom + 14
+        let clock = CGRect(x: place.x - place.size / 2, y: place.y - place.size / 2, width: place.size, height: place.size)
         return ZStack(alignment: .top) {
-            Color.ground
-            TodayHeader(book: book, model: model).padding(.horizontal, 16).offset(y: top)
-            VStack(spacing: 18) {
-                RingView(model: model, layout: layout, words: book.words, news: news, isSmall: isSmall)
-                    .accessibilityElement(children: .contain)
-                    .overlay { RingSpeech(book: book, model: model, news: news).allowsHitTesting(false) }
-                MeasureButtons(model: model)
+            Ground(clock: clock, foot: buttons + 46 + 40)
+            TodayHeader(book: book, model: model).padding(.leading, 16).padding(.trailing, place.window * 2 + 28).offset(y: top)
+            ZStack(alignment: .top) {
+                TimelineView(.everyMinute) { _ in
+                    ClockView(model: model, size: place.size, words: book.words, now: book.now, isRunning: !book.isSample, news: news,
+                              held: { book.isChoosingLook = true })
+                }
+                .overlay { RingSpeech(book: book, model: model, news: news).allowsHitTesting(false) }
+                .position(x: place.x, y: place.y)
+                ValueWindow(model: model, radius: place.window, words: book.words).position(x: place.windowX, y: place.windowY)
+                MeasureButtons(model: model).offset(y: buttons)
             }
-            .frame(maxWidth: .infinity)
-            .offset(y: top + 60)
             .modifier(BehindSheet(lift: lift))
             DaySheet(book: book, model: model, lift: lift, opened: $opened, bottom: bottom)
                 .frame(height: max(size.height - top - 56, 0))
@@ -98,6 +111,7 @@ struct TodayView: View {
             Show.settled()
         case "sleep", "sleepnap", "sleepscore", "sleepstrips", "sleephrv", "sleepregular", "sleepmonth": opened = .sleep
         case "training": opened = .training
+        case "look": book.isChoosingLook = true
         default: break
         }
     }
@@ -106,6 +120,7 @@ struct TodayView: View {
 private struct TodayHeader: View {
     var book: Book
     var model: TodayModel
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let time = model.time, watch = book.watch
@@ -124,16 +139,17 @@ private struct TodayHeader: View {
                 Image(.watchOff).resizable().frame(width: 20, height: 20).foregroundStyle(Color.ink2)
                     .accessibilityLabel("Not connected")
             }
-            Spacer(minLength: 0)
+            // Beside the day: the clock's round window stands at the right.
             if model.ring.range != nil && !time.isLive {
                 Button { time.go(to: time.range.upperBound) } label: {
-                    Text(watch.isConnected ? "Now" : "Latest").font(.system(.callout, weight: .semibold))
-                        .foregroundStyle(Color.accentInk).padding(.horizontal, 18).frame(minHeight: 36)
-                        .background(Color.accent, in: .capsule).padding(.vertical, 4).contentShape(.rect)
+                    Text(watch.isConnected ? "Now" : "Latest").font(.system(.subheadline, weight: .semibold))
+                        .foregroundStyle(Look.shared.theme(scheme).sparkInk).padding(.horizontal, 16).frame(minHeight: 36)
+                        .background(Color.spark, in: .capsule).padding(.vertical, 4).contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
             }
+            Spacer(minLength: 0)
         }
         .frame(height: 52).fixedPlaceSize()
         .animation(.settle, value: time.isLive)

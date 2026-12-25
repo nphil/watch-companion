@@ -132,7 +132,7 @@ struct AddMapView: View {
         let found: [OfferedMap]? = book.apps.catalogs[catalog]?.search(search)
         ScrollView { content(found) }
             .fadesUnderBar()
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle("Add map")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")

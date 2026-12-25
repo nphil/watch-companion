@@ -30,7 +30,7 @@ struct RouteView: View {
             }
             .fadesUnderBar()
         }
-        .background(Color.ground)
+        .background { Ground() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { more }
         .modifier(Answer(text: $model.answer))

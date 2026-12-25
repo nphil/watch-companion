@@ -26,7 +26,7 @@ struct FaceView: View {
             ScrollView { content(glass) }.scrollPosition($position)
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle(design.name).navigationBarTitleDisplayMode(.inline)
         .modifier(FeedsFaces(book: book))
         .sheet(isPresented: $isChoosing) { values }

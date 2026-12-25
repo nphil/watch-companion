@@ -2,29 +2,37 @@ import ScreenData
 import SwiftUI
 import UIKit
 
-/// The colours of the design, dark and light (design/tokens.css).
+/// The colours of the design, out of the themes in use (`Look`).
 extension Color {
-    static let ground = Color(0xFAF4ED, 0x191724)
-    static let panel = Color(0xFFFCF8, 0x23202F)
-    static let raised = Color(0xF3EAE3, 0x2E2A3D)
-    static let well = Color(0xEFE6DF, 0x121019)
-    static let edge = Color(0x49375A, 0xFFFFFF, 0.10, 0.09)
-    static let hair = Color(0x49375A, 0xFFFFFF, 0.11, 0.085)
-    static let ink = Color(0x1F1A2A, 0xF2EFF6)
-    static let ink2 = Color(0x575068, 0xB9B4C8)
-    static let ink3 = Color(0x6A627C, 0x9D98B0)
-    static let accent = Color(0x6B5794, 0xA79BF5)
-    static let accentInk = Color(0xFFFFFF, 0x17131F)
-    static let heart = Color(0xB4506C, 0xEB6F92)
-    static let energy = Color(0x2F7C93, 0x9CCFD8)
-    static let energyFill = Color(0xC3D8DC, 0x24344A)
-    static let stress = Color(0xB5603F, 0xF0A98C)
-    static let sun = Color(0xB06A0C, 0xF6C177)
-    static let bad = Color(0xA8435F, 0xEB6F92)
+    private static func look(_ role: Theme.Role) -> Color { Look.shared.color(role) }
+
+    static var ground: Color { look(.ground) }
+    static var panel: Color { look(.panel) }
+    static var raised: Color { look(.raised) }
+    static var well: Color { look(.well) }
+    static var ink: Color { look(.ink) }
+    static var ink2: Color { look(.ink2) }
+    static var ink3: Color { look(.ink3) }
+    static var accent: Color { look(.accent) }
+    static var accentInk: Color { look(.accentInk) }
+    /// The loudest one, for a hand or a mark.
+    static var spark: Color { look(.spark) }
+    static var heart: Color { look(.heart) }
+    static var energy: Color { look(.energy) }
+    static var energyFill: Color { look(.energyFill) }
+    static var stress: Color { look(.stress) }
+    static var sun: Color { look(.sun) }
+    static var bad: Color { look(.bad) }
+    static var route: Color { look(.route) }
+    static var routeEdge: Color { look(.routeEdge) }
+    static var edge: Color { line(0.1, 0.09) }
+    static var hair: Color { line(0.11, 0.085) }
     /// Drawn where nothing was read, and the lines values stand on.
-    static let faint = Color(0x49375A, 0xFFFFFF, 0.22, 0.16)
-    static let route = Color(0xA8435F, 0xF6C177)
-    static let routeEdge = Color(0xFFFCF8, 0x191724)
+    static var faint: Color { line(0.22, 0.16) }
+
+    private static func line(_ light: Double, _ dark: Double) -> Color {
+        Color(Look.shared.light.hex(.line), Look.shared.dark.hex(.line), light, dark)
+    }
 
     init(_ light: UInt32, _ dark: UInt32, _ lightAlpha: Double = 1, _ darkAlpha: Double = 1) {
         func color(_ hex: UInt32, _ alpha: Double) -> UIColor {
@@ -36,19 +44,18 @@ extension Color {
     }
 
     /// How hard something was. The first also for what stands beside the chosen one.
-    static let quiet = Color(0x9281B7, 0x776C98)
-    static let steady = Color(0x8163B4, 0xC4A7E7)
-    static let hard = Color(0xC87650, 0xF0A98C)
+    static var quiet: Color { look(.quiet) }
+    static var steady: Color { look(.steady) }
+    static var hard: Color { look(.hard) }
 
-    /// The stages of a night: they stand between blue and lilac, away from the accent. The second pair is for increased
-    /// contrast.
-    static let awake = stage(0xC87650, 0xF5B48C, 0xA6552F, 0xFFCBA9)
-    static let lightSleep = stage(0x6975D6, 0x7F8CF6, 0x4A56BA, 0xA3ACFF)
-    static let dreaming = stage(0x9C7BD4, 0xCDC0FA, 0x7A55BC, 0xE4DBFF)
-    static let deepSleep = stage(0x2F4BB4, 0x4C6EF0, 0x1E3592, 0x7490FF)
+    /// The stages of a night, stronger for increased contrast.
+    static var awake: Color { stage(.awake, .awakeStrong) }
+    static var lightSleep: Color { stage(.light, .lightStrong) }
+    static var dreaming: Color { stage(.dreaming, .dreamingStrong) }
+    static var deepSleep: Color { stage(.deep, .deepStrong) }
 
-    private static func stage(_ light: UInt32, _ dark: UInt32, _ strongLight: UInt32, _ strongDark: UInt32) -> Color {
-        let usual = UIColor(Color(light, dark)), strong = UIColor(Color(strongLight, strongDark))
+    private static func stage(_ usual: Theme.Role, _ strong: Theme.Role) -> Color {
+        let usual = UIColor(look(usual)), strong = UIColor(look(strong))
         return Color(uiColor: UIColor { traits in
             (traits.accessibilityContrast == .high ? strong : usual).resolvedColor(with: traits)
         })

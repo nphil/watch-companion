@@ -100,7 +100,7 @@ struct NoticeTrialView: View {
             }
             .listRowBackground(Color.panel)
         }
-        .scrollContentBackground(.hidden).background(Color.ground)
+        .scrollContentBackground(.hidden).background { Ground() }
         .animation(.snappy, value: trial.isDone)
         .navigationTitle("Notifications").navigationBarTitleDisplayMode(.inline)
         .settles("notices")

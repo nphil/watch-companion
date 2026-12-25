@@ -30,11 +30,13 @@ struct GlanceProvider: TimelineProvider {
     func placeholder(in context: Context) -> GlanceEntry { .example(at: .now) }
 
     func getSnapshot(in context: Context, completion: @escaping (GlanceEntry) -> Void) {
+        Look.shared.reload()
         let kept = GlanceStore.read()
         completion(kept == nil && context.isPreview ? .example(at: .now) : GlanceEntry(kept, at: .now))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GlanceEntry>) -> Void) {
+        Look.shared.reload()
         let first = GlanceEntry(GlanceStore.read(), at: .now)
         guard let glance = first.glance else { return completion(Timeline(entries: [first], policy: .never)) }
         let entries = glance.moments(kind, from: first.now).map { minute in

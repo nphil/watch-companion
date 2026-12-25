@@ -53,7 +53,7 @@ struct ActivitiesView: View {
                 .fadesUnderBar()
                 .refreshable { answer = await book.sync().words }
             }
-            .background(Color.ground)
+            .background { Ground() }
             .modifier(Answer(text: $answer))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Place.self) { destination($0) }

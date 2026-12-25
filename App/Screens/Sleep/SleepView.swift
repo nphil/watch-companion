@@ -33,7 +33,7 @@ struct SleepView: View {
             .task(id: page != nil) { show(reader) }
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("Sleep").navigationBarTitleDisplayMode(.inline)
         .task(id: book.edition) { await load() }
         .task(id: Request(day: chosen, reads: reads)) { await loadNight() }

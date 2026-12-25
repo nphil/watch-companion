@@ -17,11 +17,10 @@ final class RingTime {
     private(set) var shown = 0.0
     /// The moment to tell about: five minutes apart, or exactly the newest reading.
     private(set) var told = 0.0
-    /// `shown` when a piece of the ring last had to show another day: all that pieces need, without following every frame.
-    private(set) var turned = 0.0
-    @ObservationIgnored private var step = 0
     private(set) var range = 0.0...0.0
     private(set) var isResting = true
+    /// Somebody turns it, or it glides to where they want it: the clock's hands are out of the way meanwhile.
+    private(set) var isTurning = false
 
     /// On the newest reading. It stays there when newer ones come.
     var isLive: Bool { told >= range.upperBound }
@@ -47,7 +46,7 @@ final class RingTime {
         if jumps || follows && new.upperBound - shown > 7 * 1440 {
             stop()
             place(new.upperBound)
-            isResting = true
+            settle()
         } else if follows {
             move(to: new.upperBound)
         } else if isResting, shown > new.upperBound || shown < new.lowerBound {
@@ -72,6 +71,7 @@ final class RingTime {
 
     /// Follows the finger one to one; past an end it gives less and less.
     func pull(by minutes: Double) {
+        isTurning = true
         pulled += minutes
         let end = min(max(pulled, range.lowerBound), range.upperBound)
         place(pulled == end ? pulled : end + Glide.rubber(pulled - end))
@@ -83,6 +83,7 @@ final class RingTime {
 
     func go(to target: Double) {
         takeInHand()
+        isTurning = true
         move(to: target)
     }
 
@@ -91,21 +92,21 @@ final class RingTime {
         run(Glide(from: shown, to: target, response: abs(target - shown) > 700 ? 0.56 : 0.38))
     }
 
-    func rest() { if glide == nil { isResting = true } }
-
     // MARK: Frames
 
     private func run(_ new: Glide) {
         stop()
         guard !isStill else {
             place(new.target)
-            return isResting = true
+            return settle()
         }
         glide = new
         isResting = false
         began = clock.now
         clock.start { [weak self] in self?.frame(at: $0) }
     }
+
+    private func settle() { (isResting, isTurning) = (true, false) }
 
     private func stop() {
         clock.stop()
@@ -118,7 +119,7 @@ final class RingTime {
         if glide.isOver(at: passed) {
             stop()
             place(glide.target)
-            isResting = true
+            settle()
         } else {
             place(glide.place(at: passed))
         }
@@ -132,8 +133,6 @@ final class RingTime {
         let now = minute >= range.upperBound - 0.5 ? range.upperBound
             : max((minute / RingTime.telling).rounded(.down) * RingTime.telling, range.lowerBound)
         if now != told { told = now }
-        let new = RingLayout.step(shown: minute)
-        if new != step { (step, turned) = (new, minute) }
     }
 
     private static let telling = 5.0

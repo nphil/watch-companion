@@ -17,7 +17,7 @@ struct TrainingView: View {
         }
         .defaultScrollAnchor(Show.asked.page == "training" && Show.asked.value == 1 ? .bottom : nil)
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("Training").navigationBarTitleDisplayMode(.inline)
         .settles("training", when: page != nil)
         .task(id: book.edition) {

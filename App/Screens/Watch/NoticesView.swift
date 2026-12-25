@@ -25,7 +25,7 @@ struct NoticesView: View {
             .animation(.settle, value: notices.isPending)
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .modifier(Answer(text: Binding { notices.problem } set: { notices.problem = $0 }))
         .navigationTitle("iPhone notifications").navigationBarTitleDisplayMode(.inline)
         .task(id: book.watch.isConnected) { if !book.isSample { await notices.settle() } }
@@ -202,7 +202,7 @@ struct NoticeLogView: View {
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .modifier(Answer(text: $answer))
         .navigationTitle("Notifications").navigationBarTitleDisplayMode(.inline)
         .settles("noticelog")

@@ -17,7 +17,7 @@ struct ActivityLogView: View {
 
     var body: some View {
         content
-            .background(Color.ground)
+            .background { Ground() }
             .navigationTitle("All activities")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)

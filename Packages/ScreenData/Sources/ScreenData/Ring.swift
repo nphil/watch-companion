@@ -162,6 +162,11 @@ public struct Ring: Equatable, Sendable {
 
     public func value(_ measure: Measure, at minute: Double) -> Float? {
         if let range, minute > range.upperBound - 5, let value = newest[measure] { return value }
+        return reading(measure, at: minute)
+    }
+
+    /// What was read in the five minutes around a moment.
+    func reading(_ measure: Measure, at minute: Double) -> Float? {
         guard let (week, index) = slot(minute) else { return nil }
         let value = week.values(measure)[index]
         return value.isNaN ? nil : value

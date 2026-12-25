@@ -41,7 +41,7 @@ struct ActivityView: View {
             }
             .fadesUnderBar()
         }
-        .background(Color.ground)
+        .background { Ground() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { more }
         .task {

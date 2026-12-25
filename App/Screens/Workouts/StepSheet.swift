@@ -23,7 +23,7 @@ struct StepSheet: View {
         NavigationStack {
             Form { rows.listRowBackground(Color.panel) }
                 .scrollContentBackground(.hidden)
-                .background(Color.ground)
+                .background { Ground() }
                 .navigationTitle("Step").navigationBarTitleDisplayMode(.inline)
                 .toolbar { buttons }
         }

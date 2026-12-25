@@ -19,7 +19,7 @@ struct SourceView: View {
             if let source { content(source) }
         }
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle(source?.name ?? "")
         .navigationBarTitleDisplayMode(.large)
         .settles("source", when: source != nil)

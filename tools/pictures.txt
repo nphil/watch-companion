@@ -4,6 +4,17 @@
 today-dark -sample normal -page today
 today-light -sample normal -page today look=light
 today-contrast -sample normal -page today contrast=high
+clock-atelier -sample normal -page today -look atelier,porcelain,ember
+clock-studio -sample normal -page today -look studio,terracotta,ember look=light
+clock-field -sample normal -page today -look field,bluesky,racing
+clock-roma -sample normal -page today.640 -look roma,wine,oxblood
+clock-deco -sample normal -page today -look deco,seventies,brass look=light
+clock-diver -sample normal -page today -look diver,lagoon,dive
+clock-pop -sample normal -page today -look pop,butter,confetti look=light
+clock-disco -sample normal -page today -look disco,flamingo,neon
+clock-wheel -sample normal -page today -look wheel,matcha,aurora look=light
+look-dark -sample normal -page look -look studio,sorbet,jazz
+look-light -sample normal -page look -look atelier,sorbet,jazz look=light
 up-dark -sample normal -page up
 up-light -sample normal -page up look=light
 sleep-dark -sample normal -page sleep

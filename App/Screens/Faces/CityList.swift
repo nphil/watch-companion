@@ -22,7 +22,7 @@ struct CityList: View {
         }
         .scrollContentBackground(.hidden)
         .fadesUnderBar()
-        .background(Color.ground)
+        .background { Ground() }
         .navigationTitle("City").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
     }

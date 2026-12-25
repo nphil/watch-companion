@@ -26,7 +26,7 @@ struct LogsView: View {
             }
             .listRowBackground(Color.panel)
         }
-        .scrollContentBackground(.hidden).background(Color.ground)
+        .scrollContentBackground(.hidden).background { Ground() }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Logs").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
