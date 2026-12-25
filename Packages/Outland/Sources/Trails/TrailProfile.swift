@@ -5,12 +5,13 @@ import Foundation
 public enum TrailGrade: String, Codable, CaseIterable, Sendable {
     case easy, moderate, hard, veryHard
 
-    /// The rule of the U.S. National Park Service at Shenandoah: the root of twice the climb in feet times the miles.
+    /// The rule of the U.S. National Park Service at Shenandoah: the root of twice the climb in feet times the miles. What it
+    /// calls moderate and moderately strenuous is one here.
     init(metres: Double, up: Double) {
         self = switch (2 * up * 3.28084 * metres / 1609.344).squareRoot() {
         case ..<50: .easy
-        case ..<100: .moderate
-        case ..<150: .hard
+        case ..<150: .moderate
+        case ..<200: .hard
         default: .veryHard
         }
     }

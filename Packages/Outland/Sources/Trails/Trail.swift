@@ -76,16 +76,28 @@ public struct Trail: Identifiable, Sendable {
     public let box: TrailRegion
     /// The whole line.
     let way: [MapPlace]
+    /// A ring: any of its places can be the first.
+    let isRing: Bool
 
     public var start: MapPlace { line[0] }
 
     /// `way`: two points at least.
     public init(id: String, name: String, kind: Kind = .path, way: [MapPlace], isLoop: Bool = false, isOpenEnded: Bool = false) {
+        self.init(id: id, name: name, kind: kind, way: way, isLoop: isLoop, isOpenEnded: isOpenEnded, isRing: false)
+    }
+
+    init(id: String, name: String, kind: Kind, way: [MapPlace], isLoop: Bool, isOpenEnded: Bool, isRing: Bool) {
         precondition(way.count > 1, "a trail is a line")
         (self.id, self.name, self.kind, self.way, self.isLoop, self.isOpenEnded) = (id, name, kind, way, isLoop, isOpenEnded)
+        self.isRing = isRing
         metres = way.distances().last ?? 0
         line = Self.thinned(way)
         box = TrailRegion(around: way)
+    }
+
+    /// The same trail with another line, or another id.
+    func with(id: String? = nil, way: [MapPlace]? = nil) -> Trail {
+        Trail(id: id ?? self.id, name: name, kind: kind, way: way ?? self.way, isLoop: isLoop, isOpenEnded: isOpenEnded, isRing: isRing)
     }
 
     /// The 80 points that matter most: again and again the line is split where it strays farthest from the straight one.
@@ -112,11 +124,11 @@ public struct Trail: Identifiable, Sendable {
     }
 }
 
-/// Two are the same when they would look the same in a list and on a map: nobody compares their points for that.
+/// Two are the same when they would look the same in a list and on a map: nobody compares all their points for that.
 extension Trail: Hashable {
     public static func == (one: Trail, other: Trail) -> Bool {
         one.id == other.id && one.name == other.name && one.kind == other.kind && one.metres == other.metres
-            && one.isLoop == other.isLoop && one.isOpenEnded == other.isOpenEnded
+            && one.isLoop == other.isLoop && one.isOpenEnded == other.isOpenEnded && one.start == other.start
     }
 
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }

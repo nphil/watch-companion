@@ -147,3 +147,59 @@ struct NamedWays: Sendable {
         return name.contains("golf") || name.contains("cart path")
     }
 }
+
+/// All ways on one tile that somebody on foot may take, and the car parks: for what the names leave out.
+struct AllWays: Sendable {
+    struct Way: Sendable {
+        /// How little a hiker likes to walk there: 1, gladly.
+        var dislike: Double
+        var isRoad: Bool
+        var line: [Point]
+    }
+
+    private(set) var ways: [Way] = []
+    private(set) var parking: [Point] = []
+
+    private static let wanted: [String: Set<String>] = ["transportation": ["class", "subclass", "access"], "poi": ["class"]]
+
+    init?(_ bytes: [UInt8], tile: Tile) {
+        guard let map = VectorTile(bytes, wanted: Self.wanted, edge: OpenMap.edge) else { return nil }
+        let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge, whole = Rectangle(z: tile.z, x: 0, y: 0, width: 1, height: 1)
+        for way in map["transportation"] where way["access"] != "no" {
+            guard case .lines(let lines) = way.shape else { continue }
+            let (dislike, isRoad): (Double, Bool)
+            switch way["class"] {
+            case "path" where way["subclass"] != "corridor" && way["subclass"] != "platform": (dislike, isRoad) = (1, false)
+            case "track": (dislike, isRoad) = (1.05, false)
+            case "service", "minor": (dislike, isRoad) = (1.2, true)
+            case "tertiary": (dislike, isRoad) = (1.4, true)
+            case "secondary", "primary": (dislike, isRoad) = (2, true)
+            default: continue
+            }
+            for part in lines.flatMap({ cut($0, into: whole, edge: OpenMap.edge).flatMap(\.pieces) }) {
+                ways.append(Way(dislike: dislike, isRoad: isRoad, line: part.map { corner + $0 }))
+            }
+        }
+        for place in map["poi"] where place["class"] == "parking" {
+            guard case .places(let points) = place.shape else { continue }
+            parking += points.map { corner + $0 }
+        }
+    }
+
+    /// Units from a point to the nearest car park or road; a car park is worth 50 more.
+    func arrival(at point: Point) -> Double {
+        let parked = (parking.map { ($0 - point).length }.min() ?? .infinity) - 50
+        return ways.reduce(parked) { near, way in way.isRoad ? min(near, way.line.distance(to: point)) : near }
+    }
+}
+
+extension [Point] {
+    /// Units from the line to a point.
+    func distance(to point: Point) -> Double {
+        zip(self, dropFirst()).reduce(.infinity) { near, segment in
+            let from = segment.0, along = segment.1 - from, square = (along * along).sum()
+            let share = square > 0 ? Swift.min(Swift.max(((point - from) * along).sum() / square, 0), 1) : 0
+            return Swift.min(near, (from + along * share - point).length)
+        }
+    }
+}
