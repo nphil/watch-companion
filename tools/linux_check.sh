@@ -22,7 +22,7 @@ done
     > build.log 2>&1 || { cat build.log; exit 1; }
 set -- -I . -I "$build/debug/Modules"
 for map in "$build"/checkouts/*/Sources/C*/include/module.modulemap \
-    "$build"/checkouts/GRDB.swift/Sources/GRDBSQLite/module.modulemap; do
+    "$build"/checkouts/GRDB.swift/Sources/GRDBSQLite/module.modulemap "$root/Packages/Zip/Sources/CZlib/module.modulemap"; do
     set -- "$@" -Xcc -fmodule-map-file="$map"
 done
 # What the screens show, and each brand's modules.
@@ -34,11 +34,17 @@ source Glance Glance
 source Faces Faces
 source GarminLink Garmin -package-name garmin
 source GarminFiles Garmin -package-name garmin
+source GarminHistory Garmin -package-name garmin
 echo 'import Foundation
 extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") }
     static var cachesDirectory: URL { URL(filePath: "/tmp") }
+    static var documentsDirectory: URL { URL(filePath: "/tmp") }
     func startAccessingSecurityScopedResource() -> Bool { false }
-    func stopAccessingSecurityScopedResource() {} }' > linux.swift
+    func stopAccessingSecurityScopedResource() {} }
+class NSFileCoordinator { struct ReadingOptions: OptionSet { let rawValue: Int; static let forUploading = ReadingOptions(rawValue: 8) }
+    func coordinate(readingItemAt url: URL, options: ReadingOptions, error: inout NSError?, byAccessor read: (URL) -> Void) {} }
+extension URLResourceKey { static var addedToDirectoryDateKey: URLResourceKey { .creationDateKey } }
+extension URLResourceValues { var addedToDirectoryDate: Date? { creationDate } }' > linux.swift
 # shellcheck disable=SC2086
 "$swiftc" -emit-sil -wmo -o /dev/null -module-name App -swift-version 6 -strict-concurrency=complete $modules linux.swift \
     $(grep -rLE '^import (SwiftUI|AppIntents)' "$root/App" "$root/Widgets/Shared" --include='*.swift')

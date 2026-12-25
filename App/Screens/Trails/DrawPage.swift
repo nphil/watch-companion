@@ -30,7 +30,8 @@ struct DrawPage: View {
         .sensoryFeedback(.impact(weight: .light), trigger: drawing.places.count + drawing.ahead.count)
         .sensoryFeedback(.success, trigger: drawing.isClosed) { _, new in new }
         .sensoryFeedback(.success, trigger: saved?.id) { _, new in new != nil }
-        .settles("draw", "drawloop", when: drawing.shape != nil && !drawing.isBusy)
+        // With the trails around it, after which it is named.
+        .settles("draw", "drawloop", when: drawing.shape != nil && !drawing.isBusy && book.trails.phase == .done)
         .settles("drawstart", when: drawing.isEmpty)
         .task { showAsked() }
     }

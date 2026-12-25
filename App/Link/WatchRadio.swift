@@ -64,6 +64,9 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private var lookNumber = 0
     private var watchID: UUID?
     private var peripheral: CBPeripheral?
+    /// The one iOS kept while it had the app closed. It always says that notifications are not shared (89 of 89 times), one
+    /// that was fetched says what is true.
+    private weak var kept: CBPeripheral?
     /// What notifies and what is written to, by channel number.
     private var inboxes: [Int: CBCharacteristic] = [:]
     private var outboxes: [Int: CBCharacteristic] = [:]
@@ -524,7 +527,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private func linked(_ watch: CBPeripheral) {
         forgetChannels()
         hasWritten = false
-        report(.sharesNotifications(watch.ancsAuthorized))
+        if watch.ancsAuthorized || watch !== kept { report(.sharesNotifications(watch.ancsAuthorized)) }
         keeper.connected(now: Self.now)
         work()
     }
@@ -616,10 +619,11 @@ extension WatchRadio: SendingLink {
 
 extension WatchRadio: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
-        let kept = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
-        peripheral = kept.first { $0.identifier == watchID } ?? peripheral
+        let all = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        kept = all.first { $0.identifier == watchID }
+        peripheral = kept ?? peripheral
         peripheral?.delegate = self
-        report(.note("Restarted by iOS, \(kept.count) link(s) kept"))
+        report(.note("Restarted by iOS, \(all.count) link(s) kept"))
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {

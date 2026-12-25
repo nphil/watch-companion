@@ -167,10 +167,15 @@ struct NamedWays: Sendable {
         return names.first { $0.unicodeScalars.allSatisfy { $0.value < 0x250 || (0x2010...0x2026).contains($0.value) } } ?? names.first
     }
 
-    /// Without the marks for the direction of writing and the like, which nobody sees.
+    /// Without the marks for the direction of writing and the like, which nobody sees. "Ridge trail" is "Ridge Trail", as
+    /// the other pieces of the same trail are written.
     private static func clean(_ name: String) -> String {
-        String(String.UnicodeScalarView(name.unicodeScalars.filter { ![.format, .control].contains($0.properties.generalCategory) }))
+        let name = String(String.UnicodeScalarView(name.unicodeScalars.filter { ![.format, .control].contains($0.properties.generalCategory) }))
             .trimmingCharacters(in: .whitespaces)
+        for ending in [" trail", " path"] where name.hasSuffix(ending) && name.first?.isUppercase == true {
+            return String(name.dropLast(ending.count)) + ending.capitalized
+        }
+        return name
     }
 
     /// The lanes of a golf course are paths on the map, too.

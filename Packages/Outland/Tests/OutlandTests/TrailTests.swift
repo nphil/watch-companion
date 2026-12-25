@@ -400,6 +400,15 @@ func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPla
         #expect(asked > 0)
     }
 
+    @Test func namesAreWrittenAsOnTheSign() throws {
+        let names = ["Hannah Run trail", "Mill path", "Ridge Trail", "connector trail", "Trail"]
+        let tile = names.reduce(MadeUpTile()) {
+            $0.line("transportation_name", ["class": "path", "name": $1], [[0, 0], [1000, 1000]])
+        }
+        let read = try #require(NamedWays(tile.bytes, tile: Tile(z: 14, x: 8000, y: 6000)))
+        #expect(read.ways.map(\.name) == ["Hannah Run Trail", "Mill Path", "Ridge Trail", "connector trail", "Trail"])
+    }
+
     @Test func oneTrailWithTwoNamesIsOne() async throws {
         let line = [(-1500.0, 0.0), (0.0, 200.0), (1500.0, 0.0)]
         let (finder, folder) = finder(country([
