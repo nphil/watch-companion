@@ -18,6 +18,10 @@ struct Phrases: AppShortcutsProvider {
                       "Ask \(.applicationName) for my \(\.$value)"],
             shortTitle: "Ask", systemImageName: "bolt")
         AppShortcut(
+            intent: GetBriefing(),
+            phrases: ["Brief me with \(.applicationName)", "\(.applicationName) briefing", "Good morning \(.applicationName)"],
+            shortTitle: "Briefing", systemImageName: "text.quote")
+        AppShortcut(
             intent: UseFace(),
             phrases: ["Use \(\.$face) in \(.applicationName)", "Use the \(.applicationName) face \(\.$face)"],
             shortTitle: "Use face", systemImageName: "applewatch.watchface")

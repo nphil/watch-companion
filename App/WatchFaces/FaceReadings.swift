@@ -8,7 +8,8 @@ extension FaceValues {
         // The calendar can take a moment.
         let next = await Task.detached { PhoneCalendar.next() }.value
         let home = shelf.holdsHome ? await HomeModel.shared.faceValues() : nil
-        return FaceValues(event: next.map { Event(at: $0.minuteOfDay, name: $0.title) }, home: home ?? [])
+        let words = shelf.holds("words") ? await Briefing.now()?.line : nil
+        return FaceValues(event: next.map { Event(at: $0.minuteOfDay, name: $0.title) }, home: home ?? [], words: words)
     }
 }
 

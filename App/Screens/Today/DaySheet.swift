@@ -48,8 +48,18 @@ struct DaySheet: View {
         .gesture(pulling, including: .all)
     }
 
+    /// What is not as usual and what the day brings, in the morning.
+    private var briefing: String? {
+        guard model.time.isLive, let facts = model.facts else { return nil }
+        return Briefing(facts, now: book.now, words: book.words).sentence
+    }
+
     @ViewBuilder
     private func rows(_ day: DaySoFar?, _ isToday: Bool) -> some View {
+        if let briefing {
+            Text(briefing).font(.system(.body, weight: .medium)).foregroundStyle(Color.ink)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
         if let day {
             switch day.night {
             case .none: EmptyView()

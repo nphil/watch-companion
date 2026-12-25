@@ -66,9 +66,13 @@ public struct FaceValues: Equatable, Sendable {
     public var event: Event?
     /// Every value of the home there is now.
     public var home: [FaceHome]
+    /// What the phone has to say, in one short line.
+    public var words: String?
     var city: FaceCity?
 
-    public init(event: Event? = nil, home: [FaceHome] = []) { (self.event, self.home) = (event, home) }
+    public init(event: Event? = nil, home: [FaceHome] = [], words: String? = nil) {
+        (self.event, self.home, self.words) = (event, home, words)
+    }
 
     /// The count of the values and then each of them. `ids` are the values of the home the face shows.
     func payload(home ids: [String] = []) throws(FaceError) -> [UInt8] {
@@ -81,15 +85,16 @@ public struct FaceValues: Equatable, Sendable {
             guard let one else { continue }
             entries.append([UInt8(40 + place), 6] + (try text(short(one.name, 30))) + (try text(short(one.shown, 30))))
         }
+        if let words, !words.isEmpty { entries.append([48, 2] + (try text(short(words, 40)))) }
         if let city {
             entries.append([34, 3] + word16(city.offset) + (try text(short(city.name, 30))))
         }
         return [UInt8(entries.count)] + entries.joined()
     }
 
-    /// Whole characters, at most so many bytes.
+    /// Whole characters, at most so many bytes. The watch's fonts have one kind of space.
     private func short(_ name: String, _ most: Int) -> String {
-        var name = name
+        var name = String(name.map { $0.isWhitespace ? " " : $0 })
         while name.utf8.count > most { name.removeLast() }
         return name
     }

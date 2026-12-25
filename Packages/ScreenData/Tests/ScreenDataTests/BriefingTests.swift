@@ -46,7 +46,7 @@ struct BriefingTests {
         let briefing = Self.at(7.5, facts)
         #expect(briefing.sentence == "1 h 15 min less sleep than usual, resting heart rate high, HRV low, "
             + "recovering until 3 PM, rain from 2 PM")
-        #expect(briefing.line == "1 h 15 min less sleep")
+        #expect(briefing.line == "Sleep -1:15")
     }
 
     /// The usual range leaves out one day in ten at each end, so a value just beyond it is chance; and a pulse lower
@@ -77,38 +77,41 @@ struct BriefingTests {
     }
 
     @Test(arguments: [
-        ("rrr--------", 7.5, "Rain until 10 AM"), ("-r-r-------", 7.5, "Rain from 8 AM"), ("r-r--------", 7.5, "Rain until 10 AM"),
-        ("rrrrrrrrrrr", 7.5, "Rain all day"), ("---rtr-----", 7.5, "Thunderstorm from 10 AM"),
-        ("ss---------", 7.5, "Snow until 9 AM"), ("---i-------", 7.5, "Freezing rain from 10 AM"),
+        ("rrr--------", "rain until 10 AM", "Dry 10 AM"), ("-r-r-------", "rain from 8 AM", "Rain 8 AM"),
+        ("r-r--------", "rain until 10 AM", "Dry 10 AM"), ("rrrrrrrrrrr", "rain all day", "Rain all day"),
+        ("---rtr-----", "thunderstorm from 10 AM", "Storm 10 AM"), ("ss---------", "snow until 9 AM", "Dry 9 AM"),
+        ("---i-------", "freezing rain from 10 AM", "Ice 10 AM"),
     ])
-    func theSkyInWords(hours: String, now: Double, line: String) {
-        #expect(Self.at(now, Self.facts(Self.sky(hours, from: 7))).line == line)
+    func theSkyInWords(hours: String, text: String, line: String) {
+        let briefing = Self.at(7.5, Self.facts(Self.sky(hours, from: 7)))
+        #expect(briefing.sentence == "All as usual, \(text)" && briefing.line == line)
     }
 
     @Test func nobodyHearsOfRainInTheNightBeforeTheEvening() {
         let hours = Self.sky("------------------rrr", from: 7)  // from 1 AM on
         #expect(Self.at(15, Self.facts(hours)).line == "59° to 73°")
-        #expect(Self.at(22.5, Self.facts(hours)).line == "Rain from 1 AM")
+        #expect(Self.at(22.5, Self.facts(hours)).line == "Rain 1 AM")
     }
 
     @Test func theLineTellsWhatIsNearest() {
         var facts = Self.facts(Self.sky("-------rrr----t--", from: 7))
         facts.event = (Self.midnight + 9.5 * 60, "Dentist")
-        #expect(Self.at(8, facts).line == "Rain from 2 PM")
-        #expect(Self.at(8.6, facts).line == "9:30\u{202F}AM Dentist")
+        #expect(Self.at(8, facts).line == "Rain 2 PM")
+        #expect(Self.at(8.6, facts).line == "9:30 Dentist")
         // Over: the rain has gone, the thunder is near.
-        #expect(Self.at(18.5, facts).line == "Thunderstorm from 9 PM")
+        #expect(Self.at(18.5, facts).line == "Storm 9 PM")
         // Tomorrow's entry is not today's.
         facts = Self.facts()
         facts.event = (Self.midnight + 1440 + 480, "Dentist")
         #expect(Self.at(18, facts).line == nil)
     }
 
-    @Test(arguments: [(0.5, nil), (20.0, "recovering until tomorrow"), (50, "recovering until Thursday")] as [(Double, String?)])
-    func recoveryEndsWhenItIsOver(hours: Double, text: String?) {
+    @Test(arguments: [(0.5, "", nil), (20, ", recovering until tomorrow", "Ready Wed"),
+                      (50, ", recovering until Thursday", "Ready Thu")] as [(Double, String, String?)])
+    func recoveryEndsWhenItIsOver(hours: Double, text: String, line: String?) {
         var facts = Self.facts()
         facts.recovered = Self.midnight + (8 + hours) * 60
-        #expect(Self.at(8, facts).sentence == ["All as usual", text].compactMap(\.self).joined(separator: ", "))
+        #expect(Self.at(8, facts).sentence == "All as usual\(text)" && Self.at(8, facts).line == line)
     }
 
     /// The made-up watch has slept as usual: its store gives what the rules need.

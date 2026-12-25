@@ -93,6 +93,8 @@ struct WatchKind: Sendable {
     /// The watch's switch for what iOS sends it for apps, calls and texts aside, and the settings page around it. Nil for a
     /// brand where none is known.
     let appNotices: NoticeSwitch?
+    /// The hours of the forecast, out of an answer to a request of the watch's own. Nil for any other answer.
+    let weather: @Sendable (WebRequest, WebAnswer) -> [WeatherHour]?
     /// How to put a watch face on the watch by hand, in one line, for the app of this name.
     let faceHint: @Sendable (String) -> String
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The

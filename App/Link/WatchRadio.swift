@@ -376,9 +376,13 @@ final class WatchRadio: NSObject, @unchecked Sendable {
                 }
             }
         case .web(let request) where request.format == .raw:
-            Task { [self, number = conversationNumber] in
+            Task { [self, number = conversationNumber, weather = kind.weather] in
                 await withBackgroundTime("Watch's internet") { [self] in
                     let answer = await WatchInternet.fetch(request)
+                    if let hours = weather(request, answer) {
+                        Skies.keep(hours)
+                        report(.note("Briefing: \(hours.count) hours of weather, \(hours.count { $0.sky != .dry }) of them wet"))
+                    }
                     report(.note(WatchInternet.words(request, answer), WatchInternet.level(answer)))
                     queue.async { [self] in
                         guard number == conversationNumber else { return }

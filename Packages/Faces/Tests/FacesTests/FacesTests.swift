@@ -430,6 +430,17 @@ struct FaceShelfTests {
         }
     }
 
+    /// The watch's fonts have one kind of space, and an empty line is none.
+    @Test func thePhonesLineGoesAlong() throws {
+        #expect(try FaceValues(words: "9:30\u{202F}AM").payload() == [1, 48, 2, 7] + Array("9:30 AM".utf8))
+        #expect(try FaceValues(words: "").payload() == [0])
+        let shelf = open()
+        shelf.use("dial")
+        #expect(!shelf.holds("words"))
+        shelf.set("words", in: "line", of: "dial")
+        #expect(shelf.holds("words"))
+    }
+
     @Test func aValueOfTheHomeIsKeptByItsIDAndToldUnderAWatchWord() throws {
         let shelf = open()
         let digits = try #require(shelf.designs.first { $0.id == "digits" })

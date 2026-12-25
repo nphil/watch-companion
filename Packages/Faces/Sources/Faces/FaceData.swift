@@ -71,6 +71,7 @@ public struct FaceData: Codable, Equatable, Sendable {
     public var rain = 20
     public var wind = 5.0
     public var event: Event? = Event(at: 630, name: "Dentist")
+    public var words = "Rain 2 PM"
     public var messages = 2
     public var alarms = 1
     /// Minutes from UTC.

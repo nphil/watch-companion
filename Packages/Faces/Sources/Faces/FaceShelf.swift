@@ -233,6 +233,14 @@ public final class FaceShelf: Sendable {
     /// The chosen face shows values of the home: the answer to the watch should carry them.
     public var holdsHome: Bool { state.withLock { $0.memory.chosen != nil && $0.memory.home?.isEmpty == false } }
 
+    /// The chosen face shows this value.
+    public func holds(_ word: String) -> Bool {
+        state.withLock { state in
+            guard let design = state.designs.first(where: { $0.id == state.memory.chosen }) else { return false }
+            return Self.choices(for: design, state).slots.values.contains(word)
+        }
+    }
+
     public var status: FaceStatus {
         state.withLock { state in
             let memory = state.memory

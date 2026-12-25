@@ -8,6 +8,8 @@ final class TodayModel {
     private(set) var ring = Ring()
     private(set) var vitals: [Vital] = []
     private(set) var training: TrainingPage?
+    /// What a briefing is made of.
+    private(set) var facts: Briefing.Facts?
     /// Goes up when the ring's data changed.
     private(set) var version = 0
     /// The store answered once, with data or without.
@@ -22,7 +24,7 @@ final class TodayModel {
     init(clock: any FrameClock) { time = RingTime(clock: clock) }
 
     func load(_ book: Book) async {
-        let edition = book.edition, today = book.today, now = book.now
+        let edition = book.edition, today = book.today, now = book.now, isSample = book.isSample
         guard edition != self.edition, !isReading else { return }
         // A clock tells the time before anything is read.
         if time.told == 0 { time.set(now...now, jumps: true) }
@@ -30,13 +32,15 @@ final class TodayModel {
         let old = edition.isSample == self.edition?.isSample ? ring : Ring()
         let around = old.range == nil || time.isLive ? nil : time.told
         let found = await book.read { pages in
-            (try pages.ring(around: around, keeping: old, isNew: true), try pages.vitals(on: today), try pages.training(now: now))
+            (try pages.ring(around: around, keeping: old, isNew: true), try pages.vitals(on: today), try pages.training(now: now),
+             try Briefing.Facts(pages, now: now, isSample: isSample))
         }
         isReading = false
         if let found {
             take(found.0, jumps: old.range == nil)
             vitals = found.1
             training = found.2
+            facts = found.3
         }
         self.edition = edition
         isRead = true

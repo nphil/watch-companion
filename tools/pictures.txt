@@ -5,6 +5,8 @@ today-dark -sample normal -page today
 today-light -sample normal -page today look=light
 today-contrast -sample normal -page today contrast=high
 clock-atelier -sample normal -page today -look atelier,porcelain,ember
+morning-dark -sample morning -page today
+morning-light -sample morning -page today look=light
 clock-studio -sample normal -page today -look studio,terracotta,ember look=light
 clock-field -sample normal -page today -look field,bluesky,racing
 clock-roma -sample normal -page today.640 -look roma,wine,oxblood

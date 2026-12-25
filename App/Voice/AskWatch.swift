@@ -20,6 +20,20 @@ struct NothingRead: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "No reading yet" }
 }
 
+/// Says what is worth knowing now: in the morning the whole sentence, later what matters next.
+struct GetBriefing: AppIntent {
+    static let title: LocalizedStringResource = "Get briefing"
+    static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let briefing = await Briefing.now()
+        guard let text = briefing?.sentence ?? briefing?.line else { throw NothingRead() }
+        return .result(value: text, dialog: "\(text)")
+    }
+}
+
 /// Says one value of the watch, and hands its number on to a shortcut.
 struct AskWatch: AppIntent {
     static let title: LocalizedStringResource = "Get value"

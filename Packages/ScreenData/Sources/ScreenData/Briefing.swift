@@ -40,7 +40,8 @@ public struct Briefing: Equatable, Sendable {
 
     /// For the iPhone, from waking until noon. Nil at other times, and when nothing is known.
     public var sentence: String?
-    /// The one thing that matters most now, for a line on the watch. Nil when there is nothing to say.
+    /// The one thing that matters most now, for a line on the watch, which has room for eleven letters: "Rain 2 PM", "Dry
+    /// 10 AM", "Sleep -1:15", "Ready 3 PM". Nil when there is nothing to say.
     public var line: String?
 
     public init(_ facts: Facts, now: Double, words: Words) {
@@ -51,12 +52,14 @@ public struct Briefing: Equatable, Sendable {
         let body = isMorning ? Self.body(facts) : [], sky = Sky(facts.hours, now: now)
         let isUsual = isMorning && body.isEmpty && facts.asleep != nil && facts.usualSleep != nil
             && facts.vitals.contains { $0.usual != nil }
-        let recovering = facts.recovered.flatMap { $0 - now >= 60 ? "recovering until \(Self.time($0, now: now, words))" : nil }
+        let recovered = facts.recovered.flatMap { $0 - now >= 60 ? $0 : nil }
 
         if isMorning {
             var parts: [String] = isUsual ? ["all as usual"] : body.map(\.text)
-            if let recovering { parts.append(recovering) }
-            if let text = sky.text(now, words) { parts.append(text) }
+            if let recovered { parts.append("recovering until \(Self.time(recovered, now: now, words))") }
+            if let spell = sky.spell { parts.append(spell.text(now, words)) } else if let range = sky.range(words) {
+                parts.append("dry, \(range)")
+            }
             sentence = parts.isEmpty ? nil : Self.capital(parts.joined(separator: ", "))
         }
 
@@ -64,12 +67,13 @@ public struct Briefing: Equatable, Sendable {
         var lines: [String?] = []
         var event: String?
         if let next = facts.event, next.minute >= now, next.minute < midnight + 1440 {
-            event = "\(words.time(next.minute)) \(next.name)"
+            event = "\(words.clock(next.minute).time) \(next.name)"
             if next.minute - now <= 60 { lines.append(event) }
         }
-        let spell = sky.spell?.text(now, words)
+        let spell = sky.spell?.short(now, words)
         if let near = sky.spell, near.sky.rawValue > Hour.Sky.rain.rawValue, near.start - now < 180 { lines.append(spell) }
-        lines += [body.first?.short, spell, isMorning ? recovering : nil, event, sky.range(words)]
+        let ready = isMorning ? recovered.map { "ready \(Self.time($0, now: now, words, isShort: true))" } : nil
+        lines += [body.first?.short, spell, ready, event, sky.range(words)]
         line = lines.compactMap(\.self).first.map(Self.capital)
     }
 
@@ -81,8 +85,10 @@ public struct Briefing: Equatable, Sendable {
         if let asleep = facts.asleep, let usual = facts.usualSleep {
             let quarters = ((asleep - usual) / 15).rounded()
             if abs(quarters) >= 3 {
-                let much = "\(length(abs(quarters) * 15)) \(quarters < 0 ? "less" : "more") sleep"
-                result.append(("\(much) than usual", much))
+                let minutes = Int(abs(quarters)) * 15, than = quarters < 0 ? "less" : "more"
+                let sign = quarters < 0 ? "-" : "+"
+                let short = "sleep \(sign)\(minutes / 60):\(minutes % 60 < 10 ? "0" : "")\(minutes % 60)"
+                result.append(("\(length(minutes)) \(than) sleep than usual", short))
             }
         }
         for vital in facts.vitals {
@@ -92,10 +98,10 @@ public struct Briefing: Equatable, Sendable {
             let well = (usual.upperBound - usual.lowerBound) * 0.15
             let isLow = vital.value < usual.lowerBound - well, isHigh = vital.value > usual.upperBound + well
             switch vital.kind {
-            case .restingHeart where isHigh: result.append(("resting heart rate high", "resting pulse high"))
+            case .restingHeart where isHigh: result.append(("resting heart rate high", "pulse high"))
             case .variability where isLow: result.append(("HRV low", "HRV low"))
-            case .breathing where isHigh: result.append(("breathing fast", "breathing fast"))
-            case .oxygen where isLow: result.append(("blood oxygen low", "blood oxygen low"))
+            case .breathing where isHigh: result.append(("breathing fast", "breath fast"))
+            case .oxygen where isLow: result.append(("blood oxygen low", "oxygen low"))
             default: break
             }
         }
@@ -103,19 +109,19 @@ public struct Briefing: Equatable, Sendable {
     }
 
     /// "45 min", "1 h", "1 h 15 min".
-    private static func length(_ minutes: Double) -> String {
-        let hours = Int(minutes) / 60, rest = Int(minutes) % 60
+    private static func length(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
         return [hours > 0 ? "\(hours) h" : nil, rest > 0 ? "\(rest) min" : nil].compactMap(\.self).joined(separator: " ")
     }
 
-    /// "3 PM", "tomorrow", "Sunday".
-    private static func time(_ minute: Double, now: Double, _ words: Words) -> String {
+    /// "3 PM", "tomorrow", "Sunday"; short "Sun".
+    private static func time(_ minute: Double, now: Double, _ words: Words, isShort: Bool = false) -> String {
         // The hour in which it is over has to have passed.
         let end = (minute / 60).rounded(.up) * 60, days = Clock.day(of: end) - Clock.day(of: now)
         switch days {
         case 0: return words.hour(Int(Clock.ofDay(end) / 60))
-        case 1: return "tomorrow"
-        default: return words.weekday(Clock.day(of: end))
+        case 1 where !isShort: return "tomorrow"
+        default: return isShort ? words.shortWeekday(Clock.day(of: end)) : words.weekday(Clock.day(of: end))
         }
     }
 
@@ -132,16 +138,18 @@ public struct Briefing: Equatable, Sendable {
             var end: Double?
 
             func text(_ now: Double, _ words: Words) -> String {
-                let name = switch sky {
-                case .dry: "dry"
-                case .rain: "rain"
-                case .snow: "snow"
-                case .ice: "freezing rain"
-                case .storm: "thunderstorm"
-                }
-                guard start <= now else { return "\(name) from \(words.hour(Int(Clock.ofDay(start) / 60)))" }
-                guard let end, end - now < 480 else { return "\(name) all day" }
-                return "\(name) until \(words.hour(Int(Clock.ofDay(end) / 60)))"
+                let name = sky == .ice ? "freezing rain" : sky == .storm ? "thunderstorm" : "\(sky)"
+                return when(now, words, from: "\(name) from", until: "\(name) until", always: "\(name) all day")
+            }
+
+            func short(_ now: Double, _ words: Words) -> String {
+                when(now, words, from: "\(sky)", until: "dry", always: "\(sky) all day")
+            }
+
+            private func when(_ now: Double, _ words: Words, from: String, until: String, always: String) -> String {
+                guard start <= now else { return "\(from) \(words.hour(Int(Clock.ofDay(start) / 60)))" }
+                guard let end, end - now < 480 else { return always }
+                return "\(until) \(words.hour(Int(Clock.ofDay(end) / 60)))"
             }
         }
 
@@ -168,7 +176,6 @@ public struct Briefing: Equatable, Sendable {
             spell = Spell(sky: worst, start: ahead[first].start, end: last + 1 < ahead.count ? ahead[last].start + 60 : nil)
         }
 
-        func text(_ now: Double, _ words: Words) -> String? { spell?.text(now, words) ?? range(words).map { "dry, \($0)" } }
         func range(_ words: Words) -> String? { celsius.map(words.temperatures) }
     }
 }
