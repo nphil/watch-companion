@@ -50,7 +50,9 @@ public struct AppList: Equatable, Sendable {
 
     public init(watch: WatchApps?, sources: [AppSource], progress: [String: AppProgress], product: Int?) {
         (self.watch, self.sources, self.progress, self.product) = (watch, sources, progress, product)
-        installed = (watch?.apps ?? []).filter { !$0.isBuiltIn }.compactMap { app($0.id) }
+        // The watch can list one app twice, each time with its whole size.
+        var seen: Set<String> = []
+        installed = (watch?.apps ?? []).filter { !$0.isBuiltIn && seen.insert($0.id).inserted }.compactMap { app($0.id) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

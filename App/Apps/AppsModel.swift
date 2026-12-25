@@ -170,7 +170,9 @@ final class AppsModel {
         inbox.yield(.event(event))
         switch event {
         case .list(let apps):
-            note("Apps: \(apps.apps.count) on the watch, \(apps.freeBytes) bytes free")
+            let twice = Dictionary(grouping: apps.apps, by: \.id).values.filter { $0.count > 1 }
+                .map { ", \($0[0].name) as " + $0.map(\.kind.rawValue).joined(separator: " and ") }.sorted()
+            note("Apps: \(apps.apps.count) on the watch, \(apps.freeBytes) bytes free" + twice.joined())
             listed = .now
             watchApps = apps
             keep(apps)

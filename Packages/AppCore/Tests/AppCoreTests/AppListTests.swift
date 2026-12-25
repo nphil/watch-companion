@@ -48,6 +48,14 @@ private func app(_ id: String, bytes: Int, isBuiltIn: Bool = false) -> WatchApp 
     #expect(apps.updates.isEmpty)
 }
 
+@Test func anAppTheWatchListsTwiceIsShownOnce() throws {
+    var second = app(known, bytes: 1000)
+    second.kind = .widget
+    let apps = try list([app(known, bytes: 1000), app(unknown, bytes: 500), second])
+    #expect(apps.installed.map(\.id).sorted() == [known, unknown])
+    #expect(apps.updates.map(\.id) == [known])
+}
+
 @Test func theButtonFollowsTheWayToTheWatch() throws {
     #expect(try list([]).app(known)?.button == .get)
     #expect(try list([], progress: [known: .moving(0.5)]).app(known)?.button == .moving(0.5))
