@@ -1,4 +1,5 @@
 // Written by design/look/themes.mjs. Do not change it here.
+import SwiftUI
 
 extension Theme {
     /// In the order of `colors`.
