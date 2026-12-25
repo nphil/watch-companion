@@ -141,7 +141,7 @@ Opens over everything, like the trail finder. Apple's quiet map with the lines o
 
 **Time** is a slim strip at the bottom over all years, a bar for the time spent each month. A finger moving along it shows the map as it was walked until that month, with the month above the finger's strip; it clicks at months, harder at years. Lifting it brings everything back. A tap on a year, or two fingers spread on it, leaves that year alone; the same tap, fingers together, or a tap on the map beside all lines brings all back. VoiceOver: adjustable, "Time", with the actions "Only this year" and "All years".
 
-**A touch on a line** (within 22) marks it, the others step back, and a card stands above the strip: name, day, distance, time. Several along the same way: "3 times" and each, newest first. A tap on one opens the activity; back returns to the map as it was.
+**A touch on a line** (within 22) marks it, the others step back, and a card stands above the strip: name, day, distance, time. Several there: "3 activities" and each, newest first. A tap on one opens the activity; back returns to the map as it was.
 
 ### Trends
 Every measure against its own usual, a month at a time. Pushed page with Back. The large title is the month: **November 2025**, and for the running one its days, **Dec 1 to Dec 22** (a month younger than 15 days stays with the one before it).
@@ -241,7 +241,7 @@ A walked trail's line on the map is the quiet tone of the same family instead of
 
 **Drawing a route.** For a way of one's own: over several trails, or where the map has none. Opened with its round button, or in Routes with Add route, **Draw on map**. The map keeps its trails and its searches; a touch on it is now a place of the route.
 - **A touch is answered at once:** a dot jumps up under the finger, 23 for the start and 15 for the others, with a dashed line to it. As soon as the way is known the dot moves to the trail it meant (within 22 of the finger, 60 m at most) and the line follows trails, paths and small roads. Beside all of them it goes straight over the land, dashed, so that nobody takes it for a path. Quick touches wait in line. A touch on the start closes the loop.
-- **The panel** is low (196), so that most of the screen is map: Distance, Climb and Time grow with every touch, and below them stand three ways to go on: **Loop** back to the start, by another way if there is one ("No other way back" when it had to be the same), **There and back**, **Reverse**. The first two bring the whole route into sight. Pulled up come the heights, the name, **Send to watch** and the weather, as for a trail.
+- **The panel** is low (186), so that most of the screen is map: Distance, Climb and Time grow with every touch, and below them stand three ways to go on: **Loop** back to the start, by another way if there is one ("No other way back" when it had to be the same), **There and back**, **Reverse**. The first two bring the whole route into sight. Pulled up come the heights, the name, **Send to watch** and the weather, as for a trail.
 - **The bar:** Back, "New route" and under it "Moderate, loop"; **Undo**, one touch at a time; the bookmark; the menu with **Share** and **Clear**.
 - **Its name** is that of the trail it follows, or of the two it is made of ("Cedar Run and High Ridge"), until somebody types another. Where no trail has a name it is "New route".
 - **Private or closed** with its length stands below the heights when the map says so of more than 200 m. The route stays: many a gate only stops cars.
@@ -513,7 +513,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Activities | Trails, Recovery, Records, Routes, Workouts, Earlier, All activities, No activities |
 | All activities | Search, Time, Distance, Climb, Hike, Run, Ride, Walk, Swim, Strength, Other, Delete, No results |
 | Records | Farthest, Longest distance, Longest time, Most climb, Highest point, 1 mile, 5 km, 10 km, Half marathon, Marathon, Days, Most steps, Step goal streak, Best sleep score, Lowest resting heart rate, New, No records |
-| Map of everywhere | Close, Show all, Satellite, Map, Time, All years, Only this year, 3 times; Map of activities |
+| Map of everywhere | Close, Show all, Satellite, Map, Time, All years, Only this year, 3 activities; Map of activities |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Over several trails, Loop, Dirt roads, Not walked, Walked; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
 | Drawing a route | New route, Tap the start, Tap the next place; Loop, There and back, Reverse; Undo, Save, Saved, Share, Clear; Private or closed; No other way back, Too far, tap in between, No connection, No answer; the words of one trail |

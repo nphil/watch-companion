@@ -65,8 +65,10 @@ struct SleepThrough: View {
                 }
                 VStack(alignment: .trailing) {
                     Text(words.number(strip.highest))
-                    Spacer(minLength: 0)
-                    Text(words.number(strip.lowest))
+                    if words.number(strip.lowest) != words.number(strip.highest) {
+                        Spacer(minLength: 0)
+                        Text(words.number(strip.lowest))
+                    }
                 }
                 .font(.caption2).foregroundStyle(Color.ink3).monospacedDigit().frame(width: 26, alignment: .trailing)
             }
@@ -80,7 +82,7 @@ struct SleepThrough: View {
     private var counts: some View {
         Card {
             if let value = night.awakenings { Row("eye", "Awakenings", "\(value)") }
-            if let value = night.restlessMoments { Row("figure.roll", "Restless moments", "\(value)") }
+            if let value = night.restlessMoments { Row("waveform", "Restless moments", "\(value)") }
             if let value = night.skinTemperature { Row("thermometer.medium", "Skin temperature", difference(value)) }
         }
     }
@@ -138,11 +140,12 @@ private struct StripLine: View, Equatable {
 
     var body: some View {
         Canvas { context, size in
-            let range = max(strip.highest - strip.lowest, 1)
+            // What stays the same all night is a line in the middle.
+            let range = max(strip.highest - strip.lowest, 1), air = (range - (strip.highest - strip.lowest)) / 2
             let step = size.width / Double(max(strip.values.count, 2) - 1)
             var line = Path(), last = -9
             for (i, value) in strip.values.enumerated() where !value.isNaN {
-                let y = size.height - 2 - (Double(value) - strip.lowest) / range * (size.height - 4)
+                let y = size.height - 2 - (Double(value) - strip.lowest + air) / range * (size.height - 4)
                 let point = CGPoint(x: Double(i) * step, y: y)
                 if i - last > 4 { line.move(to: point) } else { line.addLine(to: point) }
                 last = i

@@ -158,6 +158,10 @@ extension Pages {
                 left: Double(recovery.end - utc) / 60, end: Clock.minute(recovery.end, offset: offset),
                 share: Double(utc - start) / Double(recovery.end - start))
         }
+        // For today's reading what is left now counts: two numbers for one thing would only confuse.
+        if let last = page.readiness.indices.last, page.readiness[last].day == today, page.readiness[last].recovery != nil {
+            page.readiness[last].recovery = page.recovery.map { Int($0.left.rounded()) } ?? 0
+        }
         page.load = try trainingLoad(utc: utc, monday: monday)
         let recent = try store.days(from: LocalDay(daysSince1970: monday - 7 * (TrainingPage.weeks - 1)),
                                     through: LocalDay(daysSince1970: today))

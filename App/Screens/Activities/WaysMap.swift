@@ -127,7 +127,7 @@ private struct WaysCard: View {
     var body: some View {
         VStack(spacing: 0) {
             if ways.count > 1 {
-                Text("\(ways.count) times").font(.head(19)).foregroundStyle(Color.ink)
+                Text("\(ways.count) activities").font(.head(19)).foregroundStyle(Color.ink)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
                 ViewThatFits(in: .vertical) {

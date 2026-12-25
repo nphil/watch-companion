@@ -11,8 +11,10 @@ public struct Strip: Equatable, Sendable, Identifiable {
     public var kind: Kind
     /// Nil where there was nothing to say: a stop, a pause, no reading. Speed is in metres a second.
     public var values: [Float?]
-    /// What is written at the scale.
+    /// The lowest and the highest, as they are written at the strip.
     public var low: Double, high: Double
+    /// What its height stands for. Wider than that for what hardly changes: it stays a quiet line in the middle.
+    public var scale: ClosedRange<Double>
     /// The effort of each value; only for the heart.
     public var efforts: [Effort]
     /// How steep the way is at each value, 0.1 for 10 %; only for heights along a way.
@@ -20,8 +22,11 @@ public struct Strip: Equatable, Sendable, Identifiable {
 
     public var id: Kind { kind }
 
-    init(kind: Kind, values: [Float?], low: Double, high: Double, efforts: [Effort] = [], slopes: [Double] = []) {
+    /// `least`: so much fills the height at least.
+    init(kind: Kind, values: [Float?], low: Double, high: Double, least: Double = 0, efforts: [Effort] = [], slopes: [Double] = []) {
         (self.kind, self.values, self.low, self.high) = (kind, values, low, high)
+        let air = max(least - (high - low), 0) / 2
+        scale = low - air...high + air
         (self.efforts, self.slopes) = (efforts, slopes)
     }
 

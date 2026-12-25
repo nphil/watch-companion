@@ -7,7 +7,7 @@ extension PresentationDetent {
     static let trailsLow = PresentationDetent.height(84)
     static let trailsMiddle = PresentationDetent.fraction(TrailsView.middle)
     /// While somebody draws: what it takes so far and how it can end, below as much map as there can be.
-    static let trailsDraw = PresentationDetent.height(196)
+    static let trailsDraw = PresentationDetent.height(186)
 }
 
 /// Finding a trail: Apple's map with all trails on it, and over it a panel with a field for a place, the list, and the
@@ -55,7 +55,7 @@ struct TrailsView: View {
     private func covered(_ whole: CGFloat) -> CGFloat {
         switch stop {
         case .trailsLow: 100
-        case .trailsDraw: 220
+        case .trailsDraw: 210
         default: whole * Self.middle
         }
     }

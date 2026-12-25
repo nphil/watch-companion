@@ -244,7 +244,7 @@ extension Pages {
             // A speed spike of a lost signal must not flatten the whole strip.
             if clips { sorted = Array(sorted[sorted.count / 50...(sorted.count - 1 - sorted.count / 50)]) }
             let low = Double(sorted[0]), high = Double(sorted[sorted.count - 1])
-            var strip = Strip(kind: kind, values: values, low: low, high: max(high, low + least))
+            var strip = Strip(kind: kind, values: values, low: low, high: high, least: least)
             if kind == .heart {
                 var effort = Effort.easy
                 strip.efforts = values.map { value in

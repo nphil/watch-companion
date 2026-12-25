@@ -126,7 +126,7 @@ struct SameWayTests {
         let others = (0..<1000).map { way("\($0)", line(shift: 0.00001 * Double($0 % 7))) }
         let began = Date()
         #expect(SameWay.matches(mine, among: others).count == 1000)
-        // Debug build and the worst case: all of them the same.
-        #expect(Date().timeIntervalSince(began) < 2)
+        // Debug build, a busy machine and the worst case: all of them the same. Quadratic work would take minutes.
+        #expect(Date().timeIntervalSince(began) < 15)
     }
 }

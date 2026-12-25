@@ -56,7 +56,7 @@ private struct StripView: View {
                 VStack(alignment: .leading) {
                     Text(written(strip.high))
                     Spacer(minLength: 0)
-                    Text(written(strip.low))
+                    if written(strip.low) != written(strip.high) { Text(written(strip.low)) }
                 }
                 .font(.system(size: 11)).foregroundStyle(Color.ink3).monospacedDigit().fixedPlaceSize()
                 if let share {
@@ -100,11 +100,11 @@ private struct StripCurve: View, Equatable {
 
     var body: some View {
         Canvas { context, size in
-            let span = max(strip.high - strip.low, .leastNonzeroMagnitude)
+            let span = max(strip.scale.upperBound - strip.scale.lowerBound, .leastNonzeroMagnitude)
             let count = strip.values.count
             func point(_ i: Int, _ value: Float) -> CGPoint {
                 // The labels at the scale stand above and below the line.
-                let share = min(max((Double(value) - strip.low) / span, 0), 1)
+                let share = min(max((Double(value) - strip.scale.lowerBound) / span, 0), 1)
                 return CGPoint(x: (Double(i) + 0.5) / Double(count) * size.width, y: 16 + (1 - share) * (size.height - 32))
             }
             let gaps = breaks.map { $0 * size.width }
