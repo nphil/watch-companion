@@ -188,7 +188,4 @@ extension Pages {
 
     /// Since when, and how much of each there is.
     public func held() throws -> Holdings { try store.holdings() }
-
-    /// For good; the watch's file stays.
-    public func remove(activity id: String) throws { try store.remove(activity: id) }
 }

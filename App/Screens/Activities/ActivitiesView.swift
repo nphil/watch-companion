@@ -7,8 +7,6 @@ struct ActivitiesView: View {
     var book: Book
     @State private var rows: [ActivityRow]?
     @State private var held = Holdings()
-    /// How many were deleted on All activities: the cue to read again, where no edition goes up.
-    @State private var removals = 0
     @State private var chosen: String?
     @State private var hero: ActivityPage?
     @State private var path = NavigationPath()
@@ -24,9 +22,10 @@ struct ActivitiesView: View {
         case activity(ActivityRow, source: String)
     }
 
-    private struct Wanted: Equatable {
+    /// The ring is read again for another activity, and when its data changed: a new name stays the same choice.
+    private struct Ringed: Equatable {
+        var id: String?
         var edition: Book.Edition
-        var removals: Int
     }
 
     var body: some View {
@@ -63,8 +62,8 @@ struct ActivitiesView: View {
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
             }
         }
-        .task(id: Wanted(edition: book.edition, removals: removals)) { await load() }
-        .task(id: chosen) { await show() }
+        .task(id: book.edition) { await load() }
+        .task(id: Ringed(id: chosen, edition: book.edition)) { await show() }
         .settles("acts", "activity", when: isDrawn)
         .onChange(of: book.routes.request, initial: true) { follow() }
         .onChange(of: book.workouts.request, initial: true) { followWorkouts() }
@@ -127,8 +126,7 @@ struct ActivitiesView: View {
         switch place {
         case .training: TrainingView(book: book)
         case .log:
-            ActivityLogView(book: book, zoom: listZoom, open: { path.append(Place.activity($0, source: $0.id)) },
-                            removed: { removals += 1 })
+            ActivityLogView(book: book, zoom: listZoom) { path.append(Place.activity($0, source: $0.id)) }
         case .records: RecordsView(book: book, zoom: listZoom, open: { path.append(Place.activity($0, source: $1)) })
         case .activity(let row, let source):
             ActivityView(book: book, row: row, known: nil).navigationTransition(.zoom(sourceID: source, in: listZoom))
