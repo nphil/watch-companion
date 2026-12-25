@@ -8,11 +8,11 @@ import Testing
     private let midnight = Date(timeIntervalSinceReferenceDate: 820_000_800)
     private func at(_ hour: Double) -> Date { midnight + hour * 3600 }
 
-    private func day(hours length: Double, wet: (Int) -> Double = { _ in 0 }, celsius: (Int) -> Double = { _ in 12 },
+    private func day(hours length: Double, now: Double = 0, wet: (Int) -> Double = { _ in 0 }, celsius: (Int) -> Double = { _ in 12 },
                      sky: (Int) -> Forecast.Sky = { _ in .clear }) -> WalkDay {
         WalkDay(light: at(7.5)...at(17), hours: (0..<24).map { hour in
             Forecast.Hour(start: at(Double(hour)), celsius: celsius(hour), wet: wet(hour), wind: 2, sky: sky(hour))
-        }, length: length * 3600)
+        }, length: length * 3600, notBefore: at(now))
     }
 
     @Test func aDayIsItsLightAndAnHourAround() {
@@ -26,6 +26,15 @@ import Testing
         #expect(self.day(hours: 20).starts == at(6.5)...at(6.5))
     }
 
+    @Test func nobodySetsOffInThePast() {
+        let day = day(hours: 3, now: 13.1)
+        #expect(day.starts == at(13.1)...at(15) && !day.isOver)
+        #expect(day.start(near: at(9)) == at(13.1) && day.start(near: at(14.05)) == at(14))
+        // An hour after sunset still is the day, but not for this walk.
+        #expect(self.day(hours: 3, now: 15.5).isOver && self.day(hours: 1, now: 16.9).best == nil && !self.day(hours: 1, now: 16.9).isOver)
+        #expect(self.day(hours: 20, now: 7).isOver && !self.day(hours: 20).isOver)
+    }
+
     @Test func theWeatherIsThatOfTheHoursOnTheWay() throws {
         let day = day(hours: 3, wet: { $0 == 12 ? 0.8 : 0.1 }, celsius: { Double($0) }, sky: { $0 == 12 ? .rain : .cloudy })
         let morning = try #require(day.weather(from: at(8.5)))
@@ -37,29 +46,33 @@ import Testing
 
     @Test func dryComesFirst() throws {
         // Rain until noon.
-        let start = try #require(day(hours: 3, wet: { $0 < 12 ? 0.7 : 0 }).best(after: at(0)))
+        let start = try #require(day(hours: 3, wet: { $0 < 12 ? 0.7 : 0 }).best)
         #expect(start >= at(12) && start + 3 * 3600 <= at(17))
         // Rain from noon on.
-        let early = try #require(day(hours: 3, wet: { $0 < 12 ? 0 : 0.7 }).best(after: at(0)))
+        let early = try #require(day(hours: 3, wet: { $0 < 12 ? 0 : 0.7 }).best)
         #expect(early + 3 * 3600 <= at(12) && early >= at(7.5))
     }
 
     @Test func withoutARainTheMildHoursWin() throws {
-        let frost = try #require(day(hours: 2, celsius: { Double($0) - 12 }).best(after: at(0)))
+        let frost = try #require(day(hours: 2, celsius: { Double($0) - 12 }).best)
         #expect(frost == at(15), "as late as it can be and still end in the light")
-        let heat = try #require(day(hours: 2, celsius: { Double($0) + 16 }).best(after: at(0)))
+        let heat = try #require(day(hours: 2, celsius: { Double($0) + 16 }).best)
         #expect(heat == at(7.5), "with the sun")
-        let storm = try #require(day(hours: 2, sky: { $0 >= 9 ? .storm : .clear }).best(after: at(0)))
+        let storm = try #require(day(hours: 2, sky: { $0 >= 9 ? .storm : .clear }).best)
         #expect(storm == at(7.5))
+        // At a full quarter, not at the minute the sun rises, and not a minute ago.
+        let hot = day(hours: 2, celsius: { Double($0) + 16 }).hours
+        #expect(WalkDay(light: at(7.12)...at(17), hours: hot, length: 7200).best == at(7.25))
+        #expect(WalkDay(light: at(7.12)...at(17), hours: hot, length: 7200, notBefore: at(10.05)).best == at(10.25))
         // All hours alike: two hours after sunrise.
-        #expect(day(hours: 2).best(after: at(0)) == at(9.5))
+        #expect(day(hours: 2).best == at(9.5))
     }
 
     @Test func theSunSetsBeforeALateWalkEnds() {
-        #expect(day(hours: 4).best(after: at(12.5)) == at(12.5))
-        #expect(day(hours: 4).best(after: at(13.5)) == nil)
+        #expect(day(hours: 4, now: 12.5).best == at(12.5))
+        #expect(day(hours: 4, now: 13.5).best == nil)
         // Longer than the light: as near to sunrise as the day has room for it, or another day.
-        #expect(day(hours: 11).best(after: at(5)) == at(7) && day(hours: 11).best(after: at(8)) == nil)
+        #expect(day(hours: 11, now: 5).best == at(7) && day(hours: 11, now: 8).best == nil)
     }
 }
 

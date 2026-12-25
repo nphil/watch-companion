@@ -4,20 +4,26 @@ import SwiftUI
 /// One activity: its ring, and what it was as a whole or at the moment under the finger.
 struct ActivityView: View {
     var book: Book
-    var row: ActivityRow
+    @State private var row: ActivityRow
     @State private var page: ActivityPage?
+    @State private var history: WayHistory?
+    @State private var clicks = Clicks.night
+    @State private var asksToDelete = false
     @State private var bars: [ActivityPage.Bar] = []
     /// Where the hand stands, 0 to 1. It stays where the finger left it.
     @State private var hand = 0.5
     @State private var isHeld = false
     @State private var touches = 0
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
 
     init(book: Book, row: ActivityRow, known: ActivityPage?) {
-        (self.book, self.row) = (book, row)
+        self.book = book
+        _row = State(initialValue: row)
         _page = State(initialValue: known)
         _bars = State(initialValue: known?.bars(144) ?? [])
-        if Show.asked.page == "hike" || Show.asked.page == "run", let value = Show.asked.value {
+        if Show.asked.page == "hike" || Show.asked.page == "run", let value = Show.asked.value, value <= 100 {
             _hand = State(initialValue: value / 100)
             _isHeld = State(initialValue: true)
         }
@@ -27,23 +33,11 @@ struct ActivityView: View {
         GeometryReader { space in
             let height = space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom
             let layout = ActivityLayout.page(min(space.size.width - 24, 0.47 * height).rounded())
-            ScrollView {
-                if let page {
-                    let moment = isHeld ? page.moment(at: hand) : nil
-                    VStack(spacing: 0) {
-                        ring(page, layout)
-                        VStack(spacing: 4) {
-                            Text(row.title).font(.head(27, like: .title)).tracking(-0.5).foregroundStyle(Color.ink).titleSize()
-                                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                            Text(moment.map { book.words.time($0.minute) } ?? times).foregroundStyle(Color.ink2).monospacedDigit()
-                        }
-                        .padding(.top, 18)
-                        figures(page, moment).padding(.top, 20)
-                        if !page.zones.isEmpty { Zones(zones: page.zones, words: book.words) }
-                        details(page)
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 24)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    if let page { content(page, layout) }
                 }
+                .task(id: page != nil) { await show(scroller) }
             }
             .fadesUnderBar()
         }
@@ -51,10 +45,15 @@ struct ActivityView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { more }
         .task {
-            guard page == nil else { return }
             let id = row.id
-            page = await book.read { try $0.activity(id) } ?? nil
-            bars = page?.bars(144) ?? []
+            if page == nil {
+                page = await book.read { try $0.activity(id) } ?? nil
+                bars = page?.bars(144) ?? []
+            }
+            history = await book.read { try $0.history(ofActivity: id) } ?? nil
+        }
+        .confirmationDialog("Delete activity", isPresented: $asksToDelete, titleVisibility: .hidden) {
+            Button("Delete activity", role: .destructive) { Task { await delete() } }
         }
         .task(id: touches) {
             guard touches > 0, (try? await Task.sleep(for: .seconds(1.8))) != nil else { return }
@@ -64,22 +63,113 @@ struct ActivityView: View {
         .settles("hike", "run", when: page != nil)
     }
 
+    private func content(_ page: ActivityPage, _ layout: ActivityLayout) -> some View {
+        let moment = isHeld ? page.moment(at: hand) : nil
+        return VStack(spacing: 0) {
+            ring(page, layout)
+            VStack(spacing: 4) {
+                NameField(current: row.title, rename: { rename($0) }, clear: { rename(nil) })
+                Text(moment.map { book.words.time($0.minute) } ?? times).foregroundStyle(Color.ink2).monospacedDigit()
+            }
+            .padding(.top, 18)
+            figures(page, moment).padding(.top, 20)
+            if !page.strips.isEmpty {
+                ActivityStrips(page: page, words: book.words, share: isHeld ? hand : nil, move: { hold($0) }, tap: { tap($0) })
+                    .padding(.top, 30).id(Part.strips)
+            }
+            if !page.splits.isEmpty || !page.laps.isEmpty {
+                ActivitySplits(page: page, words: book.words).id(Part.splits)
+            }
+            if !page.zones.isEmpty { Zones(zones: page.zones, words: book.words) }
+            ActivityFigures(facts: page.facts, doing: row.doing, words: book.words).padding(.top, 30).id(Part.figures)
+            if let history {
+                SameWayCard(history: history, today: book.today, words: book.words).padding(.top, 12)
+            }
+        }
+        .padding(.horizontal, 16).padding(.bottom, 24)
+    }
+
+    /// For the pictures: `hike.101` and on open the page further down.
+    private enum Part: Int { case strips = 101, splits, figures }
+
+    private func show(_ scroller: ScrollViewProxy) async {
+        guard page != nil, let value = Show.asked.value, let part = Part(rawValue: Int(value)) else { return }
+        // Once the page is laid out.
+        try? await Task.sleep(for: .milliseconds(100))
+        scroller.scrollTo(part, anchor: .top)
+    }
+
     private var more: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            if page?.hasRoute == true {
+            if let page {
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Save as route", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
-                        Task { await saveRoute() }
+                    if page.hasRoute {
+                        Button("Save as route", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
+                            Task { await saveRoute() }
+                        }
+                        ShareLink(item: file, preview: SharePreview(row.title)) { Label("GPX file", systemImage: "square.and.arrow.up") }
                     }
+                    ShareLink(item: picture(page), preview: SharePreview(row.title)) { Label("Picture", systemImage: "photo") }
+                    Button("Delete activity", systemImage: "trash", role: .destructive) { asksToDelete = true }
                 }
             }
         }
+    }
+
+    private var file: ActivityFile {
+        ActivityFile(name: row.title) { [book, id = row.id] in await book.read { try $0.recording(ofActivity: id) } ?? nil }
+    }
+
+    private func picture(_ page: ActivityPage) -> ActivityPicture {
+        ActivityPicture(page: page, name: row.title, date: book.words.longDate(row.day, today: book.today),
+                        words: book.words, colorScheme: colorScheme)
     }
 
     private func saveRoute() async {
         let id = row.id
         guard let activity = await book.read({ try $0.recording(ofActivity: id) }) ?? nil else { return }
         await book.routes.save(activity, named: row.title)
+    }
+
+    private func rename(_ name: String?) {
+        let id = row.id
+        Task {
+            await book.write { try $0.rename(activity: id, to: name?.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if let now = await book.read({ try $0.row(ofActivity: id) }) ?? nil { row = now }
+        }
+    }
+
+    private func delete() async {
+        let id = row.id
+        await book.write { try $0.remove(activity: id) }
+        dismiss()
+    }
+
+    /// The finger is at a place along the way, or has left. A click for every bit of it, a harder one at every whole
+    /// mile or kilometre.
+    private func hold(_ share: Double?) {
+        guard let share else { return isHeld = false }
+        defer { (hand, isHeld) = (share, true) }
+        guard isHeld else {
+            clicks = .night
+            return Clicker.shared.wake()
+        }
+        // As far apart under the finger as those of a night of eight hours.
+        let step: Click? = clicks.move(from: hand * 480, to: share * 480, within: 0...480,
+                                       at: ProcessInfo.processInfo.systemUptime)
+        let each = (page?.metres ?? 0) / (book.words.isImperial ? 1609.344 : 1000)
+        if step == .end {
+            Clicker.shared.play(.end)
+        } else if each > 0, Int(hand * each) != Int(share * each) {
+            Clicker.shared.play(.mark)
+        } else if let step {
+            Clicker.shared.play(step)
+        }
+    }
+
+    private func tap(_ share: Double) {
+        (hand, isHeld) = (share, true)
+        touches += 1
     }
 
     private var times: String {
@@ -115,19 +205,15 @@ struct ActivityView: View {
         }
         .frame(width: layout.size, height: layout.size).contentShape(.circle)
         .gesture(Scrub(begins: { start, _ in Self.isOnBars(start, layout) },
-                       move: { hand = layout.share($0); isHeld = true }, end: { isHeld = false }))
+                       move: { hold(layout.share($0)) }, end: { hold(nil) }))
         .onTapGesture { place in
             guard Self.isOnBars(place, layout) else { return }
-            hand = layout.share(place)
-            isHeld = true
-            touches += 1
+            tap(layout.share(place))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Move along the activity").accessibilityValue(moment.map { spoken($0) } ?? "")
         .accessibilityAdjustableAction { direction in
-            hand = min(max(hand + (direction == .increment ? 0.02 : -0.02), 0), 1)
-            isHeld = true
-            touches += 1
+            tap(min(max(hand + (direction == .increment ? 0.02 : -0.02), 0), 1))
         }
     }
 
@@ -167,23 +253,6 @@ struct ActivityView: View {
             }
         }
         .titleSize()
-    }
-
-    @ViewBuilder
-    private func details(_ page: ActivityPage) -> some View {
-        let words = book.words
-        Card {
-            if let speed = page.averageSpeed, speed > 0 {
-                if row.doing == .running { Row("speedometer", "Avg pace", words.pace(speed)) }
-                else { Row("speedometer", "Avg speed", words.speed(speed)) }
-            }
-            if page.hasRoute {
-                if let heart = row.averageHeart { Row("heart", "Avg heart rate", "\(heart) bpm") }
-                if let heart = row.highestHeart { Row("heart.fill", "Max heart rate", "\(heart) bpm") }
-                if let calories = row.calories { Row("flame", "Calories", words.number(Double(calories))) }
-            }
-        }
-        .padding(.top, 30)
     }
 }
 

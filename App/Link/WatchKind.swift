@@ -32,6 +32,16 @@ struct WorkoutFiles: Sendable {
     let read: @Sendable ([UInt8]) -> Workout?
 }
 
+/// The maker's export of a person's whole history.
+struct HistorySupport: Sendable {
+    let reader: any HistoryReader
+    /// Where the person asks the maker for it, and what the link there says.
+    let page: URL
+    let link: String
+    /// What a recording of its watches is called, without the dot.
+    let suffix: String
+}
+
 /// One brand of watch as the app needs it: how to find it, how to talk to it and how to read its data.
 struct WatchKind: Sendable {
     /// A watch the app looks for.
@@ -69,6 +79,8 @@ struct WatchKind: Sendable {
     let routes: RouteFiles?
     /// Nil for a brand whose watches take no workouts.
     let workouts: WorkoutFiles?
+    /// Nil for a brand whose history cannot be brought along.
+    let history: HistorySupport?
     /// How to put a watch face on the watch by hand, in one line, for the app of this name.
     let faceHint: @Sendable (String) -> String
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The

@@ -32,10 +32,13 @@ public struct DrawnWay: Equatable, Sendable {
 
     public mutating func begin(at place: MapPlace) { (start, legs) = (place, []) }
 
-    /// `leg` begins where the way ends.
-    public mutating func add(_ leg: Leg) {
-        precondition(leg.line.first == end, "a leg goes on from the end")
-        legs.append(leg)
+    /// The way to the next place. It counts as beginning at the end and as ending at that place, to the point, or a
+    /// loop would miss its start by a centimetre and never close.
+    public mutating func add(_ leg: Leg, to place: MapPlace) {
+        guard let end else { return }
+        var line = leg.line
+        (line[0], line[line.count - 1]) = (end, place)
+        legs.append(Leg(line: line, straight: leg.straight, closed: leg.closed, repeated: leg.repeated))
     }
 
     /// Takes the last touch back.
@@ -90,8 +93,7 @@ extension [Trail] {
         let most = names.sorted { $0.metres > $1.metres }
         guard let first = most.first, first.metres >= length / 3 else { return nil }
         guard most.count > 1, most[1].metres >= length / 4 else { return first.name }
-        let both = names.filter { $0.name == first.name || $0.name == most[1].name }.map { $0.name.withoutTrail }
-        return both.joined(separator: " and ")
+        return names.map(\.name).filter { $0 == first.name || $0 == most[1].name }.asOneName
     }
 
     /// Metres: so far beside a trail one still walks on it.
@@ -105,6 +107,21 @@ extension [Trail] {
             if off <= reach, off < best?.off ?? .infinity { best = (trail, off) }
         }
         return best?.trail
+    }
+}
+
+extension [String] {
+    /// What people call a way over these trails: "Cedar Run and High Ridge" after the first two of them, and one alone by
+    /// its whole name. Nil without any.
+    var asOneName: String? {
+        count > 1 ? prefix(2).map(\.withoutTrail).joined(separator: " and ") : first
+    }
+}
+
+extension Loop {
+    /// Round trips are looked at, saved and sent like any trail. One over trails without a name has none either.
+    public func trail(called fallback: String) -> Trail {
+        Trail(id: "round|\(id)", name: trails.asOneName ?? fallback, way: line, isLoop: true)
     }
 }
 

@@ -13,8 +13,8 @@ public final class Stores: Sendable {
         self.folder = folder
     }
 
-    /// The store of the watch with this serial number. Opening one can take a while (after an update the reader
-    /// reads every file again): not on the main thread.
+    /// The store of the watch with this serial number. It reads the disk: not on the main thread. After an update its
+    /// files are read again by `WatchStore.readAgain`, which whoever opens it has to call.
     public func store(serial: String, reader: any WatchReader) throws -> WatchStore {
         let name = String(serial.filter { $0.isLetter || $0.isNumber || $0 == "-" })
         return try opened.withLock { opened in

@@ -1,11 +1,16 @@
+import Dispatch
 import Foundation
 import GRDB
+import Synchronization
 import WatchData
 #if canImport(Darwin)
 import Darwin
 #else
 import Glibc
 #endif
+
+/// In one step, over what is there. The store has a `rename` of its own.
+private func move(_ part: String, _ place: String) -> Int32 { rename(part, place) }
 
 extension WatchStore {
     /// Keeps a file of the watch and everything it says. When this returns, both are on the disk, so the watch may
@@ -15,56 +20,73 @@ extension WatchStore {
     /// for files that carry no time zone of their own, normally the phone's.
     @discardableResult
     public func importFile(_ bytes: [UInt8], source: String? = nil, defaultUTCOffset: Int) throws -> ImportResult {
-        try importFile(bytes, source: source, defaultUTCOffset: defaultUTCOffset, beforeCommit: {})
+        try importFiles([bytes], source: source, defaultUTCOffset: defaultUTCOffset, beforeCommit: {})[0]
+    }
+
+    /// Many files in one go, as a whole history brings them: all of them are kept, or none when this throws. What each
+    /// became, in the same order. Pass about a hundred at a time: they are read in memory, and a watch that is
+    /// syncing waits until they are written.
+    public func importFiles(_ files: [[UInt8]], defaultUTCOffset: Int) throws -> [ImportResult] {
+        try importFiles(files, source: nil, defaultUTCOffset: defaultUTCOffset, beforeCommit: {})
     }
 
     /// `beforeCommit` lets tests cut an import off.
-    func importFile(_ bytes: [UInt8], source: String?, defaultUTCOffset: Int,
-                    beforeCommit: () throws -> Void) throws -> ImportResult {
-        let report = reader.read(bytes, defaultUTCOffset: defaultUTCOffset)
-        let result: ImportResult = try importing.withLock { _ in
-            let digest = String(Self.digest(bytes), radix: 16)
-            var key = report?.key ?? "x-\(digest)"
-            var previous: (path: String, size: Int)?
-            // A longer copy of a growing file takes the shorter one's place. A file that shares the identity but
-            // not the content is kept next to it, so that no byte is ever thrown away.
-            while let row = try database.read({
-                try Row.fetchOne($0, sql: "SELECT path, size FROM file WHERE key = ?", arguments: [key])
-            }) {
-                let old = [UInt8](try Data(contentsOf: files.appending(path: row["path"] as String)))
-                if old == bytes || reader.covers(old, bytes) {
-                    try note(source: source, size: bytes.count)
-                    return .unchanged
+    func importFiles(_ all: [[UInt8]], source: String?, defaultUTCOffset: Int, beforeCommit: () throws -> Void) throws -> [ImportResult] {
+        let reports = try Self.inParallel(all.count) { reader.read(all[$0], defaultUTCOffset: defaultUTCOffset) }
+        let results: [ImportResult] = try importing.withLock { _ in
+            var results: [ImportResult] = []
+            /// The files of this call that stay, by key.
+            var kept: [String: (path: String, bytes: [UInt8])] = [:]
+            var changes: [(key: String, path: String, index: Int)] = []
+            var replaced: [String] = []
+            for (index, bytes) in all.enumerated() {
+                let digest = String(Self.digest(bytes), radix: 16)
+                var key = reports[index]?.key ?? "x-\(digest)"
+                var result = ImportResult.added
+                // A longer copy of a growing file takes the shorter one's place. A file that shares the identity but
+                // not the content is kept next to it, so that no byte is ever thrown away.
+                while let old = try kept[key] ?? held(key) {
+                    if old.bytes == bytes || reader.covers(old.bytes, bytes) {
+                        result = .unchanged
+                        break
+                    }
+                    if reader.covers(bytes, old.bytes) {
+                        result = .updated
+                        if kept[key] == nil { replaced.append(old.path) }
+                        break
+                    }
+                    key += "~\(digest)"
                 }
-                if reader.covers(bytes, old) {
-                    previous = (row["path"], row["size"])
-                    break
-                }
-                key += "~\(digest)"
+                results.append(result)
+                guard result != .unchanged else { continue }
+                let path = "\(key)-\(digest).bin"
+                kept[key] = (path, bytes)
+                changes.append((key, path, index))
             }
-            let path = "\(key)-\(digest).bin"
-            try keep(bytes, as: path)
+            let writes = Array(kept.values)
+            try keep(writes)
             try database.write { db in
                 var writer = try Writer(db, now: now())
-                if let report { try writer.apply(report, file: key) }
-                try db.execute(sql: """
-                    INSERT INTO file (key, path, size, damaged, reader, store, utc_offset, imported)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET path = excluded.path,
-                    size = excluded.size, damaged = excluded.damaged, reader = excluded.reader,
-                    store = excluded.store, utc_offset = excluded.utc_offset, imported = excluded.imported
-                    """, arguments: [key, path, bytes.count, report?.isIntact != true, reader.version, Self.version,
-                                     report?.utcOffset ?? defaultUTCOffset, now()])
-                if let source { try Self.note(db, source: source, size: bytes.count) }
+                for change in changes {
+                    let report = reports[change.index]
+                    if let report { try writer.apply(report, file: change.key) }
+                    try Self.note(db, StoredFile(key: change.key, size: all[change.index].count, isDamaged: report?.isIntact != true,
+                                                 readerVersion: reader.version, imported: now()),
+                                  path: change.path, utcOffset: report?.utcOffset ?? defaultUTCOffset)
+                }
+                if let source {
+                    try db.execute(sql: "INSERT OR REPLACE INTO source VALUES (?, ?)", arguments: [source, all[0].count])
+                }
                 try writer.finish()
                 try beforeCommit()
             }
-            if let previous, previous.path != path {
-                try? FileManager.default.removeItem(at: files.appending(path: previous.path))
+            for path in replaced where !writes.contains(where: { $0.path == path }) {
+                try? FileManager.default.removeItem(at: files.appending(path: path))
             }
-            return previous == nil ? .added : .updated
+            return results
         }
-        if result != .unchanged { announce() }
-        return result
+        if results.contains(where: { $0 != .unchanged }) { announce() }
+        return results
     }
 
     /// Whether a file the watch lists under this name and size is stored already.
@@ -91,117 +113,54 @@ extension WatchStore {
     }
 
     /// The raw bytes of a stored file.
-    public func bytes(ofFile key: String) throws -> [UInt8]? {
-        let path = try database.read {
-            try String.fetchOne($0, sql: "SELECT path FROM file WHERE key = ?", arguments: [key])
-        }
-        return try path.map { [UInt8](try Data(contentsOf: files.appending(path: $0))) }
-    }
-
-    /// Computes everything again from the kept files, in one go. Changes are only counted where the outcome differs.
-    public func recompute() throws {
-        try importing.withLock { _ in
-            try database.write { db in
-                let chunks = try Row.fetchAll(db, sql: "SELECT metric, hour, seq, removed, data FROM chunk")
-                // Day and night rows stay, but get new numbers while only part of the files has been read again.
-                let days = try Row.fetchAll(db, sql: "SELECT * FROM day")
-                let nights = try Row.fetchAll(db, sql: "SELECT id, record, deleted, seq FROM night")
-                try db.execute(sql: """
-                    UPDATE chunk SET n = 0, lo = NULL, hi = NULL, total = NULL, data = x'';
-                    DELETE FROM total;
-                    DELETE FROM fact;
-                    DELETE FROM recovery;
-                    DELETE FROM training_load;
-                    DELETE FROM vo2_max;
-                    DELETE FROM workout_minute;
-                    """)
-                var writer = try Writer(db, now: now())
-                let start = writer.number
-                let stored = try Row.fetchAll(db, sql: "SELECT key, path, utc_offset FROM file ORDER BY id")
-                for row in stored {
-                    let bytes = [UInt8](try Data(contentsOf: files.appending(path: row["path"] as String)))
-                    let report = reader.read(bytes, defaultUTCOffset: row["utc_offset"])
-                    if let report { try writer.apply(report, file: row["key"]) }
-                    try db.execute(sql: "UPDATE file SET reader = ?, store = ?, damaged = ? WHERE key = ?",
-                                   arguments: [reader.version, Self.version, report?.isIntact != true,
-                                               row["key"] as String])
-                }
-                try writer.refreshNights(from: 0, to: .max)
-                // A sample that left a new hour only while the files were read in turn was never seen by anyone.
-                try db.execute(sql: "UPDATE chunk SET removed = 0 WHERE removed > ?", arguments: [start])
-                for row in chunks {
-                    let key: StatementArguments = [row["metric"] as Int, row["hour"] as Int]
-                    let now = try Data.fetchOne(db, sql: "SELECT data FROM chunk WHERE metric = ? AND hour = ?",
-                                                arguments: key) ?? Data()
-                    let old: Data = row["data"]
-                    var number: Int = row["seq"], removed: Int = row["removed"]
-                    if now != old {
-                        number = try Int.fetchOne(db, sql: "SELECT seq FROM chunk WHERE metric = ? AND hour = ?",
-                                                  arguments: key) ?? number
-                        if !Set(Blob.points(old, hour: 0).map(\.time))
-                            .isSubset(of: Blob.points(now, hour: 0).map(\.time)) {
-                            number = writer.next()
-                            removed = number
-                        }
-                    }
-                    try db.execute(sql: "UPDATE chunk SET seq = ?, removed = ? WHERE metric = ? AND hour = ?",
-                                   arguments: [number, removed] + key)
-                }
-                for old in days {
-                    let day: Int = old["day"]
-                    let new = try Row.fetchOne(db, sql: "SELECT * FROM day WHERE day = ?", arguments: [day])
-                    // The change number is the last column.
-                    if new?.databaseValues.dropLast().elementsEqual(old.databaseValues.dropLast()) == true {
-                        try db.execute(sql: "UPDATE day SET seq = ? WHERE day = ?", arguments: [old["seq"] as Int, day])
-                    }
-                }
-                func content(_ record: Data) throws -> Night {
-                    var night = try JSONDecoder().decode(Night.self, from: record)
-                    night.updated = 0
-                    return night
-                }
-                for old in nights {
-                    let id: String = old["id"], record: Data = old["record"]
-                    guard let new = try Row.fetchOne(db, sql: "SELECT record, deleted FROM night WHERE id = ?",
-                                                     arguments: [id]),
-                          new["deleted"] as Bool == old["deleted"] as Bool,
-                          try content(new["record"]) == content(record) else { continue }
-                    try db.execute(sql: "UPDATE night SET record = ?, seq = ? WHERE id = ?",
-                                   arguments: [record, old["seq"] as Int, id])
-                }
-                try writer.finish()
-            }
-        }
-        announce()
-    }
+    public func bytes(ofFile key: String) throws -> [UInt8]? { try held(key)?.bytes }
 
     // MARK: The raw files
 
-    /// Writes a file so that it is complete and on the disk, or not there at all.
-    private func keep(_ bytes: [UInt8], as name: String) throws {
-        let place = files.appending(path: name)
-        let part = files.appending(path: name + ".part")
-        try Data(bytes).write(to: part)
-        let handle = try FileHandle(forWritingTo: part)
-        try handle.synchronize()
-        try handle.close()
-        guard rename(part.path(percentEncoded: false), place.path(percentEncoded: false)) == 0 else {
-            throw CocoaError(.fileWriteUnknown)
+    private func held(_ key: String) throws -> (path: String, bytes: [UInt8])? {
+        try database.read { try String.fetchOne($0, sql: "SELECT path FROM file WHERE key = ?", arguments: [key]) }
+            .map { ($0, [UInt8](try Data(contentsOf: files.appending(path: $0)))) }
+    }
+
+    /// Enters a file that is kept, or its longer copy.
+    static func note(_ db: Database, _ file: StoredFile, path: String, utcOffset: Int) throws {
+        try db.execute(sql: """
+            INSERT INTO file (key, path, size, damaged, reader, store, utc_offset, imported)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET path = excluded.path,
+            size = excluded.size, damaged = excluded.damaged, reader = excluded.reader,
+            store = excluded.store, utc_offset = excluded.utc_offset, imported = excluded.imported
+            """, arguments: [file.key, path, file.size, file.isDamaged, file.readerVersion, version, utcOffset, file.imported])
+    }
+
+    /// Writes files so that each is complete and on the disk, or not there at all.
+    private func keep(_ all: [(path: String, bytes: [UInt8])]) throws {
+        guard !all.isEmpty else { return }
+        _ = try Self.inParallel(all.count) { index in
+            let place = files.appending(path: all[index].path)
+            let part = files.appending(path: all[index].path + ".part")
+            try Data(all[index].bytes).write(to: part)
+            let handle = try FileHandle(forWritingTo: part)
+            try handle.synchronize()
+            try handle.close()
+            guard move(part.path(percentEncoded: false), place.path(percentEncoded: false)) == 0 else {
+                throw CocoaError(.fileWriteUnknown)
+            }
         }
-        // The new name is in the folder's entry, which needs its own flush.
+        // The new names are in the folder's entry, which needs its own flush.
         let folder = open(files.path(percentEncoded: false), O_RDONLY)
         guard folder >= 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { close(folder) }
         guard fsync(folder) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    private func note(source: String?, size: Int) throws {
-        guard let source else { return }
-        try database.write { try Self.note($0, source: source, size: size) }
-    }
-
-    private static func note(_ db: Database, source: String, size: Int) throws {
-        try db.execute(sql: "INSERT OR REPLACE INTO source VALUES (?, ?)", arguments: [source, size])
+    /// Does the work for each index on all cores. The results in order, or the first error.
+    private static func inParallel<Value: Sendable>(_ count: Int, _ work: @Sendable (Int) throws -> Value) throws -> [Value] {
+        let results = Mutex([Result<Value, any Error>?](repeating: nil, count: count))
+        DispatchQueue.concurrentPerform(iterations: count) { index in
+            let result = Result { try work(index) }
+            results.withLock { $0[index] = result }
+        }
+        return try results.withLock { try $0.compactMap { try $0?.get() } }
     }
 
     /// FNV-1a: tells two files apart by name.

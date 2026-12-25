@@ -1,27 +1,31 @@
 import ScreenData
 import SwiftUI
+import WatchStore
 
 /// The week in seven circles, one activity as its ring, and the earlier ones.
 struct ActivitiesView: View {
     var book: Book
     @State private var rows: [ActivityRow]?
-    /// How many are read; more when the end of the list comes near.
-    @State private var limit = 40
+    @State private var held = Holdings()
     @State private var chosen: String?
     @State private var hero: ActivityPage?
     @State private var path = NavigationPath()
     @State private var training: TrainingPage?
     @State private var answer: String?
     @Namespace private var zoom
+    @Namespace private var listZoom
 
     private enum Place: Hashable {
-        case training, routes, workouts
+        case trends, training, routes, workouts, log, records
         case route(String), workout(String)
+        /// An activity opened from a list page, growing out of `source`.
+        case activity(ActivityRow, source: String)
     }
 
-    private struct Wanted: Equatable {
+    /// The ring is read again for another activity, and when its data changed: a new name stays the same choice.
+    private struct Ringed: Equatable {
+        var id: String?
         var edition: Book.Edition
-        var limit: Int
     }
 
     var body: some View {
@@ -33,13 +37,14 @@ struct ActivitiesView: View {
                         head.padding(.bottom, 16)
                         if let rows {
                             if rows.isEmpty {
-                                Card { shelves }
+                                Card { trends; shelves }
                                 Text("No activities").font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 180)
                             } else {
                                 WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
                                 if let hero { ring(hero, size).padding(.top, 26) }
                                 links.padding(.top, 20)
                                 earlier(rows)
+                                allActivities.padding(.top, 20)
                             }
                         }
                     }
@@ -57,8 +62,8 @@ struct ActivitiesView: View {
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
             }
         }
-        .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
-        .task(id: chosen) { await show() }
+        .task(id: book.edition) { await load() }
+        .task(id: Ringed(id: chosen, edition: book.edition)) { await show() }
         .settles("acts", "activity", when: isDrawn)
         .onChange(of: book.routes.request, initial: true) { follow() }
         .onChange(of: book.workouts.request, initial: true) { followWorkouts() }
@@ -66,10 +71,13 @@ struct ActivitiesView: View {
     }
 
     private var head: some View {
-        let title = PageTitle("Activities").layoutPriority(1)
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { title.fixedSize(); Spacer(minLength: 0); trails }
-            VStack(alignment: .leading, spacing: 8) { title; trails }
+        // Beside "Trails", once some activity has a line: the map of everywhere walked.
+        WaysEntry(book: book) { ways in
+            let title = PageTitle("Activities").layoutPriority(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { title.fixedSize(); Spacer(minLength: 0); ways; trails }
+                VStack(alignment: .leading, spacing: 8) { title; HStack(spacing: 8) { ways; trails } }
+            }
         }
     }
 
@@ -85,9 +93,17 @@ struct ActivitiesView: View {
         .buttonStyle(PressStyle()).accessibilityLabel("Find trails")
     }
 
+    private var hasData: Bool { held.activities + held.days + held.nights > 0 }
+
+    @ViewBuilder
+    private var trends: some View {
+        if hasData { shelfRow(.trends, "chart.line.uptrend.xyaxis", "Trends", 0) }
+    }
+
     /// The rows that lead to what is made for the watch.
     @ViewBuilder
     private var shelves: some View {
+        if hasData { shelfRow(.records, "trophy", "Records", 0) }
         shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
         shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }
@@ -101,6 +117,7 @@ struct ActivitiesView: View {
 
     private var links: some View {
         Card {
+            trends
             if let training {
                 let (title, value) = training.headline(book.words)
                 Button { path.append(Place.training) } label: {
@@ -115,7 +132,13 @@ struct ActivitiesView: View {
     @ViewBuilder
     private func destination(_ place: Place) -> some View {
         switch place {
+        case .trends: TrendsView(book: book) { path.append($0) }
         case .training: TrainingView(book: book)
+        case .log:
+            ActivityLogView(book: book, zoom: listZoom) { path.append(Place.activity($0, source: $0.id)) }
+        case .records: RecordsView(book: book, zoom: listZoom, open: { path.append(Place.activity($0, source: $1)) })
+        case .activity(let row, let source):
+            ActivityView(book: book, row: row, known: nil).navigationTransition(.zoom(sourceID: source, in: listZoom))
         case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
         case .route(let id): RouteView(book: book, id: id)
         case .workouts: WorkoutsView(book: book) { path.append(Place.workout($0)) }
@@ -147,9 +170,10 @@ struct ActivitiesView: View {
     private var isDrawn: Bool { hero != nil || rows?.isEmpty == true }
 
     private func load() async {
-        let limit = limit, now = book.now
+        let now = book.now
         training = await book.read { try $0.training(now: now) } ?? nil
-        rows = await book.read { try $0.activities(limit: limit) } ?? []
+        held = await book.read { try $0.held() } ?? Holdings()
+        rows = await book.read { try $0.activities(limit: 40) } ?? []
         guard let rows, !rows.isEmpty else { return chosen = nil }
         if chosen == nil || !rows.contains(where: { $0.id == chosen }) {
             // The harder one of the newest day.
@@ -158,6 +182,9 @@ struct ActivitiesView: View {
         switch Show.asked.page {
         case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
+        case "log", "logheld", "logsearch": if path.isEmpty { path.append(Place.log) }
+        case "trends", "trendsheld", "trendsopen": if path.isEmpty { path.append(Place.trends) }
+        case "records": if path.isEmpty { path.append(Place.records) }
         default: break
         }
     }
@@ -193,16 +220,24 @@ struct ActivitiesView: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
 
+    private var allActivities: some View {
+        Card {
+            Button { path.append(Place.log) } label: {
+                Row("list.bullet", "All activities", book.words.number(Double(held.activities)), isLink: true)
+            }
+            .buttonStyle(PressStyle())
+        }
+    }
+
     @ViewBuilder
     private func earlier(_ rows: [ActivityRow]) -> some View {
-        let rest = rows.filter { $0.id != hero?.row.id }
+        let rest: [ActivityRow] = Array(rows.lazy.filter { $0.id != hero?.row.id }.prefix(10))
         if !rest.isEmpty {
             SectionTitle("Earlier")
             ForEach(rest) { row in
                 Button { path.append(row) } label: { EarlierRow(row: row, words: book.words, today: book.today) }
                     .buttonStyle(PressStyle())
                     .matchedTransitionSource(id: row.id, in: zoom)
-                    .onAppear { if row.id == rest.last?.id, rows.count >= limit { limit += 40 } }
                 if row.id != rest.last?.id { Hairline().padding(.leading, 54) }
             }
         }
@@ -265,7 +300,7 @@ private struct WeekOfEffort: View {
     }
 }
 
-private struct EarlierRow: View {
+struct EarlierRow: View {
     var row: ActivityRow
     var words: Words
     var today: Int

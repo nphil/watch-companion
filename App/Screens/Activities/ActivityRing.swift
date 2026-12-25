@@ -65,8 +65,10 @@ struct RouteMap: View {
     @State private var picture: UIImage?
     @Environment(\.colorScheme) private var colorScheme
 
-    init(id: String, route: [Place], dot: Place?, size: Double, isNear: Bool = false) {
+    /// `ready`: the map's picture where it must be there at once, as on a picture to share.
+    init(id: String, route: [Place], dot: Place?, size: Double, isNear: Bool = false, ready: UIImage? = nil) {
         (self.id, self.dot, self.size, self.isNear) = (id, dot, size, isNear)
+        _picture = State(initialValue: ready)
         let points = route.map(\.point)
         square = Self.square(around: points)
         var line = Path()
@@ -92,18 +94,29 @@ struct RouteMap: View {
         .frame(width: size, height: size).clipShape(.circle)
         .accessibilityHidden(true)
         .task(id: colorScheme) {
-            let key = "\(id) \(colorScheme)" as NSString
-            if let known = Self.pictures.object(forKey: key) { return picture = known }
-            let looks = UITraitCollection {
-                $0.userInterfaceStyle = colorScheme == .dark ? .dark : .light
-                $0.displayScale = 3
-            }
+            let isThere = picture != nil
             Show.unfinished += 1
             defer { Show.unfinished -= 1 }
-            guard let made = await Self.picture(of: square, looks: looks), !Task.isCancelled else { return }
-            Self.pictures.setObject(made, forKey: key)
-            withAnimation(.easeOut(duration: 0.25)) { picture = made }
+            guard let made = await Self.picture(of: square, id: id, colorScheme: colorScheme), !Task.isCancelled else { return }
+            withAnimation(isThere ? nil : .easeOut(duration: 0.25)) { picture = made }
         }
+    }
+
+    /// The map under a way's line, kept for the next time.
+    static func ready(id: String, route: [Place], colorScheme: ColorScheme) async -> UIImage? {
+        await picture(of: square(around: route.map(\.point)), id: id, colorScheme: colorScheme)
+    }
+
+    private static func picture(of square: MKMapRect, id: String, colorScheme: ColorScheme) async -> UIImage? {
+        let key = "\(id) \(colorScheme)" as NSString
+        if let known = pictures.object(forKey: key) { return known }
+        let looks = UITraitCollection {
+            $0.userInterfaceStyle = colorScheme == .dark ? .dark : .light
+            $0.displayScale = 3
+        }
+        let made = await snapshot(of: square, looks: looks)
+        if let made { pictures.setObject(made, forKey: key) }
+        return made
     }
 
     private var map: some View {
@@ -126,7 +139,7 @@ struct RouteMap: View {
         return cache
     }()
 
-    nonisolated private static func picture(of square: MKMapRect, looks: UITraitCollection) async -> UIImage? {
+    nonisolated private static func snapshot(of square: MKMapRect, looks: UITraitCollection) async -> UIImage? {
         let options = MKMapSnapshotter.Options()
         options.mapRect = square
         options.size = CGSize(width: 480, height: 480)

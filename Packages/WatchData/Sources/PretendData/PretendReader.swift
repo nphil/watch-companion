@@ -9,6 +9,7 @@ import WatchData
 ///     sleep <start> <end> <score>
 ///     stage <start> <end> <`SleepLevel` raw value>
 ///     workout <start> <seconds> <lowest heart rate>      a run; a point every 20 s: the lowest, 2 more, 4 more
+///     hike <start> <seconds> <lowest heart rate>         the same with a way: 20 m farther north with every point
 ///     recovery <time> <minutes>
 ///     acute <time> <training load>
 ///     week <time> <training load> <optimal from> <optimal to>
@@ -46,11 +47,15 @@ public struct PretendReader: WatchReader {
             case "stage":
                 guard let level = SleepLevel(rawValue: numbers[2]) else { return nil }
                 sleep.stages.append(SleepStage(start: time, end: end, level: level))
-            case "workout":
+            case "workout", "hike":
+                let isHike = word == "hike"
                 var run = Activity()
-                run.sessions = [ActivitySession(sport: .running, start: time, timerTime: Double(numbers[1]))]
+                run.sessions = [ActivitySession(sport: isHike ? .hiking : .running, start: time, timerTime: Double(numbers[1]),
+                                                distance: isHike ? Double(numbers[1]) : nil)]
                 for second in stride(from: 0, to: numbers[1], by: 20) {
                     run.track.append(TrackPoint(time: time + Double(second),
+                                                latitude: isHike ? 38.57 + Double(second) / 111_195 : nil,
+                                                longitude: isHike ? -78.29 : nil, distance: isHike ? Double(second) : nil,
                                                 heartRate: numbers[2] + second % 60 / 10))
                 }
                 activity = run

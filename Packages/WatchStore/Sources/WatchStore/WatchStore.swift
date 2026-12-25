@@ -7,24 +7,27 @@ import WatchData
 ///
 /// Every call blocks until it is done; call from any thread.
 public final class WatchStore: Sendable {
-    /// Raise when the store computes something else from the same reports: everything is then computed again from
-    /// the kept files, as after a new version of the reader.
-    static let version = 2
+    /// Raise when the store computes something else from the same reports: `readAgain` then computes everything again
+    /// from the kept files, as after a new version of the reader.
+    static let version = 5
 
+    let folder: URL
     let reader: any WatchReader
     let database: DatabasePool
     let files: URL
     /// One import at a time, so that nobody removes a file another import is about to use.
     let importing = Mutex(())
+    let isReadingAgain = Mutex(false)
     private let listeners = Mutex<[UUID: AsyncStream<Void>.Continuation]>([:])
     let now: @Sendable () -> Int
 
-    /// `folder` belongs to one watch, whose files `reader` reads.
+    /// `folder` belongs to one watch, whose files `reader` reads. Opening is always quick; call `readAgain` afterwards.
     public convenience init(folder: URL, reader: any WatchReader) throws {
         try self.init(folder: folder, reader: reader, now: { Int(Date().timeIntervalSince1970) })
     }
 
     init(folder: URL, reader: any WatchReader, now: @escaping @Sendable () -> Int) throws {
+        self.folder = folder
         self.reader = reader
         self.now = now
         files = folder.appending(path: "files", directoryHint: .isDirectory)
@@ -39,14 +42,9 @@ public final class WatchStore: Sendable {
         // The pool picks NORMAL, which can lose the last commits on a power cut.
         try database.writeWithoutTransaction { try $0.execute(sql: "PRAGMA synchronous = FULL") }
         try Self.migrator.migrate(database)
-        let isStale = try database.read {
-            try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM file WHERE reader < ? OR store < ?)",
-                              arguments: [reader.version, Self.version]) ?? false
-        }
-        if isStale { try recompute() }
     }
 
-    private static var migrator: DatabaseMigrator {
+    static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { db in
             try db.execute(sql: """
@@ -91,6 +89,26 @@ public final class WatchStore: Sendable {
                 CREATE TABLE workout_minute (t INTEGER PRIMARY KEY, activity TEXT NOT NULL, value REAL,
                     shown INTEGER NOT NULL);
                 CREATE INDEX workout_minute_activity ON workout_minute (activity);
+                """)
+        }
+        migrator.registerMigration("3") { db in
+            try db.execute(sql: """
+                CREATE TABLE way (activity TEXT PRIMARY KEY, line BLOB NOT NULL) WITHOUT ROWID;
+                CREATE TABLE edit (activity TEXT PRIMARY KEY, own TEXT, name TEXT, removed INTEGER NOT NULL) WITHOUT ROWID;
+                """)
+        }
+        migrator.registerMigration("sleep") { try createSleepTables($0) }
+        registerReadiness(&migrator)
+        effortTable(&migrator)
+        migrator.registerMigration("years") { db in
+            try db.execute(sql: """
+                CREATE TABLE gone (activity TEXT PRIMARY KEY, seq INTEGER NOT NULL) WITHOUT ROWID;
+                CREATE INDEX gone_seq ON gone (seq);
+                CREATE INDEX activity_file ON activity (file);
+                CREATE INDEX night_start ON night (start, "end");
+                DROP INDEX night_day;
+                CREATE INDEX night_day ON night (day, nap, deleted);
+                CREATE INDEX chunk_sums ON chunk (metric, hour, n, lo, hi, total) WHERE n > 0;
                 """)
         }
         return migrator

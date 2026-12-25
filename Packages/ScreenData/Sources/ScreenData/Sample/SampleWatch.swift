@@ -7,6 +7,8 @@ public final class SampleWatch: Sendable {
     /// The days that are not normal, by the names the design uses.
     public enum State: String, CaseIterable, Sendable {
         case normal, fresh, away, nosleep, syncing, nohome, new
+        /// The normal day after three years with the watch: for pages about months and years.
+        case years
     }
 
     /// The day all pictures show: Tuesday, December 22, 2026.
@@ -18,6 +20,7 @@ public final class SampleWatch: Sendable {
     /// The moment it is, on the watch's clock.
     public let now: Double
     private let world: SampleWorld
+    private let past: SampleYears?
     private let mark: URL
 
     /// Files go into `folder`, which is emptied first. `day` in days since 1970 becomes the last day. Making weeks of
@@ -33,7 +36,8 @@ public final class SampleWatch: Sendable {
         }
         self.state = state
         world = SampleWorld(day: day)
-        store = try WatchStore(folder: folder, reader: SampleReader(world: world, state: state))
+        past = state == .years ? SampleYears(day: day) : nil
+        store = try WatchStore(folder: folder, reader: SampleReader(world: world, past: past, state: state))
         pages = Pages(store: store, phoneOffset: SampleWorld.offset)
         now = Double(day) * 1440 + (state == .away ? 18 * 60 + 20 : 16 * 60 + 12)
         guard !isThere else { return }
@@ -42,6 +46,7 @@ public final class SampleWatch: Sendable {
     }
 
     private func fill() throws {
+        if let past { try store.add(past.history(world), utcOffset: SampleWorld.offset) }
         for week in stride(from: SampleWorld.days / 7, through: 0, by: -1) { try add("days \(week)") }
         guard state != .fresh else { return }
         for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
@@ -64,6 +69,7 @@ public final class SampleWatch: Sendable {
 /// Its files hold only the name of a piece of the made-up world.
 struct SampleReader: WatchReader {
     let world: SampleWorld
+    let past: SampleYears?
     let state: SampleWatch.State
     let version = 1
 
@@ -79,8 +85,11 @@ struct SampleReader: WatchReader {
         case "days": days(number, &report)
         case "rest": report.monitoring = monitoring(from: Self.beforeSync, to: Self.newest)
         case "night": night(world.nights[number], &report)
-        case "training": report.metrics = training()
+        case "training":
+            report.metrics = training()
+            report.monitoring = intensity()
         case "outing": report.activity = world.recording(of: number)
+        case "past": if let past { report.activity = past.recording(of: number, world) }
         default: return nil
         }
         return report
@@ -151,6 +160,20 @@ struct SampleReader: WatchReader {
         return result
     }
 
+    /// The weeks of the world, with more on the days of the long walks.
+    private func intensity() -> Monitoring {
+        var result = Monitoring()
+        result.utcOffset = SampleWorld.offset
+        for back in 0..<28 {
+            let time = world.date(Double(-back * 1440 + (back == 0 ? 15 * 60 : 20 * 60)))
+            let pattern = [28, 0, 16, 34, 0, 62, 12][back % 7]
+            result.intensityTotals.append(IntensityTotal(
+                time: time, day: LocalDay(time, utcOffset: SampleWorld.offset), moderate: pattern + (back * 5) % 11,
+                vigorous: pattern / 6))
+        }
+        return result
+    }
+
     /// The recovery begins with the end of the hike; loads and VO2 max are the design's.
     private func training() -> TrainingMetrics {
         var result = TrainingMetrics()
@@ -160,8 +183,19 @@ struct SampleReader: WatchReader {
             result.status.append(TrainingStatus(
                 time: world.date(last - Double(7 - i) * 7 * 1440), weeklyLoad: load, targetLoadMinimum: 320, targetLoadMaximum: 560))
         }
-        for (i, value) in [45.0, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49].enumerated() {
-            result.vo2Max.append(VO2Max(time: world.date(last - Double(11 - i) * 30.4 * 1440), value: value))
+        for (i, value) in [42.0, 43, 43, 42, 43, 44, 45, 45, 44, 45, 45, 46, 45, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49]
+            .enumerated() {
+            result.vo2Max.append(VO2Max(time: world.date(last - Double(23 - i) * 30.4 * 1440), value: value))
+        }
+        // Sixteen months of mornings; this one is before the hike.
+        for back in 0..<480 {
+            let wave = 17 * sin(Double(back) / 11) + 12 * sin(Double(back) / 2.3) + 6 * sin(Double(back) / 61)
+            let night = world.nights[min(back, world.nights.count - 1)]
+            result.readiness.append(TrainingReadiness(
+                time: world.date(Double(-back * 1440 + 6 * 60 + 20)), score: back == 0 ? 74 : Int((66 + wave).rounded()),
+                sleepScore: back == 0 ? night.score : Int((76 + wave / 2).rounded()),
+                recoveryTime: back == 0 ? 9 * 60 : (back % 4) * 7 * 60,
+                weeklyHRVAverage: back == 0 ? 60 : (60 + wave / 5).rounded()))
         }
         return result
     }
@@ -170,7 +204,25 @@ struct SampleReader: WatchReader {
         var sleep = Sleep()
         sleep.start = world.date(night.start)
         sleep.end = world.date(night.end)
-        sleep.score = SleepScore(overall: night.score)
+        let part = { (more: Int) in min(max(night.score + more, 0), 100) }
+        sleep.score = SleepScore(
+            overall: night.score, quality: part(-1), duration: part(5), recovery: part(2), deep: part(-7),
+            light: part(3), rem: part(-3), restlessness: part(-11), awakeTime: part(8))
+        sleep.awakenings = night.stages.filter { $0.level == .awake }.count
+        sleep.restlessMoments = 40 - night.score / 3
+        if let nap = [-1: (13 * 60 + 10, 13 * 60 + 40), -4: (15 * 60 + 5, 15 * 60 + 27)][night.day] {
+            let midnight = Double(night.day) * 1440
+            sleep.naps = [Nap(start: world.date(midnight + Double(nap.0)), end: world.date(midnight + Double(nap.1)),
+                              isDeleted: false)]
+        }
+        // What the watch wanted the evening before; after the newest night, what it wants for the next one.
+        var metrics = TrainingMetrics()
+        metrics.sleepNeed = [SleepNeed(time: world.date(night.start - 40), usualMinutes: 480,
+                                       tonightMinutes: 490 + abs(night.day) % 3 * 10)]
+        if night.day == 0 {
+            metrics.sleepNeed.append(SleepNeed(time: world.date(night.end + 30), usualMinutes: 480, tonightMinutes: 505))
+        }
+        report.metrics = metrics
         sleep.stages = night.stages.map {
             WatchData.SleepStage(start: world.date($0.start), end: world.date($0.end), level: $0.level)
         }
@@ -178,7 +230,8 @@ struct SampleReader: WatchReader {
         var variability = HeartRateVariability()
         variability.summary = HRVSummary(
             time: world.date(night.end), weeklyAverage: 60, lastNightAverage: Double(night.variability),
-            baselineBalancedLower: 52, baselineBalancedUpper: 71, status: .balanced)
+            baselineBalancedLower: 52, baselineBalancedUpper: 71,
+            status: night.variability < 52 ? .low : .balanced)
         report.heartRateVariability = variability
     }
 }

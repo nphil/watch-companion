@@ -14,6 +14,7 @@ extension WatchStore {
                 UNION ALL SELECT seq, 1, day, NULL, NULL FROM day WHERE seq > ?1
                 UNION ALL SELECT seq, 2, NULL, NULL, id FROM night WHERE seq > ?1
                 UNION ALL SELECT seq, 3, NULL, NULL, id FROM activity WHERE seq > ?1
+                UNION ALL SELECT seq, 3, NULL, NULL, activity FROM gone WHERE seq > ?1
                 ORDER BY seq LIMIT ?2
                 """, arguments: [after, limit])
             return rows.compactMap { row in

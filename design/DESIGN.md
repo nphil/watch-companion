@@ -24,7 +24,9 @@ One idea runs through it: **the ring**. A day is a ring, an activity is a ring, 
 | Sleep | See how the night was |
 | Activities | Open what he just did |
 | One activity | See where he went, how far and how hard |
-| Training | See when he is ready again |
+| History | Bring years of the old account in, take all recordings out |
+| Training | See whether he is ready today and on track this week |
+| Trends | See what has changed in the body and in training, over months and years |
 | Apps | Update an app, open one, get a new one |
 | Watch | See the battery, find the watch, change a setting |
 | Battery | See when it needs charging |
@@ -80,7 +82,7 @@ Haptics: the ring clicks like a good dial, tight and strong enough to feel every
 Performance: turning must only rotate. In the mock-up the ring is 16 pieces of an hour and a half on one disc; a piece is drawn again only at the moment it is behind the round window. Do the same in SwiftUI (pieces in a `drawingGroup`, one `rotationEffect`), and set the hour names by offset only.
 
 ### The rest of the day
-Rows separated by hairlines, always about the day shown on the ring: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and **Recovery** in hours (opens Training). While the sheet is up, the ring and the buttons behind it cannot be reached.
+Rows separated by hairlines, always about the day shown on the ring: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown, today also the intensity minutes so far. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and the row that opens Training (see there for what it says). While the sheet is up, the ring and the buttons behind it cannot be reached.
 
 ### VoiceOver
 - The ring is one adjustable element, "Your day". Its value reads day, time, state, measure: *"Today, Dec 22, 9:00 AM, hiking, heart 132"*. Without a reading: *"Today, Dec 22, 4:30 AM, not worn"*. Watch out of reach: *"Today, Dec 22, 4:12 PM, 2 hours ago, heart 67"*.
@@ -89,7 +91,17 @@ Rows separated by hairlines, always about the day shown on the ring: name at the
 - The value is announced when the ring rests, not while it turns.
 
 ## Sleep
-The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score. The night as a curve (see The night as a line) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length, the last seven nights as bars from bedtime to waking (tap one to see it), and that night's vitals as rows. Everything on the page follows the chosen night.
+The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score (with the day, when it is not today). The page follows one chosen day and answers, in this order:
+
+1. **The night** as a curve (see The night as a line) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length (none without stages), and the day's naps as rows ("Nap, 1:10 PM to 1:40 PM", length).
+2. **Last 7 nights** as bars from bedtime to waking, a nap as a small piece (tap a day to see it). A swipe pages back week by week, the title then naming the days; the month beside it opens a calendar to pick any night.
+3. **Sleep need**: "7 h 12 m of 8 h 10 m" (night and naps) on a bar with a mark at the need; rows Sleep debt (what is missing over the last seven nights, only with five of them known), Need tonight (newest day) and Usual need (when it differs).
+4. **Score**: the parts the watch gives (Duration, Deep, REM, Light, Awake, Restlessness, Recovery, Quality), each a full-width bar with its value.
+5. **Through the night**: a strip each for heart rate, breathing, blood oxygen, stress and energy, with its highest and lowest written at the right; its value for the whole night ("Lowest 48 bpm", "95%, lowest 91%", "+54"), under a finger the value at that moment. One finger is at one moment in the curve and all strips; the time stands beside the section title. Then rows Awakenings, Restless moments, Skin temperature (away from normal).
+6. **HRV**: last night's value with the watch's word (Balanced, Unbalanced, Low, Poor), the 7-day average, and 28 nights as a line on the balanced band; a finger moves along the nights.
+7. **Regularity**: usual Bedtime and Wake-up time (the middle one of 14 nights) with how far they wander, and fourteen thin bars on a clock axis; a finger moves along them. Needs five nights.
+
+What the watch does not give is left out with its title. A night with only start and end has the length, the times and a level line.
 
 ### The night as a line
 One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row on Today. No blocks, lanes, axis or key. `NightCurve` in `Packages/ScreenData` works it out once for a night and a size, `NightGraph` draws it; `mock/js/night.js` holds the same figures.
@@ -109,11 +121,53 @@ One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row 
 ## Activities
 It stays in the ring family. The reason: an activity is part of the day's ring, so opening it should feel like stepping into that ring; the round map leaves the whole route visible, where a wide map would crop it; and one gesture works on both pages.
 
-1. Title, and at its right **Trails**, which opens the trail finder.
+1. Title, and at its right **Trails**, which opens the trail finder. Beside it, once some activity has a line, a round button with a map: everywhere walked (see The map of everywhere).
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
-5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
+4. A card with the row **Trends** (once anything is stored), the row that opens Training (**Readiness, 72** or **Recovery, 34 h**), the row **Records** (once anything is stored), and the rows **Routes** and **Workouts** with how many there are. Without activities these rows stand above "No activities".
+5. **Earlier**: the last ten, plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
+6. **All activities**, with how many there are.
+
+### All activities
+- On top **the year as a picture** in a card: the year (tap for a menu; a swipe there changes it), its time, distance and climb as three figures (a tap chooses what the bars show, time at first), twelve bars parted by sport in calm tones, and their names below. A finger on the bars reads a month into the same places, with a click for each; a tap scrolls the list to that month.
+- A chip for each sport there is, when there is more than one. **Search** in the bar takes what people type: name, sport, month, year ("hike oct", "2024 run"). The picture follows both.
+- **The list** month by month under a quiet sticky line, "October 2026" left and "14 h, 52 mi" right. Rows as in Earlier; a tap opens the activity with the same zoom. Swipe: **Delete**, asked once more. "No activities", "No results".
+
+### Records
+By sport group, one line each: label, value, date. **Farthest** or **Longest distance**, **Longest time**, **Most climb**, **Highest point**; runs also **1 mile**, **5 km**, **10 km**, **Half marathon**, **Marathon**, the fastest stretch of that length inside any run, pauses counted. Then **Days**: **Most steps**, **Step goal streak**, **Best sleep score**, **Lowest resting heart rate**. A tap opens the activity; a day's line has no arrow. A record of the last 30 days has a small gold dot. No medals, no praise.
+
+### The map of everywhere
+Opens over everything, like the trail finder. Apple's quiet map with the lines of all activities in one quiet colour of the accent family, no colours for sports. Every year adds its own lines, so a way walked in many years grows stronger; where somebody went a third time or more the line is stronger still and wider. It opens where most of the lines are; a button shows all. At the top: the cross, and as one, show all and the globe.
+
+**Time** is a slim strip at the bottom over all years, a bar for the time spent each month. A finger moving along it shows the map as it was walked until that month, with the month above the finger's strip; it clicks at months, harder at years. Lifting it brings everything back. A tap on a year, or two fingers spread on it, leaves that year alone; the same tap, fingers together, or a tap on the map beside all lines brings all back. VoiceOver: adjustable, "Time", with the actions "Only this year" and "All years".
+
+**A touch on a line** (within 22) marks it, the others step back, and a card stands above the strip: name, day, distance, time. Several there: "3 activities" and each, newest first. A tap on one opens the activity; back returns to the map as it was.
+
+### Trends
+Every measure against its own usual, a month at a time. Pushed page with Back. The large title is the month: **November 2025**, and for the running one its days, **Dec 1 to Dec 22** (a month younger than 15 days stays with the one before it).
+
+**The months** stand side by side in a strip over all years, 76 high, a column each. A dot for every measure that had really changed then, in its colour, grows up from the line; a month where all was usual has one faint dot. A finger along the strip, or a tap, turns the whole page to that month, one to one, with a click for each month and a harder one at January, and it stays there. **Now** in the bar brings the newest back and is there only when turned back. VoiceOver: adjustable, "Month", *"November 2025, 3 changed"*.
+
+**The rows**, 44 high, always in the same order: Resting heart rate, HRV, Sleep, Sleep score, Energy, Stress, Steps, Intensity minutes, Training load, VO2 max, Weekly time, Weekly distance, Weekly climb, Calories, Floors, Breathing, Blood oxygen. Name at the left, value at the right, and between them one pale lane through all rows, **Usual**, with Lower and Higher at its sides.
+- What is as always is a quiet dot in the lane. What has really changed leaves it as a pill in the measure's colour with the difference, the further out the clearer the change. Neither is called good or bad.
+- Usual is the median of the twelve months before the month shown. A change is real when it is larger than chance and than what a person would notice; the edge of the lane is that border. It needs four weeks from before; without them a row has its value alone.
+- A measure without a value that month keeps its place, its name dimmed.
+- Colours: heart for resting heart rate and HRV, light sleep for sleep and its score, energy, stress, sun for what is counted in a day, accent for training, dreaming for breathing and oxygen.
+- Above the standard text sizes the lane's part of a row has its own line under name and value, and the words over the lane leave.
+- VoiceOver: *"Resting heart rate, 52 beats per minute, 4 below usual"*.
+
+**A row unfolds** from its place into its own page, and folds back into it. Large the average of the stretch, with the pill for a month that changed, and its dates. Then:
+- **Month, 6 months, Year, All** (those the history is longer than). The newest month in sight stays; the line slides and grows into the other stretch.
+- The line by day, by week (half a year and a year) or by month (more), with the usual as a pale band behind it: where eight of ten points of the twelve months before lay; for training load the watch's own band, **Optimal**. Steps, intensity minutes, calories and floors are bars from the ground, energy bars from the day's lowest to its highest. Days without the watch are dots between two parts of the line, never a zero.
+- **A finger on it** shows each point in the head, with a click for each and a harder one where a week, month or year begins; letting go brings the average back. A tap holds a point for a moment.
+- Below it all years, small, with the open stretch on them: a finger takes it along.
+- What it is made of: for sleep Deep, REM, Light and Awake with a tick at the usual, for weekly time, distance and climb the sports.
+- The stretch beside the one before it and the same a year before, on one track, a month with the usual behind them; for All, each year.
+- **Highest** and **Lowest**, which show their point in the line when touched.
+
+**The first weeks**, before anything is usual: the title is the days there are, without strip and lane; a row has a dot for each day, after a week a line, and its value. Unfolded: the same days, large, without switch and comparison.
+
+Reduce Motion: the marks jump and one stretch fades into the other.
 
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
@@ -121,14 +175,29 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - **With a route:** distance runs along the ring, bar length is height, and the map fills the inside. **Without:** time runs along it, bar length is heart rate, and the centre shows the average.
 - The round window (29 %) shows the heart rate at the hand.
 - **Finger on the bars** (the outer third of the ring): the hand follows, the dot walks the route, the map leans in, and the three figures below change from the whole (Distance 11.1 mi, Climb 2,620 ft, Time 5 h 39 m) to the moment (6.2 mi, Elevation 4,120 ft, 3 h 10 m). Letting go brings the whole back. Inside the ring the page scrolls as normal.
-- Below: name, day and times, three figures, "Heart rate zones" with the time in each of the same four steps and colours, counted from the same readings, then rows: speed or pace, heart rate, calories.
-- VoiceOver: adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %.
-- An activity with a route has one menu in the bar: **Save as route**, which opens the new route.
+- Below, in this order: the name (a text field; emptied it brings back the watch's own), day and times, three figures, the strips, the splits, "Heart rate zones" with the time in each of the same four steps and colours, the figures, and the same way.
+- **Strips:** heart rate, pace (speed for a ride), elevation and, where recorded, cadence, power and temperature. Full width, 96 high, each on its own scale with its highest and lowest written at it, the name at the left and the value at the finger at the right. By distance where there is a way, else by time; heart in the colour of its effort, elevation in the colour of its steepness, the others `quiet`. Pauses are thin gaps, a stop is a gap in the pace (smoothed over some 25 seconds), never a spike.
+- **One finger place** for ring and strips: moving on a strip moves the hand on the ring, the dot on the map and every strip's value, and the other way round. It clicks like the night, harder at every whole mile or kilometre.
+- **Splits:** every mile or kilometre, by the iPhone's units, the last shorter one marked with its length; per row number, pace (speed for a ride), a bar that is longer the faster, climb, average heart. The fastest full one is in the accent colour. **Laps** instead where the person pressed them (more than one that is not an automatic mile or kilometre lap), with a switch only when both exist. Without a way, the laps are Sets (Lengths for a swim); fewer than two show nothing. At accessibility text sizes a row has no bar and no columns.
+- **Figures:** cards of label and value without headings, only what the watch recorded: moving and total time (when a minute apart), climb, descent, average and best pace or speed; average and highest heart rate, calories, cadence, power, temperature from to; aerobic and anaerobic effect, training load, energy before and after, solar.
+- **Same way:** shown from the second time on (same start within 200 m, length within 10 %, 80 % of the line within 60 m, same sport): how many times, best and usual time. A tap opens the list: date, time, and how much longer or shorter than this one.
+- VoiceOver: the ring is adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %. A strip reads its lowest and highest, a split row all its values.
+- The menu in the bar: **Save as route** and **GPX file** (with times and heart rate) for an activity with a route, **Picture** (1080 x 1350: name, date, ring with map and figures, the app's name small; light or dark as the iPhone is) and **Delete activity**, which asks first and goes back.
 
-**Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
+**Training** answers "how am I today, and am I on track?". One big thing, the rest quiet; every card is there only with its values, in this order:
+- **Readiness**, only with the watch's own score: today's number large (of an earlier day with its date), its course as a line with a dot, and under it what went into it as name, value and a quiet bar: **Sleep** (score), **Recovery** (the bar is full when none is left of the watch's four days; "Done" then), **HRV** (dot in the usual band, as among the vitals). Level words are not shown: what the watch's codes mean is not known.
+- **Recovery**: how far along it is and when it ends.
+- Without a score, **Sleep** and **HRV** (with the usual range) stand side by side instead, without a total.
+- **Training load**: eight weeks against the pale optimal band, and below it Long term and Ratio where the watch gives them.
+- **Intensity minutes**: the week against its goal ("96 of 150"; 150 where the watch holds none), seven days as bars, and below them eight weeks with a line at the goal. Choosing a week shows its days.
+- **Goal days** this week and **Days in a row**, only with a step goal.
+- **VO2 max** with its course, and **Fitness age** where given.
+- **Race times** (5 km, 10 km, Half, Marathon), only where the watch writes them.
+
+A finger on any graph shows that day or week in the card's head, one to one, with a click for each step and a stop at both ends; letting go brings today back. VoiceOver: each graph is adjustable. Courses over days (readiness, VO2 max) have one switch, **3 months, Year, All**, at the top of the first of them, once there is more than three months of history. The row that opens Training says the first of: **Readiness** (today's), **Recovery**, **Training load**, **VO2 max**, an older readiness, **Intensity minutes**; with none the row and the page are not there.
 
 ### Routes
-Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
+Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, from **Draw on map**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
 - **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and climb, and a small watch for one that is on the watch. Swipe to delete, which also takes it off Outland's map. Empty: "No routes" and the button Find trails. A file without a line to follow, or one that cannot be read, answers "No route in this file".
 - **A route:** the map in a circle as on an activity, the name (typing changes it), Distance, Climb and Time (walking, without a rest), the heights (see The heights of a way) and one button, all of it on screen without scrolling: with heights the map is 34 % of the screen's height, else 47 %. A finger on them moves the dot on the map, which leans in, as on an activity. A route without heights has a distance only.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
@@ -143,7 +212,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 
 **The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it. After a search near a place the map is as wide as the land searched (25 km), so nothing in sight is missing.
 
-**Three round buttons**, 46: the cross at the left; at the right, as one, where I am and the globe. The compass appears below them only while the map is turned.
+**Four round buttons**, 46: the cross at the left; at the right, as one, where I am, drawing a route (two points and the way between them) and the globe. The compass appears below them only while the map is turned.
 
 **The pill** between them says what can be done with the land in sight, and it is the search's progress:
 | Face | When |
@@ -155,16 +224,29 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 
 **The panel** is a system sheet with three stops: the field alone (84), half the screen, all of it. The map works under the first two. It is ground at 86 % over blur, not plain glass: that took the colour of whatever map lies under it, and the words lost their contrast.
 - **Search a place** at its top: typing pulls it up and lists places as Apple's maps know them, those in sight first. Choosing one moves the map there and searches.
-- **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name). The map shows what the list shows.
-- **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, all of them **the way people walk it**: a loop once, anything else to its end and back to the car, as every guide counts it; one way what is over 16 km (10 mi) long. A small sign before the length says which: a turning arrow, two arrows, one. Then how far away it is, behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A bookmark marks one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
+- **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops** (see below), **Dirt roads** (off at first: they are roads with a name), **Not walked** (only when some were walked and some not). The map shows what the list shows.
+- **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, all of them **the way people walk it**: a loop once, anything else to its end and back to the car, as every guide counts it; one way what is over 16 km (10 mi) long. A small sign before the length says which: a turning arrow, two arrows, one. Then how far away it is, behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A check mark marks one that was walked (at least 80 % of it lies on the lines of activities), a bookmark one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
+- **Loops** shows the trails that are one, and below them **Over several trails**: round trips put together from them, 2 to 12 mi or the length chosen, looked for around the person and where the nearest trails begin, named after the first two trails they follow ("Whiteoak Canyon and Cedar Run"). They are on the map, too, and are looked at, saved and sent like any trail.
 - The list appears when the search is done; the lines on the map appear one by one. While it runs a list that sorts itself would move away under the finger.
 - "No trails here", "No results" (the chips leave none), "No connection", "No location" or "No answer" with Try again, "Location not allowed" with Settings.
+
+A walked trail's line on the map is the quiet tone of the same family instead of the accent. Which ones were walked is found after the search, and the list never waits for it.
 
 **A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
 - The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse** and **Share**, a GPX file for other apps.
 - **Distance, Climb, Time**, the way people walk it, as in the list. A trail that can be reached by car at both ends begins at the lower one. Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
+- **Walked** and the last day, which opens that activity; with 25 to 80 % of it walked, **Walked** and the share ("62%"). Nothing below that.
 - **There and back**, a switch that is on at first (see the rows) and changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. Then the weather (see When to go).
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
+
+**Drawing a route.** For a way of one's own: over several trails, or where the map has none. Opened with its round button, or in Routes with Add route, **Draw on map**. The map keeps its trails and its searches; a touch on it is now a place of the route.
+- **A touch is answered at once:** a dot jumps up under the finger, 23 for the start and 15 for the others, with a dashed line to it. As soon as the way is known the dot moves to the trail it meant (within 22 of the finger, 60 m at most) and the line follows trails, paths and small roads. Beside all of them it goes straight over the land, dashed, so that nobody takes it for a path. Quick touches wait in line. A touch on the start closes the loop.
+- **The panel** is low (186), so that most of the screen is map: Distance, Climb and Time grow with every touch, and below them stand three ways to go on: **Loop** back to the start, by another way if there is one ("No other way back" when it had to be the same), **There and back**, **Reverse**. The first two bring the whole route into sight. Pulled up come the heights, the name, **Send to watch** and the weather, as for a trail.
+- **The bar:** Back, "New route" and under it "Moderate, loop"; **Undo**, one touch at a time; the bookmark; the menu with **Share** and **Clear**.
+- **Its name** is that of the trail it follows, or of the two it is made of ("Cedar Run and High Ridge"), until somebody types another. Where no trail has a name it is "New route".
+- **Private or closed** with its length stands below the heights when the map says so of more than 200 m. The route stays: many a gate only stops cars.
+- **Nothing is lost:** it is still there when the page is opened again, until Clear, or until it was saved: then the next one begins. Changed after that, Save puts it in place of what it was.
+- "Tap the start", then "Tap the next place", until there is a way. What goes wrong is said in a word and takes back the touch: "No connection", "No answer", and "Too far, tap in between" beyond 25 km.
 
 Whose data it is stands at the end of the list and of a trail; **Map data** there shows the whole list. No other hiking service is named as a source, and there are no ratings, photos or reviews.
 
@@ -214,13 +296,15 @@ One page, no segments: what you check first, then what you do now, then everythi
 2. **The watch**, as a live picture with the face it shows and that face's name; it opens **Faces**. While the shown face is not known, "Faces" stands under it. A watch without our faces has no picture.
    **Battery** beside it: ring with the percentage inside, days left, and an arrow: it opens **Battery**. Under the days stands "Not connected" or "Syncing" while true, else nothing. The days need a few days of our own battery record; until then the ring stands without words and opens nothing.
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
-4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock.
+4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock. Then **History**.
 5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. A row shows its current value at the right, below the name when both do not fit, and follows a change at once. **Notifications** says what comes through, in the watch's words: "Calls, Texts, Apps", or "Off". No row leads to a page with nothing to set. The rows are kept from last time; without the watch they are dimmed like Find watch.
 6. Software, Add watch.
 
 A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
 
 **What is on the watch** (activities, data screens, glances, controls) is added, removed and put in order on the watch's own pages. A button the watch offers for a page stands in the bar under its word ("Edit"). Taking an activity off is a red row at the end of its page, in the watch's words, and always asks first. A list to put in order is the system's list with its handles showing from the start; removing is offered only where the watch allows it; several lists stand each under its title. Nothing on any page removes or syncs the watch itself.
+
+**History** (row on Watch under Sync; "since Mar 2021" once something is older than a month): First day, Activities, Nights, Days; the button **Import** takes the maker's export (ZIP) or a .fit file, shows its percentage with a cross, then one short answer ("412 activities, 1,130 nights", "Nothing new"). Below, a link to the maker's export page, and **Export**, which shares every recording as one ZIP. Opening such a file in Files or Mail leads here.
 
 **Battery:** day by day from the last charge to the day it runs out, dotted after today, with gold bars under it for how much light the solar cell saw each day. The watch gives no charge for that light, so the bars carry no number. A finger shows any day. Then Daily use.
 **Alarms:** big time, days in words (Weekdays, Weekends, Every day), switch; tap opens a sheet with the wheel and the seven days. **Watch face:** the watch as it will look, in that watch's own screen shape and colours, choices under it. **Data screens:** one row per kind of activity, each opening its own list. **The watch's own pages:** the watch describes its settings to the phone, and one page draws whatever it sends: a heading, a switch, a value to choose from (its page has one check that moves), or a row that opens a further page. The names, their order and their number are the watch's, so nothing in this page may depend on them. Numbers, durations, times, dates and heights are picked on wheels on a sheet, texts typed in a system dialog, an action may ask first with the watch's words; long choices have their own page. A page without rows shows only what the watch says ("No Settings"). A page the watch crashed on is never asked again until it has new software, and its row leaves. Alarms and Watch face get their own pages later; until then they open like the rest. Glances and Data screens too, and fall back to this one if the watch describes them differently. **Lists that choose what the watch shows** (glances, data screens, home actions) use check marks under "Show on watch", never switches: a switch beside "Garage door" would look as if it opened the door. Tap a row to add or remove it. **A list of the watch's own** (its Controls) is the system's list with the handles there at once: each thing with its symbol and name, the system's minus where it can be taken off, and below, under the watch's own heading, what could join it, each with a green plus. A tap moves it up at once; if the watch says no, it goes back.
@@ -273,7 +357,8 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | HRV, breathing, blood oxygen | That row leaves Vitals, Sleep and Apple Health. Resting heart rate always stays. |
 | Sleep stages | The night is one colour on the ring and a level line in Sleep, without the four lengths. |
 | Floors | The day's row keeps calories. "Steps, floors" becomes "Steps". |
-| Training load | Its card leaves. Without recovery and VO2 max too, the row on Today and in Activities and the Training page leave. |
+| Readiness | Its card leaves; recovery leads, with sleep and HRV side by side. |
+| Training load | Its card leaves. With no other value of Training either, the row on Today and in Activities and the Training page leave. |
 | Height | An activity shows heart bars alone; the climb comes from the map when there is a route. |
 | Apps | The Apps place leaves the tab bar: three places, each wider. |
 | Find watch | The button leaves; Sync follows the battery. |
@@ -302,7 +387,10 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Activities: name, route, distance, climb, time, heart rate, calories, laps | watch file | the figure leaves; without a route the ring stands in the map's place |
 | Heart rate zones | watch file, else computed | the part leaves |
 | Training load and the Optimal band | watch file | the card, or the band and its key, leaves |
-| VO2 max | watch file; its course is our own record | the card leaves; one value alone has no line |
+| Trends: a measure, its usual | watch file; the usual computed from the twelve months before | the row leaves when the watch never had it; no lane, no pill |
+| VO2 max, fitness age | watch file; the course is our own record | the card leaves; one value alone has no line |
+| Readiness, race times | watch file | the card leaves |
+| Intensity minutes, goal days | watch file; the goal of 150 is ours | the card leaves |
 | Apps: the installed ones, their size, delete | live | "No apps" |
 | Storage | live, the free space alone | the row leaves |
 | Apps: Update, Get, New in, Sources | own app, from each source | no card and no dot; "No apps" in a source |
@@ -418,21 +506,27 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Where | The words |
 |---|---|
 | Places | Today, Activities, Apps, Watch |
-| Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Recovery |
+| Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Readiness or Recovery, intensity min |
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
-| Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
-| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
+| Sleep | Score 86, Score; Deep, REM, Light, Awake, usual; Nap; Last 7 nights, Dec 1 to Dec 7; Sleep need, Sleep debt, Need tonight, Usual need, With naps; Duration, Restlessness, Recovery, Quality; Through the night, Heart rate, Breathing, Blood oxygen, Stress, Energy, Lowest, Awakenings, Restless moments, Skin temperature; HRV, Balanced, Unbalanced, Low, Poor, 7-day average; Regularity, Bedtime, Wake-up |
+| Activities | Trails, Recovery, Records, Routes, Workouts, Earlier, All activities, No activities |
+| All activities | Search, Time, Distance, Climb, Hike, Run, Ride, Walk, Swim, Strength, Other, Delete, No results |
+| Records | Farthest, Longest distance, Longest time, Most climb, Highest point, 1 mile, 5 km, 10 km, Half marathon, Marathon, Days, Most steps, Step goal streak, Best sleep score, Lowest resting heart rate, New, No records |
+| Map of everywhere | Close, Show all, Satellite, Map, Time, All years, Only this year, 3 activities; Map of activities |
+| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Over several trails, Loop, Dirt roads, Not walked, Walked; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
+| Drawing a route | New route, Tap the start, Tap the next place; Loop, There and back, Reverse; Undo, Save, Saved, Share, Clear; Private or closed; No other way back, Too far, tap in between, No connection, No answer; the words of one trail |
 | When to go | When to go; Today and the short days; 10:30 AM to 1:04 PM, 42° to 47°, 19%, 7 mph, before sunset, after sunset; Until Wed 10:00 AM, Done and the weather service's own warnings; Add to Calendar; National Weather Service |
-| Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
+| Routes | Add route, Find trails, Draw on map, Open file, No routes, Delete, No route in this file, Not saved |
 | One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again, Share |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
 | One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
 | One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |
-| One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch; More, Save as route |
-| Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
+| One activity | Name, Distance, Climb, Elevation, Time; Heart rate, Pace, Speed, Cadence, Power, Temperature; Splits, Miles, Kilometres, Laps, Sets, Lengths; Heart rate zones: Easy, Steady, Hard, Very hard; Moving time, Total time, Descent, Avg pace, Best pace, Avg speed, Max speed, Avg heart rate, Max heart rate, Calories, Avg cadence, Avg power, Aerobic effect, Anaerobic effect, Training load, Energy, Solar; Same way, 4 times, Best time, Usual time; More, Save as route, GPX file, Picture, Delete activity |
+| History | First day, Activities, Nights, Days, Import, Stop, Get it from Garmin, Export; since Mar 2021; 412 activities, 1,130 nights, Nothing new, Up to date, Stopped, Damaged file, No recordings in this file, Not a whole ZIP, iPhone is full, Could not read it, Export failed |
+| Training | Readiness, Today, Sleep, Recovery, Done, HRV, Training load, Long term, Ratio, Optimal, Intensity minutes, of 150, Week of, Goal days, Days in a row, 8 weeks ago, This week, VO2 max, Fitness age, 5 km, 10 km, Half, Marathon; 3 months, Year, All |
+| Trends | Lower, Usual, Higher, Now, the measures' names, bpm, ms, min, cal, /min; Month, 6 months, Year, All; Average, Optimal, Month before, 6 months before, 12 months, Year before, Highest, Lowest; No data |
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Map around me, Locating, Location not allowed, Not enough data here; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |

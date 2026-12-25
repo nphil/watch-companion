@@ -96,7 +96,7 @@ struct TodayView: View {
         case "up":
             lift.settle(open: true)
             Show.settled()
-        case "sleep": opened = .sleep
+        case "sleep", "sleepnap", "sleepscore", "sleepstrips", "sleephrv", "sleepregular", "sleepmonth": opened = .sleep
         case "training": opened = .training
         default: break
         }

@@ -49,6 +49,10 @@ struct DrawPage: View {
             if let shape = drawing.shape, shape.profile != nil {
                 HeightChart(shape: shape, words: book.words, held: $drawing.held).padding(.top, 20)
             }
+            // Many a gate only stops cars: said once there is a good part of it, and left to the person.
+            if drawing.closed > 200 {
+                Card { Row("exclamationmark.triangle", "Private or closed", book.words.distance(drawing.closed)) }.padding(.top, 16)
+            }
             NameField(current: name, rename: rename).padding(.top, 18)
             WaySender(book: book, saved: saved, save: save).padding(.top, 16)
             if let start = drawing.places.first, let seconds: Double = drawing.shape?.profile?.seconds {
@@ -74,7 +78,7 @@ struct DrawPage: View {
                         Text(kind.prefix(1).uppercased() + kind.dropFirst())
                     }
                 }
-                .font(.footnote).foregroundStyle(Color.ink2).lineLimit(1)
+                .font(.footnote).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.75)
             }
         }
         .fixedPlaceSize().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

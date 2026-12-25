@@ -64,16 +64,18 @@ struct SampleTests {
         #expect(page.recovery?.left == 34 * 60 && page.recovery?.end == Self.midnight + 2 * 1440 + 132)
         #expect((0.04...0.06).contains(page.recovery?.share ?? 0))
         #expect(page.load?.weeks == [286, 341, 305, 392, 418, 377, 446, 512] && page.load?.optimal == 320...560)
-        #expect(page.fitness?.course.count == 12 && page.fitness?.value == 49)
+        #expect(page.fitness?.course.count == 24 && page.fitness?.value == 49)
+        #expect(page.readiness.count == 480 && page.headline == .readiness(74))
+        #expect(page.intensity?.weeks.count == 8 && (page.intensity?.this.total ?? 0) > 0)
         #expect(try Self.sample(.fresh).pages.training(now: sample.now) == nil)
     }
 
     @Test func sleepAndActivities() throws {
         let sample = try Self.sample(.normal), pages = sample.pages
-        let ring = try pages.ring(around: nil, keeping: Ring(), isNew: false)
-        let sleep = try pages.sleep(upTo: Self.day, ring: ring)
-        #expect(sleep.days.count == 7 && sleep.days.allSatisfy { $0.night != nil } && sleep.usual != nil)
-        #expect(sleep.days.last?.night?.heart(at: Self.midnight + 100) != nil)
+        let history = try pages.sleepHistory()
+        let sleep = try pages.sleep(on: Self.day, history: history, isNewest: true) { Ring() }
+        #expect((Self.day - 6...Self.day).allSatisfy { history.days[$0]?.night != nil } && sleep.usual != nil)
+        #expect(sleep.night?.value(.heart, at: Self.midnight + 100) != nil)
 
         let rows = try pages.activities(limit: 50)
         #expect(rows.count == 8 && rows.first?.name == "Walnut Creek loop" && rows.first?.day == Self.day)

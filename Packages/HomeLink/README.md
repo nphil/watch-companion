@@ -44,7 +44,8 @@ let result = try await link.run(item.id, command: "toggle", confirmed: true, ove
 
 ## Limits
 
-- Home Assistant cannot take back a night or nap it has, so a nap deleted on the watch stays there.
+- Home Assistant cannot take back a night, a nap or an activity it has, so a nap deleted on the watch and an activity
+  removed in the app stay there. A new name of an activity arrives.
 
 ## Test
 

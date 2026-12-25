@@ -9,13 +9,50 @@ up-light -sample normal -page up look=light
 sleep-dark -sample normal -page sleep
 sleep-light -sample normal -page sleep look=light
 sleep-held -sample normal -page sleep.200
+sleep-nap -sample normal -page sleepnap
+sleep-score -sample normal -page sleepscore
+sleep-strips -sample normal -page sleepstrips.200
+sleep-hrv -sample normal -page sleephrv
+sleep-regular -sample normal -page sleepregular
+sleep-month -sample normal -page sleepmonth
 sleep-contrast -sample normal -page sleep look=light contrast=high
 activities-dark -sample normal -page acts
 activities-light -sample normal -page acts look=light
+log-dark -sample years -page log wait=20
+log-light -sample years -page log look=light wait=20
+log-large -sample years -page log text=accessibility-large wait=20
+logheld-dark -sample years -page logheld wait=20
+logsearch-dark -sample years -page logsearch wait=20
+records-dark -sample years -page records wait=20
+records-light -sample years -page records look=light wait=20
+records-large -sample years -page records text=accessibility-large wait=20
+trends-dark -sample years -page trends wait=20
+trends-light -sample years -page trends look=light wait=20
+trends-large -sample years -page trends text=accessibility-large wait=20
+trends-few -sample normal -page trends
+trendsheld-dark -sample years -page trendsheld wait=20
+trendsheld-light -sample years -page trendsheld look=light wait=20
+trendsheld-large -sample years -page trendsheld text=accessibility-large wait=20
+trendsopen-dark -sample years -page trendsopen wait=20
+trendsopen-light -sample years -page trendsopen look=light wait=20
+trendsopen-large -sample years -page trendsopen text=accessibility-large wait=20
+ways-dark -sample years -page ways wait=25
+ways-light -sample years -page ways look=light wait=25
+ways-large -sample years -page ways text=accessibility-large wait=25
+ways-year -sample years -page waysyear wait=25
+ways-touched -sample years -page waystouched wait=25
+ways-touched-light -sample years -page waystouched look=light wait=25
+ways-touched-large -sample years -page waystouched text=accessibility-large wait=25
 hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run
 run-light -sample normal -page run look=light
+hike-strips -sample normal -page hike.101
+hike-splits -sample normal -page hike.102
+hike-figures -sample normal -page hike.103
+run-splits -sample normal -page run.102 look=light
+run-large -sample normal -page run text=accessibility-large
+run-splits-large -sample normal -page run.102 text=accessibility-large
 routes-dark -sample normal -page routes
 route-dark -sample normal -page route
 route-light -sample normal -page route look=light
@@ -28,11 +65,13 @@ route-held -sample normal -page routeheld.40
 trails-dark -sample normal -page trails wait=25
 trails-light -sample normal -page trails look=light wait=25
 trails-large -sample normal -page trails text=accessibility-large wait=25
+trails-walked -sample years -page trails wait=25
 trails-all -sample normal -page trailsall wait=25
 trails-low -sample normal -page trailslow wait=25
 trails-searching -sample normal -page trailsearching wait=25
 trails-off -sample normal -page trailsoff wait=25
 trails-refused -sample normal -page trailsrefused wait=25
+trails-loops -sample normal -page trailsloops wait=25
 trail-dark -sample normal -page trail wait=25
 trail-light -sample normal -page trail look=light wait=25
 trail-held -sample normal -page trailheld.40 wait=25
@@ -74,6 +113,9 @@ training-light -sample normal -page training look=light
 health-dark -sample normal -page health
 health-light -sample normal -page health look=light
 health-refused -sample normal -page health.1
+history-dark -sample normal -page history
+history-light -sample normal -page history look=light
+history-importing -sample normal -page history.40
 test-dark -sample normal -page test
 test-light -sample normal -page test look=light
 logs-dark -sample normal -page logs
@@ -98,8 +140,11 @@ nohome-home -sample nohome -page home
 nohome-watch -sample nohome -page watch
 today-large -sample normal -page today text=accessibility-large
 training-large -sample normal -page training text=accessibility-large
+training-scrolled -sample normal -page training.1
+training-held -sample normal -page training.2
 watch-large -sample normal -page watch text=accessibility-large
 sleep-large -sample normal -page sleep text=accessibility-large
+sleep-strips-large -sample normal -page sleepstrips text=accessibility-large
 apps-dark -sample normal -page apps
 apps-light -sample normal -page apps look=light
 apps-large -sample normal -page apps text=accessibility-large
