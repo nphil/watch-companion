@@ -26,6 +26,7 @@ try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 poin
 try store.holdings()                                // since when, how many activities, nights and days
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
 try store.importFiles(many, defaultUTCOffset: phoneOffset)
+try store.add(madeHistory, utcOffset: offset)       // years of a made-up watch, written as they end up
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
 try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
 try store.fileURLs()                                // the raw files, for sharing
