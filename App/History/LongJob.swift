@@ -2,7 +2,7 @@ import BackgroundTasks
 import Foundation
 
 /// Lets a long job that somebody started go on when the app is left, with iOS showing how far it is. Where iOS does
-/// not take it, it has the moments iOS gives, and goes on when the app is back.
+/// not take it, it has the moments iOS gives, sleeps with the app and goes on when the app is back.
 @MainActor
 enum LongJob {
     private static let identifier = (Bundle.main.bundleIdentifier ?? "") + ".history"
@@ -11,7 +11,7 @@ enum LongJob {
     private static var shown: BGContinuedProcessingTask?
     private static var share = 0.0
 
-    /// Returns when `job` has ended. iOS ending it early, and the person ending it there, cancel it.
+    /// Returns when `job` has ended. What iOS shows it in ending, by the person there or by iOS, cancels it.
     static func follow(_ job: Task<Void, Never>, title: String) async {
         register()
         (self.job, share) = (job, 0)
@@ -25,9 +25,8 @@ enum LongJob {
         if isTaken {
             await job.value
         } else {
-            await withBackgroundTime("history") {
-                await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
-            }
+            // The end of that time is not passed on to the job: cancelling would lose what was opened.
+            await withBackgroundTime("history") { await job.value }
         }
     }
 

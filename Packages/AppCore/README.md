@@ -9,7 +9,8 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
 - `HistoryImport`: a person's past from a maker's export (a `HistoryReader`, `WatchData`) into the watch's store, newest
   first, and all recordings out again as one ZIP. Files go in 50 at a time (or 8 MB), so memory stays level however
   large the export is. Only recordings that say something are kept (`HistoryReader.holds`); a name the export has for
-  an activity is given to the one that began within two seconds, unless the person renamed it here. Cancelling leaves
+  an activity is given to the one that began within two seconds, unless it was already given another name here; the
+  names come last, in the last bit of the progress. Cancelling leaves
   the store whole, and the same file again only adds what is missing. Temporary files live in the `scratch` folder
   it is given and are removed however it ends.
 - `SyncPace`: when to read a watch that keeps quiet about new data: once an hour, while it has the app awake anyway.
