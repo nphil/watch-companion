@@ -97,7 +97,7 @@ struct TrailPage: View {
     private var way: String { trail.isLoop ? "loop" : visit.walk.isBothWays ? "there and back" : "one way" }
 
     /// Metres from here. Nil when nobody knows, or it is a journey.
-    private var away: Double? { (book.trails.rows + book.trails.rounds).first { $0.id == trail.id }?.away }
+    private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }
 
     // MARK: Heights
 

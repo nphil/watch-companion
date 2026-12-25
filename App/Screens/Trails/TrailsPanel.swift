@@ -50,7 +50,7 @@ struct TrailsPanel: View {
         .onChange(of: text) { if isTyping { search.type(text, near: model.seen) } }
         .onChange(of: model.place, initial: true) { if !isTyping { text = model.place ?? "" } }
         .settles("trails", "trailsall", "trailslow", when: model.phase == .done)
-        .settles("trailsloops", when: !model.rounds.isEmpty && !model.isFindingRounds)
+        .settles("trailsloops", when: model.phase == .done && model.filter.onlyLoops && !model.isFindingRounds)
         .settles("trailsearching", when: model.phase == .searching(0.45))
         .settles("trailsoff", "trailsrefused", when: hasFailed)
         .task(id: model.phase) { showAsked() }
@@ -196,6 +196,8 @@ private struct TrailsList: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
+            // Round trips join the loops when they are found.
+            .animation(.smooth(duration: 0.35), value: model.isFindingRounds)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -204,24 +206,19 @@ private struct TrailsList: View {
     private var found: some View {
         // Below the edge of the lowest stop, which shows the field alone.
         TrailFilters(model: model, words: book.words).padding(.top, 6).padding(.bottom, 4)
-        if model.rows.isEmpty, model.rounds.isEmpty, !model.isFindingRounds { note("No results") }
-        list(model.rows)
-        if !model.rounds.isEmpty || model.isFindingRounds { SectionTitle("Over several trails") }
-        list(model.rounds)
-        if model.isFindingRounds { ProgressView().frame(height: 68) }
-        TrailCredits()
-    }
-
-    private func list(_ rows: [TrailList.Row]) -> some View {
-        ForEach(rows) { row in
+        if model.rows.isEmpty {
+            if model.isFindingRounds { ProgressView().padding(.top, 72) } else { note("No results") }
+        }
+        ForEach(model.rows) { row in
             Button { open(row.trail) } label: {
                 TrailRow(row: row, profile: model.usual(row.trail), isSaved: book.routes.isSaved(row.trail),
                          isWalked: model.isWalked(row.trail), words: book.words)
             }
             .buttonStyle(PressStyle())
             .task { await model.measure(row.trail) }
-            if row.id != rows.last?.id { Hairline().padding(.leading, 66) }
+            if row.id != model.rows.last?.id { Hairline().padding(.leading, 66) }
         }
+        TrailCredits()
     }
 
     private func note(_ text: String) -> some View {
@@ -266,9 +263,12 @@ private struct TrailFilters: View {
                     Chip(title: length == .any ? "Length" : length.title(words), isOn: length != .any, hasMenu: true)
                 }
                 Button { model.filter.onlyLoops.toggle() } label: {
-                    Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops)
+                    // Its arrow turns while round trips over several trails are looked for.
+                    Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops,
+                         isBusy: model.isFindingRounds)
                 }
                 .accessibilityAddTraits(model.filter.onlyLoops ? .isSelected : [])
+                .accessibilityValue(model.isFindingRounds ? "Searching" : "")
                 if model.list.hasTracks || model.filter.withTracks {
                     Button { model.filter.withTracks.toggle() } label: { Chip(title: "Dirt roads", isOn: model.filter.withTracks) }
                         .accessibilityAddTraits(model.filter.withTracks ? .isSelected : [])
@@ -293,10 +293,13 @@ struct Chip: View {
     var symbol: String?
     var isOn: Bool
     var hasMenu = false
+    var isBusy = false
 
     var body: some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .bold)) }
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 12, weight: .bold)).symbolEffect(.rotate, isActive: isBusy)
+            }
             Text(title)
             if hasMenu { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }
         }

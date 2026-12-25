@@ -30,12 +30,12 @@ final class TrailsModel {
     private(set) var rows: [TrailList.Row] = []
     var filter = TrailFilter() {
         didSet {
-            filterRows()
             if filter.onlyLoops != oldValue.onlyLoops || filter.length != oldValue.length { findRounds() }
+            filterRows()
         }
     }
-    /// Round trips over several trails, looked for once someone wants loops only.
-    private(set) var rounds: [TrailList.Row] = []
+    /// Round trips over several trails, looked for once someone wants loops only. They stand among the loops.
+    @ObservationIgnored private var rounds: [Trail] = []
     private(set) var isFindingRounds = false
     var onlyUnwalked = false { didSet { filterRows() } }
     /// The share of each trail found that activities went along, 0 to 1; one none came near is left out.
@@ -184,28 +184,23 @@ final class TrailsModel {
         // Longer than a day's walk the finder does not go, and round the block is no trip.
         let wanted = (filter.length ?? 3000..<20_000).clamped(to: 1500..<25_000)
         finding = Task {
-            var found: [Trail] = []
             for place in Self.places(from: origin, known) where !wanted.isEmpty {
                 var here: [Trail] = []
                 do {
                     for try await loops in source.loops(near: place, metres: wanted.lowerBound...wanted.upperBound) {
                         here = loops.filter { !known.has($0) }.map { $0.trail(called: "Loop") }
-                        show(found + here)
                     }
                 } catch {
                     guard !Task.isCancelled else { return }
                     note("Loops: \(AroundFailure(error).reason)", .problem)
                 }
                 guard !Task.isCancelled else { return }
-                found += here.filter { new in !found.contains { $0.id == new.id } }
+                // All of one place at once: they join the list by how near they are, and it should not jump all the time.
+                rounds += here.filter { new in !rounds.contains { $0.id == new.id } }
+                filterRows()
             }
-            show(found)
             isFindingRounds = false
-        }
-
-        func show(_ trails: [Trail]) {
-            guard !Task.isCancelled else { return }
-            rounds = TrailList(trails, near: searched, person: person).rows
+            await match(walks)
         }
     }
 
@@ -221,7 +216,7 @@ final class TrailsModel {
 
     /// Once a search is done: off the main thread, so that the list never waits for it.
     func match(_ walks: [WaysPage.Walk]) async {
-        let run = run, shares = await Self.shares(walks, among: list.rows.map(\.trail))
+        let run = run, shares = await Self.shares(walks, among: list.rows.map(\.trail) + rounds)
         guard run == self.run else { return }
         (self.walks, walkedShares) = (walks, shares)
         walkedTrails = Set(shares.filter { $0.value >= WalkedShare.whole }.keys)
@@ -258,6 +253,7 @@ final class TrailsModel {
 
     private func filterRows() {
         rows = list.rows(filter)
+        if !rounds.isEmpty { rows = TrailList(rows.map(\.trail) + rounds, near: searched, person: person).rows }
         if onlyUnwalked { rows.removeAll { isWalked($0.trail) } }
     }
 
@@ -299,6 +295,7 @@ final class TrailsModel {
         try Task.checkCancellation()
         (phase, foundAt) = (.done, .now)
         findRounds()
+        drawing.nameAgain()
         let took = began.duration(to: .now).components
         note("Trails: \(list.rows.count) found in \(took.seconds) s", .normal)
     }

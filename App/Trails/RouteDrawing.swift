@@ -235,6 +235,15 @@ final class RouteDrawing {
         }
     }
 
+    /// The trails around it are known now, and it was drawn before that: it may get its name from them after all.
+    func nameAgain() {
+        guard hasWay, trailName == nil, !isKept else { return }
+        Task { [line, trails = trails()] in
+            let name = await Self.name(along: line, among: trails)
+            if line == self.line, trailName == nil, !isKept { trailName = name }
+        }
+    }
+
     /// Without its heights when they cannot be had: a line is worth something without them.
     private static func route(along line: [MapPlace], from source: any WaySource) async -> Route {
         if let route = try? await source.route(along: line, name: "") { return route }
