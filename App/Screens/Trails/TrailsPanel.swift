@@ -9,18 +9,18 @@ struct TrailsPanel: View {
     var book: Book
     @Binding var stop: PresentationDetent
 
+    /// The visit whose page is open. A page keeps its own until it is out of sight.
+    @State private var pages: [TrailVisit] = []
     @State private var search = PlaceSearch()
     @State private var text = ""
     @State private var answer: String?
+    @State private var isUp = false
     @FocusState private var isTyping: Bool
 
     private var model: TrailsModel { book.trails }
 
     var body: some View {
-        // A page keeps its visit until it is out of sight.
-        let opened = Binding<[TrailVisit]>(get: { model.visit.map { [$0] } ?? [] },
-                                           set: { if $0.isEmpty { model.visit = nil } })
-        NavigationStack(path: opened) {
+        NavigationStack(path: $pages) {
             VStack(spacing: 0) {
                 field
                 if isTyping { places } else { TrailsList(book: book, open: open) }
@@ -30,6 +30,14 @@ struct TrailsPanel: View {
             .navigationDestination(for: TrailVisit.self) { TrailPage(book: book, visit: $0) }
         }
         .modifier(Answer(text: $answer))
+        .onChange(of: model.visit) { follow() }
+        .onChange(of: pages) { if pages.isEmpty { model.visit = nil } }
+        // A page that is asked for while the panel still comes up would be lost.
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            isUp = true
+            follow()
+        }
         .onChange(of: isTyping) { if isTyping { stop = .large } }
         .onChange(of: text) { if isTyping { search.type(text, near: model.seen) } }
         .onChange(of: model.place, initial: true) { if !isTyping { text = model.place ?? "" } }
@@ -37,6 +45,12 @@ struct TrailsPanel: View {
         .settles("trailsearching", when: model.phase == .searching(0.45))
         .settles("trailsoff", "trailsrefused", when: hasFailed)
         .task(id: model.phase) { showAsked() }
+    }
+
+    /// To the page of the trail looked at, or back to the list.
+    private func follow() {
+        guard isUp, pages.last != model.visit else { return }
+        pages = model.visit.map { [$0] } ?? []
     }
 
     private var hasFailed: Bool {

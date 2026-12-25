@@ -76,7 +76,11 @@ final class Logs {
     /// The server and topic a test build comes with (`Config/Brand.xcconfig`). Empty: none.
     private static func preset(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
     private static var isOnByDefault: Bool {
+        #if targetEnvironment(simulator)
+        false  // its lines would stand between those of a real iPhone
+        #else
         (try? NtfyConfig.parse(server: preset("LogServer"), topic: preset("LogTopic")).get()) != nil
+        #endif
     }
 
     private static var now: Double { Date.now.timeIntervalSince1970 }
