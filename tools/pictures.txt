@@ -55,6 +55,7 @@ route-held -sample normal -page routeheld.40
 trails-dark -sample normal -page trails wait=25
 trails-light -sample normal -page trails look=light wait=25
 trails-large -sample normal -page trails text=accessibility-large wait=25
+trails-walked -sample years -page trails wait=25
 trails-all -sample normal -page trailsall wait=25
 trails-low -sample normal -page trailslow wait=25
 trails-searching -sample normal -page trailsearching wait=25
