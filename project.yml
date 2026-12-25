@@ -65,6 +65,9 @@ targets:
         buildPhase: resources
       - path: Resources/Sounds
         buildPhase: resources
+      # Written by tools/make_shortcut.py.
+      - path: Resources/Shortcuts
+        buildPhase: resources
     dependencies:
       - package: WatchLink
       - package: WatchData

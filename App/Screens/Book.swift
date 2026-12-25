@@ -62,6 +62,7 @@ final class Book {
     private var sampleTrails: TrailsModel?
     private var sampleWorkouts: ShelfModel<SavedWorkout>?
     private var sampleFaces: FacesModel?
+    private var sampleNotices: NoticesModel?
     @ObservationIgnored private var preparing: (state: SampleWatch.State, day: Int?, watch: Task<SampleWatch?, Never>)?
     @ObservationIgnored private var pages: (watch: UUID?, pages: Pages)?
 
@@ -99,6 +100,9 @@ final class Book {
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
     var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }
+    var notices: NoticesModel { sampleNotices ?? link.notices }
+    /// The watch's settings page with calls and texts. Nil where the watch's switch for apps is not known.
+    var noticeSettings: Int? { link.kind.appNotices?.around }
     /// The watch's half of the faces: on the watch, or offered by a source.
     var faceApp: ListedApp? { apps.app(for: AppsModel.faces) }
     /// How to pick the app's watch face on the watch, once.
@@ -190,6 +194,7 @@ final class Book {
             let faces = SampleFaces.model(state, apps: sampleApps)
             faces.follow(is12Hour: words.hasHalves, hasCalendar: sampleHasCalendar)
             sampleFaces = faces
+            sampleNotices = SampleNotices.model(state, now: Date(timeIntervalSince1970: made.now * 60 - Double(TimeZone.current.secondsFromGMT())))
         }
         sample = made
         preparing = nil
@@ -214,7 +219,7 @@ final class Book {
 
     func stopLookingAround() {
         (sample, sampleApps, sampleRoutes, sampleMapRoutes, sampleWorkouts, sampleFaces) = (nil, nil, nil, nil, nil, nil)
-        sampleTrails = nil
+        (sampleTrails, sampleNotices) = (nil, nil)
     }
 
     // MARK: Files

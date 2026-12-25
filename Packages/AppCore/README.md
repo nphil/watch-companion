@@ -47,6 +47,11 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   a day without a connection. `WalkDay`: a walk of a certain length on one of those days: what one gets when setting off
   at a time, and the best time to do so.
 - `WorkoutOutline`: a workout's steps and repeats as one list of rows, the way they are moved, added and removed.
+- `Notices/`: which of the iPhone's notifications go on to the watch. `NoticeBoard` holds the person's rules (kinds, apps,
+  while the iPhone is in use), decides about each `PhoneNotice` and remembers the last two days and what the person put
+  right; the same words within a minute are one, and somebody who writes several times in a row keeps one place on the
+  watch. `NoticeSorter` knows the plain cases (codes, messengers that name a person, apps that send one kind only) and
+  guesses the rest where no language model can be asked. `NoticePrompt` is the question to the model and reads its answer.
 - `PhoneRing`: what stands beside the tone when the watch looks for the iPhone (alarm or notification), how long it rings,
   and when the person is asked to allow alarms.
 - `HomeService`: the pairing (in a `Vault`), when to send, the state screens show (`HomeState`) and what a command

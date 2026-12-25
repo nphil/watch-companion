@@ -28,6 +28,7 @@ extension WatchKind {
         history: HistorySupport(reader: GarminHistory(),
                                 page: URL(string: "https://www.garmin.com/account/datamanagement/")!,
                                 link: "Get it from Garmin", suffix: "fit"),
+        appNotices: NoticeSwitch(page: 0x5_0052, row: 0, around: 75),
         faceHint: { "Hold MENU, then Watch Face, \($0)." },
         // First the ones never read: what "Edit" opens from the glances, activities to edit and to add, one activity's
         // data screens to edit. Then glances, controls, notifications, the morning report, system pages: rows of other

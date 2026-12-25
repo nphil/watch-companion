@@ -53,6 +53,8 @@ final class LinkModel {
     let mapRoutes: MapRoutes
     let trails: TrailsModel
     let faces: FacesModel
+    /// The iPhone's notifications, and which of them the watch gets.
+    let notices: NoticesModel
 
     @ObservationIgnored private let radio: WatchRadio
     @ObservationIgnored private var isFirstPairing = false
@@ -116,7 +118,10 @@ final class LinkModel {
         faces.follow(is12Hour: Words().hasHalves, hasCalendar: PhoneCalendar.shared.isOn)
         faces.reach(by: FacesModel.Way(hands: radio, app: { [apps] in apps.app(for: AppsModel.faces)?.onWatch?.id },
                                        values: { await FaceValues.now(for: faceShelf) }))
+        notices = NoticesModel(file: .applicationSupportDirectory.appending(path: "notices.json")) { journal.note($0, $1) }
+        offersNotices = notices.mode == .chosen
         settings.source = self
+        notices.link = self
         Task { for await report in reports { self.receive(report) } }
     }
 
@@ -209,8 +214,19 @@ final class LinkModel {
 
     func stopRinging() { radio.stopFinding() }
 
+    /// An app that was just started finds its watch within a few seconds, or it is away.
+    func isThere() async -> Bool {
+        guard watchID != nil else { return false }
+        let end = Date.now + 12
+        while phase != .ready, Date.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        return phase == .ready
+    }
+
     /// Puts one of the app's own notices on the watch's screen. False when no watch is there.
-    func show(_ notice: WatchNotice) async -> Bool { await radio.show(notice) }
+    func show(_ notice: WatchNotice) async -> Bool {
+        guard await isThere() else { return false }
+        return await radio.show(notice)
+    }
 
     /// Tells the watch whether the app has notices for it. It hears that when a conversation starts, so a change makes a
     /// new one. False when the watch does not come back.
@@ -407,6 +423,7 @@ final class LinkModel {
             apps.watchIsReady()
             routes.watchIsReady()
             workouts.watchIsReady()
+            if notices.isPending { Task { await notices.settle() } }
         case .event(.sync(let event)):
             receive(event)
         case .event(.syncWanted):
@@ -500,4 +517,31 @@ extension LinkModel: SettingsSource {
     }
 
     func keep(_ memory: SettingsMemory) { radio.keep(memory) }
+}
+
+extension LinkModel: NoticeLink {
+    func showsAppNotices() async -> Bool? {
+        guard let spot = kind.appNotices, phase == .ready, settings.isLoaded else { return nil }
+        if !settings.isLive(spot.page) { settings.open(SettingsAddress(page: spot.page)) }
+        await wait { settings.isLive(spot.page) || settings.failed.contains(spot.page) }
+        return isOn(spot)
+    }
+
+    func setAppNotices(_ isOn: Bool) async -> Bool {
+        guard let spot = kind.appNotices, settings.isLive(spot.page) else { return false }
+        settings.change(page: spot.page, row: spot.row, to: .toggle(isOn))
+        // It shows the change at once; the watch's answer may take it back.
+        try? await Task.sleep(for: .seconds(2))
+        return self.isOn(spot) == isOn
+    }
+
+    private func isOn(_ spot: WatchKind.NoticeSwitch) -> Bool? {
+        guard settings.isLive(spot.page), case .toggle(let isOn, _) = settings.page(spot.page)?.row(spot.row)?.control else { return nil }
+        return isOn
+    }
+
+    private func wait(for isDone: () -> Bool) async {
+        let end = Date.now + 10
+        while !isDone(), phase == .ready, Date.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+    }
 }

@@ -36,6 +36,7 @@ open class UIImage: NSObject, @unchecked Sendable {
     public enum State: Int { case active, inactive, background }
     nonisolated public override init() {}
     public class var shared: UIApplication { UIApplication() }
+    public var isProtectedDataAvailable: Bool { true }
     open var applicationState: State { .active }
     open func beginBackgroundTask(
         withName name: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil

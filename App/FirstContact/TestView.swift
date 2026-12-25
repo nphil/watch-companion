@@ -16,7 +16,7 @@ struct TestView: View {
                 Checks(link: link, trial: trial)
                 if let readings, readings.newest != nil { Numbers(readings: readings) }
                 Section {
-                    NavigationLink("Notifications", value: WatchView.Page.notices)
+                    NavigationLink("Notifications", value: WatchView.Page.noticeTrial)
                     NavigationLink("Journal") { JournalView(journal: link.journal) }
                     ReadSettings(link: link)
                     report

@@ -46,7 +46,7 @@ final class NoticeTrial {
     private func stop(_ link: LinkModel, _ problem: String?) async {
         self.problem = problem
         if let problem { link.journal.note("Notice trial: \(problem)", .problem) }
-        _ = await link.offerNotices(false)
+        _ = await link.offerNotices(link.notices.mode == .chosen)
     }
 
     private func send(_ number: Int, _ link: LinkModel) async -> Bool {

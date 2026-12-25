@@ -30,6 +30,7 @@ public final class AlarmManager: @unchecked Sendable {
         public static func alarm(schedule: Alarm.Schedule? = nil, attributes: AlarmAttributes<Metadata>) -> Self { Self() }
     }
     public static let shared = AlarmManager()
+    public var alarmUpdates: AsyncStream<[Alarm]> { AsyncStream { $0.finish() } }
     public var authorizationState: AuthorizationState { .notDetermined }
     public var alarms: [Alarm] { get throws { [] } }
     public func requestAuthorization() async throws -> AuthorizationState { .denied }

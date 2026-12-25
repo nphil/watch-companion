@@ -60,6 +60,13 @@ struct WatchKind: Sendable {
         var isExtra = false
     }
 
+    /// One switch among the watch's settings.
+    struct NoticeSwitch: Sendable {
+        let page, row: Int
+        /// The page with calls, texts and how the watch tells of them.
+        let around: Int
+    }
+
     /// Kept with the chosen watch, so it never changes.
     let id: String
     let entries: [Entry]
@@ -83,6 +90,9 @@ struct WatchKind: Sendable {
     let workouts: WorkoutFiles?
     /// Nil for a brand whose history cannot be brought along.
     let history: HistorySupport?
+    /// The watch's switch for what iOS sends it for apps, calls and texts aside, and the settings page around it. Nil for a
+    /// brand where none is known.
+    let appNotices: NoticeSwitch?
     /// How to put a watch face on the watch by hand, in one line, for the app of this name.
     let faceHint: @Sendable (String) -> String
     /// Settings pages no screen of the app leads to yet: the page Test reads them for the report, in this order. The

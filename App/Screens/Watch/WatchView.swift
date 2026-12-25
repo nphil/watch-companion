@@ -25,7 +25,7 @@ struct WatchView: View {
     @Environment(\.scenePhase) private var phase
 
     enum Page: Hashable {
-        case battery, home, health, history, test, logs, notices, faces, city
+        case battery, home, health, history, test, logs, notices, noticeTrial, noticeLog, faces, city
         case face(String)
         case settings(SettingsAddress, title: String)
         case choices(page: Int, row: Int)
@@ -115,8 +115,17 @@ struct WatchView: View {
         if let first: SettingsPage = book.settings.firstPage { number = first.number }
         let rows: [SettingsRow] = book.settings.firstRows
         return SettingsRows(book: book, page: number, rows: rows, open: open, choose: choose, answer: $answer) {
+            noticesRow
             CalendarRow(book: book)
             RingRow()
+        }
+    }
+
+    @ViewBuilder
+    private var noticesRow: some View {
+        if book.noticeSettings != nil {
+            let row = SettingsRow(id: 0, title: "iPhone notifications", value: book.notices.mode.title, control: .plain)
+            Button { path.append(.notices) } label: { SettingsLine(row: row, mark: "chevron.right") }
         }
     }
 
@@ -157,7 +166,9 @@ struct WatchView: View {
         case .history: HistoryView(book: book, history: .shared)
         case .test: TestView(link: link, trial: link.trial)
         case .logs: LogsView(logs: .shared)
-        case .notices: NoticeTrialView(link: link)
+        case .notices: NoticesView(book: book) { path.append($0) }
+        case .noticeLog: NoticeLogView(book: book)
+        case .noticeTrial: NoticeTrialView(link: link)
         case .settings(let address, let title): settingsPage(address, title: title)
         case .choices(let page, let row): ChoicesView(book: book, page: page, row: row)
         }
@@ -260,7 +271,9 @@ struct WatchView: View {
         case "history": path = [.history]
         case "test": path = [.test]
         case "logs": path = [.test, .logs]
-        case "notices": path = [.test, .notices]
+        case "notices": path = [.test, .noticeTrial]
+        case "notifications", "notificationsnew": path = [.notices]
+        case "noticelog": path = [.notices, .noticeLog]
         case "battery":
             while battery == nil { try? await Task.sleep(for: .milliseconds(50)) }
             path = [.battery]

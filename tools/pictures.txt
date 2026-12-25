@@ -125,6 +125,13 @@ history-importing -sample normal -page history.40
 test-dark -sample normal -page test
 test-light -sample normal -page test look=light
 notices-dark -sample normal -page notices
+notifications-dark -sample normal -page notifications
+notifications-light -sample normal -page notifications look=light
+notifications-large -sample normal -page notifications text=accessibility-large
+notifications-new -sample normal -page notificationsnew
+notifications-log -sample normal -page noticelog
+notifications-log-light -sample normal -page noticelog look=light
+notifications-log-large -sample normal -page noticelog text=accessibility-large
 logs-dark -sample normal -page logs
 logs-refused -sample normal -page logs.1
 new-dark -sample new -page new
