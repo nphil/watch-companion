@@ -7,6 +7,8 @@ public final class SampleWatch: Sendable {
     /// The days that are not normal, by the names the design uses.
     public enum State: String, CaseIterable, Sendable {
         case normal, fresh, away, nosleep, syncing, nohome, new
+        /// The same day at five past eight.
+        case morning
         /// The normal day after three years with the watch: for pages about months and years.
         case years
     }
@@ -39,7 +41,12 @@ public final class SampleWatch: Sendable {
         past = state == .years ? SampleYears(day: day) : nil
         store = try WatchStore(folder: folder, reader: SampleReader(world: world, past: past, state: state))
         pages = Pages(store: store, phoneOffset: SampleWorld.offset)
-        now = Double(day) * 1440 + (state == .away ? 18 * 60 + 20 : 16 * 60 + 12)
+        let minute = switch state {
+        case .away: 18 * 60 + 20
+        case .morning: SampleReader.morning + 5
+        default: 16 * 60 + 12
+        }
+        now = Double(day * 1440 + minute)
         guard !isThere else { return }
         try fill()
         try made?.write(to: mark, atomically: true, encoding: .utf8)
@@ -50,7 +57,9 @@ public final class SampleWatch: Sendable {
         for week in stride(from: SampleWorld.days / 7, through: 0, by: -1) { try add("days \(week)") }
         guard state != .fresh else { return }
         for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
-        for outing in world.outings.indices.reversed() { try add("outing \(outing)") }
+        for outing in world.outings.indices.reversed() where !(state == .morning && world.outings[outing].start > 0) {
+            try add("outing \(outing)")
+        }
         try add("training 0")
     }
 
@@ -73,7 +82,7 @@ struct SampleReader: WatchReader {
     let state: SampleWatch.State
     let version = 1
 
-    static let newest = 16 * 60 + 10, beforeSync = 15 * 60 + 20
+    static let newest = 16 * 60 + 10, beforeSync = 15 * 60 + 20, morning = 8 * 60
 
     func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool { false }
 
@@ -96,7 +105,12 @@ struct SampleReader: WatchReader {
     }
 
     private func days(_ week: Int, _ report: inout WatchReport) {
-        let end = week == 0 ? (state == .syncing ? Self.beforeSync : Self.newest) : (1 - week * 7) * 1440 - 5
+        let last = switch state {
+        case .syncing: Self.beforeSync
+        case .morning: Self.morning
+        default: Self.newest
+        }
+        let end = week == 0 ? last : (1 - week * 7) * 1440 - 5
         let from = state == .fresh ? 14 * 60 + 45 : max((-week * 7 - 6) * 1440, world.first)
         guard from < end else { return }
         report.monitoring = monitoring(from: from, to: end)
