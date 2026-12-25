@@ -41,6 +41,10 @@ final class HistoryModel {
     var archive: Archive?
 
     @ObservationIgnored private var job: Task<Void, Never>?
+    /// What `job` reads.
+    @ObservationIgnored private var reading: URL?
+
+    private static let scratch = URL.temporaryDirectory.appending(path: "history-import", directoryHint: .isDirectory)
 
     private init() {}
 
@@ -74,15 +78,15 @@ final class HistoryModel {
     }
 
     func add(_ url: URL) {
-        guard job == nil, let support = LinkModel.shared.kind.history else { return }
-        (importing, failure, answer) = (0, nil, nil)
+        guard job == nil, let support = LinkModel.shared.kind.history else {
+            if url != reading { Self.discard(url) }
+            return
+        }
+        (importing, failure, answer, reading) = (0, nil, nil, url)
         let job = Task {
             let isScoped = url.startAccessingSecurityScopedResource()
             defer {
-                // A file another app handed over is a copy of ours, and has served.
-                if url.deletingLastPathComponent().lastPathComponent == "Inbox" {
-                    try? FileManager.default.removeItem(at: url)
-                }
+                Self.discard(url)
                 if isScoped { url.stopAccessingSecurityScopedResource() }
             }
             do {
@@ -90,7 +94,7 @@ final class HistoryModel {
                 await Self.fetch(url)
                 let report = try await HistoryImport.run(
                     url, reader: support.reader, store: store, defaultUTCOffset: TimeZone.current.secondsFromGMT(),
-                    scratch: .temporaryDirectory.appending(path: "history-import", directoryHint: .isDirectory)
+                    scratch: Self.scratch
                 ) { progress in
                     Task { @MainActor in HistoryModel.shared.take(progress) }
                 }
@@ -107,7 +111,30 @@ final class HistoryModel {
         self.job = job
         Task {
             await LongJob.follow(job, title: "Importing history")
-            self.job = nil
+            (self.job, reading) = (nil, nil)
+        }
+    }
+
+    /// A file another app handed over is a copy of ours: it goes once it has served, or cannot.
+    private static func discard(_ url: URL) {
+        if url.deletingLastPathComponent().lastPathComponent == "Inbox" { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Removes what an import that was killed left, gigabytes at times: the archives handed over and the parts
+    /// unpacked from them. For the launch, while nothing runs.
+    func clearLeftovers() {
+        guard job == nil else { return }
+        let files = FileManager.default
+        try? files.removeItem(at: Self.scratch)
+        let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory)
+        // The file the app is being launched with lies there too, and has only just arrived.
+        let before = Date.now - 60
+        let key = URLResourceKey.addedToDirectoryDateKey
+        for url in (try? files.contentsOfDirectory(at: inbox, includingPropertiesForKeys: [key])) ?? []
+        where url.pathExtension.lowercased() == "zip" {
+            if let added = (try? url.resourceValues(forKeys: [key]))?.addedToDirectoryDate, added < before {
+                try? files.removeItem(at: url)
+            }
         }
     }
 

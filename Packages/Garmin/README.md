@@ -112,7 +112,8 @@ deep), a file with `.FIT` at byte 8 is a recording (up to 64 MB), a JSON with `s
 activities' names (`startTimeGmt` in milliseconds; a name that is just the sport's is not taken). Settings, courses and
 other files that say nothing about the wearer are skipped, and a part that cannot be read loses only itself. The
 export's other JSON (nights, daily figures) is not read: the recordings hold the same. A single `.fit` file or a ZIP of
-them, from any source, is taken too.
+them, from any source, is taken too. A ZIP packed inside the export is unpacked to a file only while 2 GB stay free
+beside it; else the import stops as out of space.
 
 ## Messages
 

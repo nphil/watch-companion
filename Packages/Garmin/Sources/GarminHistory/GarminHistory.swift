@@ -11,8 +11,13 @@ public struct GarminHistory: HistoryReader {
     static let recordingLimit = 64 << 20
     /// An export holds ZIPs inside its ZIP; anything deeper is not an export.
     private static let depth = 3
+    private let reserve: Int
 
-    public init() {}
+    /// An archive packed inside the export is unpacked to a file only while `reserve` bytes stay free beside it, so
+    /// that nothing else on the phone runs out of room.
+    public init(reserve: Int = 2 << 30) {
+        self.reserve = reserve
+    }
 
     public func walk(_ url: URL, scratch: URL, _ found: (HistoryFind, Double) throws -> Void) throws {
         let file = try FileSlice(contentsOf: url)
@@ -36,6 +41,20 @@ public struct GarminHistory: HistoryReader {
         let report = file.report
         return report.monitoring != nil || report.sleep != nil || report.heartRateVariability != nil
             || report.metrics != nil || report.activity != nil || !report.solar.isEmpty || !report.battery.isEmpty
+    }
+
+    /// Bytes free for what a person asked to have written; all there could be where the system does not say.
+    private static func room(at folder: URL) -> Int {
+        #if canImport(Darwin)
+        var folder = folder
+        folder.removeAllCachedResourceValues()
+        let key = URLResourceKey.volumeAvailableCapacityForImportantUsageKey
+        let free = (try? folder.resourceValues(forKeys: [key]))?.volumeAvailableCapacityForImportantUsage
+        return free.map { Int($0) } ?? .max
+        #else
+        let attributes = try? FileManager.default.attributesOfFileSystem(forPath: folder.path(percentEncoded: false))
+        return (attributes?[.systemFreeSize] as? NSNumber)?.intValue ?? .max
+        #endif
     }
 
     private static func isFit(_ bytes: [UInt8]) -> Bool {
@@ -87,9 +106,11 @@ public struct GarminHistory: HistoryReader {
             if Self.isZip(start) {
                 guard depth + 1 < Self.depth else { return .none }
                 if let slice = try zip.stored(entry) { return .archive(try ZipReader(slice), temporary: nil) }
+                // Writing stops at the size the archive names, so this is all it can take.
+                guard entry.size <= Self.room(at: scratch) - reserve else { throw CocoaError(.fileWriteOutOfSpace) }
                 let temporary = scratch.appending(path: "inner-\(depth)-\(UUID().uuidString)")
                 do {
-                    try zip.write(entry, to: temporary, limit: .max)
+                    try zip.write(entry, to: temporary, limit: entry.size)
                     return .archive(try ZipReader(contentsOf: temporary), temporary: temporary)
                 } catch {
                     try? FileManager.default.removeItem(at: temporary)
