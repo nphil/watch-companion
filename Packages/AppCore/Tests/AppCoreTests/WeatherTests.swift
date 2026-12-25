@@ -51,6 +51,9 @@ import Testing
         #expect(heat == at(7.5), "with the sun")
         let storm = try #require(day(hours: 2, sky: { $0 >= 9 ? .storm : .clear }).best(after: at(0)))
         #expect(storm == at(7.5))
+        // At a full quarter, not at the minute the sun rises, and not a minute ago.
+        let odd = WalkDay(light: at(7.12)...at(17), hours: day(hours: 2, celsius: { Double($0) + 16 }).hours, length: 7200)
+        #expect(odd.best(after: at(0)) == at(7.25) && odd.best(after: at(10.05)) == at(10.25))
         // All hours alike: two hours after sunrise.
         #expect(day(hours: 2).best(after: at(0)) == at(9.5))
     }

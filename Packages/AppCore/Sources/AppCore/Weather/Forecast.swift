@@ -113,16 +113,15 @@ public struct WalkDay: Equatable, Sendable {
     /// The time to set off at: dry before all else, then neither cold nor hot, and back before the sun sets. Nil when the
     /// day has no room for the walk any more.
     public func best(after now: Date) -> Date? {
-        let first = max(now, light.lowerBound), last = light.upperBound - length
+        let last = light.upperBound - length
         // Longer than the day: as early as it gets.
         guard last >= light.lowerBound else { return now <= light.lowerBound ? start(near: light.lowerBound) : nil }
-        guard first <= last else { return nil }
+        // At a full quarter of an hour, never before the sun is up.
+        let first = (max(now, light.lowerBound).timeIntervalSinceReferenceDate / Self.step).rounded(.up) * Self.step
         var best: (start: Date, cost: Double)?
-        var at = first
-        while at <= last {
-            let start = min(max(start(near: at), first), last), cost = cost(from: start)
+        for at in stride(from: first, through: last.timeIntervalSinceReferenceDate, by: Self.step) {
+            let start = Date(timeIntervalSinceReferenceDate: at), cost = cost(from: start)
             if best == nil || cost < best!.cost - 1e-9 { best = (start, cost) }
-            at += Self.step
         }
         return best?.start
     }

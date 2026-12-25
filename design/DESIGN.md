@@ -128,7 +128,7 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 **Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
 
 ### Routes
-Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
+Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, from **Draw on map**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
 - **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and climb, and a small watch for one that is on the watch. Swipe to delete, which also takes it off Outland's map. Empty: "No routes" and the button Find trails. A file without a line to follow, or one that cannot be read, answers "No route in this file".
 - **A route:** the map in a circle as on an activity, the name (typing changes it), Distance, Climb and Time (walking, without a rest), the heights (see The heights of a way) and one button, all of it on screen without scrolling: with heights the map is 34 % of the screen's height, else 47 %. A finger on them moves the dot on the map, which leans in, as on an activity. A route without heights has a distance only.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
@@ -143,7 +143,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 
 **The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it. After a search near a place the map is as wide as the land searched (25 km), so nothing in sight is missing.
 
-**Three round buttons**, 46: the cross at the left; at the right, as one, where I am and the globe. The compass appears below them only while the map is turned.
+**Four round buttons**, 46: the cross at the left; at the right, as one, where I am, drawing a route (two points and the way between them) and the globe. The compass appears below them only while the map is turned.
 
 **The pill** between them says what can be done with the land in sight, and it is the search's progress:
 | Face | When |
@@ -165,6 +165,14 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 - **Distance, Climb, Time**, the way people walk it, as in the list. A trail that can be reached by car at both ends begins at the lower one. Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
 - **There and back**, a switch that is on at first (see the rows) and changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. Then the weather (see When to go).
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
+
+**Drawing a route.** For a way of one's own: over several trails, or where the map has none. Opened with its round button, or in Routes with Add route, **Draw on map**. The map keeps its trails and its searches; a touch on it is now a place of the route.
+- **A touch is answered at once:** a dot jumps up under the finger, 23 for the start and 15 for the others, with a dashed line to it. As soon as the way is known the dot moves to the trail it meant (within 22 of the finger, 60 m at most) and the line follows trails, paths and small roads. Beside all of them it goes straight over the land, dashed, so that nobody takes it for a path. Quick touches wait in line. A touch on the start closes the loop.
+- **The panel** is low (208), so that most of the screen is map: Distance, Climb and Time grow with every touch, and below them stand three ways to go on: **Loop** back to the start, by another way if there is one ("No other way back" when it had to be the same), **There and back**, **Reverse**. The first two bring the whole route into sight. Pulled up come the heights, the name, **Send to watch** and the weather, as for a trail.
+- **The bar:** Back, "New route" and under it "Moderate, loop"; **Undo**, one touch at a time; the bookmark; the menu with **Share** and **Clear**.
+- **Its name** is that of the trail it follows, or of the two it is made of ("Cedar Run and High Ridge"), until somebody types another. Where no trail has a name it is "New route".
+- **Nothing is lost:** it is still there when the page is opened again, until Clear, or until it was saved: then the next one begins. Changed after that, Save puts it in place of what it was.
+- "Tap the start", then "Tap the next place", until there is a way. What goes wrong is said in a word and takes back the touch: "No connection", "No answer", and "Too far, tap in between" beyond 25 km.
 
 Whose data it is stands at the end of the list and of a trail; **Map data** there shows the whole list. No other hiking service is named as a source, and there are no ratings, photos or reviews.
 
@@ -423,10 +431,11 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
 | Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
-| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
+| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
+| Drawing a route | New route, Tap the start, Tap the next place; Loop, There and back, Reverse; Undo, Save, Saved, Share, Clear; No other way back, Too far, tap in between, No connection, No answer; the words of one trail |
 | When to go | When to go; Today and the short days; 10:30 AM to 1:04 PM, 42° to 47°, 19%, 7 mph, before sunset, after sunset; Until Wed 10:00 AM, Done and the weather service's own warnings; Add to Calendar; National Weather Service |
-| Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
+| Routes | Add route, Find trails, Draw on map, Open file, No routes, Delete, No route in this file, Not saved |
 | One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again, Share |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |
 | One workout | Name, Time, Distance, the button's words as for a route, Repeat, Repeat times, 5x, Add step, Add repeat, Sport: Run, Ride, Walk, Hike, Row, Other; Send again |
