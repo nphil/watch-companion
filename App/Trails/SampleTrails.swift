@@ -86,7 +86,7 @@ struct SampleTrails: TrailSource, WaySource {
         let line = around[0].line
         let last = line[line.count * 6 / 10]
         return [line[line.count / 20], line[line.count * 3 / 10], last,
-                MapPlace(latitude: last.latitude + 0.003, longitude: last.longitude + 0.004)]
+                MapPlace(latitude: last.latitude - 0.012, longitude: last.longitude + 0.009)]
     }
 
     func nearestWay(to place: MapPlace, within metres: Double) async throws -> MapPlace? {

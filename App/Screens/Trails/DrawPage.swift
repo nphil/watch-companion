@@ -74,7 +74,7 @@ struct DrawPage: View {
                         Text(kind.prefix(1).uppercased() + kind.dropFirst())
                     }
                 }
-                .font(.footnote).foregroundStyle(Color.ink2).lineLimit(1)
+                .font(.footnote).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.75)
             }
         }
         .fixedPlaceSize().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

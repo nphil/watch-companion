@@ -105,7 +105,7 @@ struct SampleWeather: ForecastSource {
     var now: @Sendable () -> Date
 
     func forecast(latitude: Double, longitude: Double) async throws -> Forecast? {
-        let zone = TimeZone(identifier: "America/New_York") ?? .current
+        let zone = TimeZone.current
         let hour = (now().timeIntervalSince1970 / 3600).rounded(.down) * 3600
         let hours = (0..<150).map { i -> Forecast.Hour in
             let start = Date(timeIntervalSince1970: hour + Double(i) * 3600)

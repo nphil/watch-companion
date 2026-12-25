@@ -20,6 +20,12 @@ try store.activities(limit: 20); try store.recording(ofActivity: id)
 try store.recovery()                                // Recovery?: measured, minutes (then), end; UTC seconds
 try store.trainingLoad(weeks: 8, before: now)       // [WeekLoad]: week (its Monday), load, optimal band
 try store.vo2Max(from: a, to: b)                    // [Point]: ml/kg/min
+try store.days(from: a, through: b); try store.nights(from: a, through: b)       // spans of local days
+try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
+try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
+try store.holdings()                                // since when, how many activities, nights and days
+try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
+try store.importFiles(many, defaultUTCOffset: phoneOffset)
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
 try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
 try store.fileURLs()                                // the raw files, for sharing

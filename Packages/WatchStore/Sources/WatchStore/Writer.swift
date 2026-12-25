@@ -117,7 +117,7 @@ struct Writer {
             let start = day * 86400 - offset
             try refreshNights(from: start - 86400, to: start + 86400)
         }
-        if let summary { try addActivity(summary, file: file) }
+        if let summary { try addActivity(summary, report.activity?.track, file: file) }
     }
 
     // MARK: Samples
@@ -522,7 +522,13 @@ struct Writer {
             descent: sum(\.descent))
     }
 
-    private mutating func addActivity(_ summary: ActivitySummary, file: String) throws {
+    private mutating func addActivity(_ summary: ActivitySummary, _ track: Track?, file: String) throws {
+        var summary = summary
+        if let edit = try Row.fetchOne(db, sql: "SELECT name, removed FROM edit WHERE activity = ?", arguments: [summary.id]) {
+            guard !(edit[1] as Bool) else { return }
+            summary.name = edit[0] ?? summary.name
+        }
+        try keepWay(track, of: summary.id)
         if let data = try Data.fetchOne(db, sql: "SELECT record FROM activity WHERE id = ?", arguments: [summary.id]),
            try JSONDecoder().decode(ActivitySummary.self, from: data) == summary {
             try db.execute(sql: "UPDATE activity SET file = ? WHERE id = ?", arguments: [file, summary.id])
@@ -530,6 +536,20 @@ struct Writer {
         }
         try db.execute(sql: "INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?, ?)",
                        arguments: [summary.id, summary.start, file, try JSONEncoder().encode(summary), next()])
+    }
+
+    /// Its line for a map: a recording is far too slow to be read for that.
+    private func keepWay(_ track: Track?, of id: String) throws {
+        guard let track else { return }
+        let places = (0..<track.count).compactMap { i -> ActivityWay.Position? in
+            guard let latitude = track.latitude(at: i), let longitude = track.longitude(at: i) else { return nil }
+            return ActivityWay.Position(latitude: latitude, longitude: longitude)
+        }
+        guard places.count > 10 else { return }
+        let every = (places.count + 299) / 300
+        var line = stride(from: 0, to: places.count, by: every).map { places[$0] }
+        if line.last != places.last { line.append(places[places.count - 1]) }
+        try db.execute(sql: "INSERT OR REPLACE INTO way VALUES (?, ?)", arguments: [id, WatchStore.pack(line)])
     }
 
     /// The names of the FIT profile.
