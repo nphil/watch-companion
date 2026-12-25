@@ -22,13 +22,15 @@ public struct Leg: Equatable, Sendable {
     public let metres: Double
     /// The parts of the line that follow no way on the map: straight over the land, whatever is there.
     public let straight: [[MapPlace]]
+    /// Metres of it on ways that are private or closed, says the map: many a forest road behind a gate, too, where one may walk.
+    public let closed: Double
     /// Metres of it along what was to be avoided.
     public let repeated: Double
 
     /// `line`: two points at least.
-    public init(line: [MapPlace], straight: [[MapPlace]] = [], repeated: Double = 0) {
+    public init(line: [MapPlace], straight: [[MapPlace]] = [], closed: Double = 0, repeated: Double = 0) {
         precondition(line.count > 1, "a leg is a line")
-        (self.line, self.straight, self.repeated) = (line, straight, repeated)
+        (self.line, self.straight, self.closed, self.repeated) = (line, straight, closed, repeated)
         metres = line.distances().last ?? 0
     }
 }

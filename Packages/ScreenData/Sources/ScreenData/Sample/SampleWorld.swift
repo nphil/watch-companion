@@ -89,7 +89,7 @@ struct SampleWorld: Sendable {
         }
     }
 
-    private static func stages(of night: Rest, _ random: inout Random) -> [(level: SleepLevel, start: Double, end: Double)] {
+    static func stages(of night: Rest, _ random: inout Random) -> [(level: SleepLevel, start: Double, end: Double)] {
         var result: [(level: SleepLevel, start: Double, end: Double)] = []
         var t = night.start, cycle = 0.0
         let isPoor = night.score < 70
@@ -216,16 +216,33 @@ struct SampleWorld: Sendable {
             let share = share(of: outing, at: t)
             var point = TrackPoint(time: date(t), heartRate: Int(heart(of: outing, at: t).rounded()))
             if let miles = outing.miles { point.distance = share * miles * 1609.344 }
+            if outing.sport != .training, t > outing.start {
+                point.cadence = Int((outing.sport == .running ? 84 : 56) + 3 * sin(t / 5))
+            }
+            point.temperature = Int((14 + 7 * share + sin(t / 31)).rounded())
             if let place = route?.place(at: share) {
                 (point.latitude, point.longitude, point.altitude) = (place.latitude, place.longitude, place.elevation)
             }
             activity.track.append(point)
+        }
+        // The lunch run has four laps the runner pressed.
+        if outing.miles == 3.6 {
+            let pressed: [(from: Double, minutes: Double, miles: Double)] =
+                [(0, 9.5, 1.3), (9.5, 8, 0.9), (17.5, 10.5, 1), (28, 8, 0.4)]
+            for lap in pressed {
+                let heart: Int = outing.heart + Int(lap.miles * 6) - 5
+                activity.laps.append(Lap(
+                    start: date(outing.start + lap.from), timerTime: lap.minutes * 60, distance: lap.miles * 1609.344,
+                    averageHeartRate: heart, ascent: Int(lap.miles * 9)))
+            }
         }
         activity.sessions = [ActivitySession(
             sport: outing.sport, name: outing.name, start: date(outing.start), elapsedTime: outing.length * 60,
             timerTime: outing.length * 60, distance: outing.miles.map { $0 * 1609.344 },
             ascent: outing.climb.map { Int(Double($0) * 0.3048) }, calories: outing.calories,
             averageHeartRate: outing.heart, maximumHeartRate: outing.highest,
+            minimumTemperature: 14, maximumTemperature: 22, aerobicTrainingEffect: 3.2, anaerobicTrainingEffect: 0.6,
+            trainingLoad: 128, bodyBatteryStart: 82, bodyBatteryEnd: 41,
             heartRateZones: HeartRateZones(upperLimits: [92, 112, 128, 148, 167, 185], times: []))]
         return activity
     }
@@ -235,7 +252,8 @@ struct SampleWorld: Sendable {
 struct Route: Sendable {
     private var places: [(latitude: Double, longitude: Double, elevation: Double)] = []
 
-    init(miles: Double, climb: Int, seed: Int) {
+    /// Without `around` it lies in the hills of the four weeks, a seed further on a bit further away.
+    init(miles: Double, climb: Int, seed: Int, around: (latitude: Double, longitude: Double)? = nil, steps: Int = 1200) {
         let s = Double(seed)
         // A long loop that wanders; its size follows from the length it must have.
         func shape(_ share: Double) -> (x: Double, y: Double) {
@@ -243,19 +261,20 @@ struct Route: Sendable {
             let wander = 1 + 0.09 * sin(5 * a + s) + 0.05 * sin(11 * a + 2 * s) + 0.03 * sin(23 * a)
             return (0.42 * (sin(a) + 0.18 * sin(3 * a + s)) * wander, (1 - cos(a) - 0.1 * sin(2 * a)) * wander)
         }
-        let count = 1200
+        let count = steps
         var length = 0.0
         for i in 1...count {
             let a = shape(Double(i - 1) / Double(count)), b = shape(Double(i) / Double(count))
             length += hypot(b.x - a.x, b.y - a.y)
         }
         let scale = miles * 1609.344 / length
-        let start = (latitude: 38.52 + s * 0.012, longitude: -78.37 + s * 0.02), lean = s * 0.5 - 1.6
+        let start = around ?? (latitude: 38.52 + s * 0.012, longitude: -78.37 + s * 0.02), lean = s * 0.5 - 1.6
+        let narrow = cos((around?.latitude ?? 38.52) * .pi / 180)
         for i in 0...count {
             let share = Double(i) / Double(count), p = shape(share)
             let x = (p.x * cos(lean) - p.y * sin(lean)) * scale, y = (p.x * sin(lean) + p.y * cos(lean)) * scale
             let rise = pow(sin(share * .pi), 1.4) * 0.86 + 0.09 * sin(share * 6 * .pi) * sin(share * .pi)
-            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * cos(38.52 * .pi / 180)),
+            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * narrow),
                            520 + rise * Double(climb) * 0.3048))
         }
     }

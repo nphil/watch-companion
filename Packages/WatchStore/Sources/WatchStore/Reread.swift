@@ -9,8 +9,12 @@ import WatchData
 /// values and taking new files meanwhile. When all files are in it, what came out differently moves over in one
 /// transaction. A second database that was left halfway is gone on with.
 extension WatchStore {
-    /// Tables that follow from the files alone and that nobody is told about by a change number.
-    static let plainTables = ["total", "fact", "recovery", "training_load", "vo2_max", "workout_minute", "way"]
+    // Every table stands in one of these three lists; a test sees to it.
+
+    /// Those that follow from the files alone and that nobody is told about by a change number. A new one needs no more
+    /// than its name here.
+    static let plainTables = ["total", "fact", "recovery", "training_load", "vo2_max", "workout_minute", "way", "sleep_need",
+                              "readiness", "load_ratio", "race", "fitness_age", "effort"]
     /// Those with change numbers, each moved in its own way.
     static let numberedTables = ["chunk", "day", "night", "activity"]
     /// What the files do not say.
@@ -238,6 +242,7 @@ extension WatchStore {
         }
         try db.execute(sql: """
             DELETE FROM main.way WHERE activity NOT IN (SELECT id FROM main.activity);
+            DELETE FROM main.effort WHERE activity NOT IN (SELECT id FROM main.activity);
             UPDATE main.file SET (reader, store, damaged) =
                 (SELECT reader, store, damaged FROM again.file AS read WHERE read.key = main.file.key);
             """)

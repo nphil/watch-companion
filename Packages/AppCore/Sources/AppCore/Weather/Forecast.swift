@@ -65,6 +65,8 @@ public struct WalkDay: Equatable, Sendable {
     public let hours: [Forecast.Hour]
     /// Seconds.
     public let length: Double
+    /// Nobody sets off before now.
+    private let earliest: Date
 
     /// What one gets on the way.
     public struct Weather: Equatable, Sendable {
@@ -77,8 +79,9 @@ public struct WalkDay: Equatable, Sendable {
         public var sky: Forecast.Sky
     }
 
-    public init(light: ClosedRange<Date>, hours: [Forecast.Hour], length: Double) {
+    public init(light: ClosedRange<Date>, hours: [Forecast.Hour], length: Double, notBefore now: Date = .distantPast) {
         (self.light, self.length) = (light, max(length, 0))
+        earliest = now
         self.hours = hours.filter {
             $0.end > light.lowerBound - Self.margin - 3600 && $0.start < light.upperBound + Self.margin + 3600
         }
@@ -92,8 +95,11 @@ public struct WalkDay: Equatable, Sendable {
     /// From an hour before the sun rises to an hour after it sets.
     public var span: ClosedRange<Date> { light.lowerBound - Self.margin...light.upperBound + Self.margin }
 
+    private var latest: Date { max(span.lowerBound, span.upperBound - length) }
+    /// It is too late for the walk.
+    public var isOver: Bool { earliest > latest }
     /// The times one can set off at: the whole walk lies on the day. A walk that is longer than that starts with it.
-    public var starts: ClosedRange<Date> { span.lowerBound...max(span.lowerBound, span.upperBound - length) }
+    public var starts: ClosedRange<Date> { min(max(span.lowerBound, earliest), latest)...latest }
 
     /// The nearest time one can set off at.
     public func start(near date: Date) -> Date {
@@ -112,12 +118,12 @@ public struct WalkDay: Equatable, Sendable {
 
     /// The time to set off at: dry before all else, then neither cold nor hot, and back before the sun sets. Nil when the
     /// day has no room for the walk any more.
-    public func best(after now: Date) -> Date? {
+    public var best: Date? {
         let last = light.upperBound - length
         // Longer than the day: as early as it gets.
-        guard last >= light.lowerBound else { return now <= light.lowerBound ? start(near: light.lowerBound) : nil }
+        guard last >= light.lowerBound else { return earliest <= light.lowerBound ? start(near: light.lowerBound) : nil }
         // At a full quarter of an hour, never before the sun is up.
-        let first = (max(now, light.lowerBound).timeIntervalSinceReferenceDate / Self.step).rounded(.up) * Self.step
+        let first = (max(earliest, light.lowerBound).timeIntervalSinceReferenceDate / Self.step).rounded(.up) * Self.step
         var best: (start: Date, cost: Double)?
         for at in stride(from: first, through: last.timeIntervalSinceReferenceDate, by: Self.step) {
             let start = Date(timeIntervalSinceReferenceDate: at), cost = cost(from: start)

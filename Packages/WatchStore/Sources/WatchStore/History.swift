@@ -28,6 +28,10 @@ public struct ActivityWay: Equatable, Sendable, Identifiable {
     public var start: Int
     /// Two at least.
     public var line: [Position]
+
+    public init(id: String, sport: String, start: Int, line: [Position]) {
+        (self.id, self.sport, self.start, self.line) = (id, sport, start, line)
+    }
 }
 
 /// How much there is.
@@ -38,6 +42,10 @@ public struct Holdings: Equatable, Sendable {
     /// Without naps.
     public var nights = 0
     public var days = 0
+
+    public init(first: LocalDay? = nil, activities: Int = 0, nights: Int = 0, days: Int = 0) {
+        (self.first, self.activities, self.nights, self.days) = (first, activities, nights, days)
+    }
 }
 
 /// What pages about months and years read.
@@ -98,6 +106,11 @@ extension WatchStore {
                             line: Self.positions(row[3]))
             }
         }
+    }
+
+    /// Whether any activity has a way, without reading one.
+    public func hasWays() throws -> Bool {
+        try database.read { try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM way)") ?? false }
     }
 
     public func way(ofActivity id: String) throws -> [ActivityWay.Position]? {

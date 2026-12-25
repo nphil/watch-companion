@@ -33,3 +33,17 @@ import WatchLink
         #expect(start.duration(to: .now) < .seconds(8), "in a debug build")
     }
 }
+
+struct GPXActivityTests {
+    @Test func keepsTimesAndHeartRate() throws {
+        var activity = Activity()
+        activity.track.append(TrackPoint(time: Date(timeIntervalSince1970: 0), latitude: 38.57, longitude: -78.29, heartRate: 101))
+        activity.track.append(TrackPoint(time: Date(timeIntervalSince1970: 60), latitude: 38.5709, longitude: -78.29))
+        let data = try #require(GPX.data(of: activity, named: "Walk", creator: "Test"))
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("<time>1970-01-01T00:00:00Z</time>"))
+        #expect(text.contains("<gpxdata:hr>101</gpxdata:hr>"))
+        #expect(text.components(separatedBy: "gpxdata:hr>").count == 3)
+        #expect(GPX.route(data)?.points.count == 2)
+    }
+}

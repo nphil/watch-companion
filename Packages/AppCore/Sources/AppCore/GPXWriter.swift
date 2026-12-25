@@ -4,10 +4,31 @@ import WatchLink
 
 extension GPX {
     /// A route as a file that other apps read: one track with its heights, and the marked places. `creator`: the app's name.
-    public static func data(of route: Route, creator: String) -> Data {
+    public static func data(of route: Route, creator: String) -> Data { data(of: route, creator: creator, readings: []) }
+
+    /// A recorded activity: every point with its time and, where there was one, its heart rate. Nil without positions.
+    public static func data(of activity: Activity, named name: String, creator: String) -> Data? {
+        let track = activity.track
+        var points: [Route.Point] = [], readings: [(time: Date, heart: Int?)] = []
+        points.reserveCapacity(track.count)
+        readings.reserveCapacity(track.count)
+        for i in 0..<track.count {
+            guard let latitude = track.latitude(at: i), let longitude = track.longitude(at: i) else { continue }
+            points.append(Route.Point(latitude: latitude, longitude: longitude, height: track.altitude(at: i)))
+            readings.append((track.time(at: i), track.heartRate(at: i)))
+        }
+        guard points.count > 1 else { return nil }
+        let route = Route(name: name, sport: activity.sessions.first?.sport ?? .generic, points: points)
+        return data(of: route, creator: creator, readings: readings)
+    }
+
+    /// `readings` belong to the points one for one, or are none.
+    private static func data(of route: Route, creator: String, readings: [(time: Date, heart: Int?)]) -> Data {
+        let extensions = readings.contains { $0.heart != nil }
+            ? " xmlns:gpxdata=\"http://www.cluetrust.com/XML/GPXDATA/1/0\"" : ""
         var out = """
             <?xml version="1.0" encoding="UTF-8"?>
-            <gpx version="1.1" creator="\(escaped(creator))" xmlns="http://www.topografix.com/GPX/1/1">
+            <gpx version="1.1" creator="\(escaped(creator))" xmlns="http://www.topografix.com/GPX/1/1"\(extensions)>
             <metadata><name>\(escaped(route.name))</name></metadata>
 
             """
@@ -19,9 +40,16 @@ extension GPX {
         out += "<trk><name>\(escaped(route.name))</name>"
         if let type = types[route.sport] { out += "<type>\(type)</type>" }
         out += "<trkseg>\n"
-        for point in route.points {
+        let times = Date.ISO8601FormatStyle()
+        for (i, point) in route.points.enumerated() {
             out += "<trkpt \(position(point.latitude, point.longitude))>"
             if let height = point.height { out += "<ele>\(decimal(height, 1))</ele>" }
+            if i < readings.count {
+                out += "<time>\(readings[i].time.formatted(times))</time>"
+                if let heart = readings[i].heart {
+                    out += "<extensions><gpxdata:hr>\(heart)</gpxdata:hr></extensions>"
+                }
+            }
             out += "</trkpt>\n"
         }
         return Data((out + "</trkseg></trk>\n</gpx>\n").utf8)

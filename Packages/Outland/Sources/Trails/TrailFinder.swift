@@ -8,6 +8,7 @@ import WatchLink
 public final class TrailFinder: TrailSource {
     private let tiles: TrailTiles
     private let ground: Ground
+    let wayFinder: WayFinder
 
     /// To be shown where trails are.
     public static let credits = OpenSources.credits
@@ -24,6 +25,7 @@ public final class TrailFinder: TrailSource {
     public init(keeping folder: URL, over web: (any Web)? = nil) {
         tiles = TrailTiles(keeping: folder, over: web ?? OpenSources.web)
         ground = Ground(tiles)
+        wayFinder = WayFinder(tiles)
     }
 
     public func trails(in region: TrailRegion) -> AsyncThrowingStream<TrailSearch, any Error> {
@@ -96,20 +98,12 @@ public final class TrailFinder: TrailSource {
 
     /// The way between two ends of a trail over what does not carry its name. Nil when there is none, or only a long detour.
     private func bridge(_ from: Point, _ to: Point) async throws -> [Point]? {
-        let far = (to - from).length, room = far * 0.35 + 100
-        let low = pointwiseMin(from, to) - room, high = pointwiseMax(from, to) + room
-        let first = (low / OpenMap.edge).rounded(.down), last = (high / OpenMap.edge).rounded(.down)
-        var pieces: [(line: [Point], dislike: Double)] = []
-        for x in Int(first.x)...Int(last.x) {
-            for y in Int(first.y)...Int(last.y) {
-                for way in try await ways(on: Tile(z: OpenMap.zoom, x: x, y: y))?.ways ?? [] {
-                    let box = way.line.reduce((way.line[0], way.line[0])) { (pointwiseMin($0.0, $1), pointwiseMax($0.1, $1)) }
-                    if all(box.1 .>= low) && all(box.0 .<= high) { pieces.append((way.line, way.dislike)) }
-                }
-            }
-        }
-        guard let line = TrailNet(pieces: pieces, marks: [from, to]).way(from, to), line.length < far * 1.7 + 60 else { return nil }
-        return line
+        let leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), avoiding: Walked())
+        try Task.checkCancellation()
+        // A few steps over the land are the verge of a road.
+        guard let leg, leg.straight.reduce(0, { $0 + ($1.distances().last ?? 0) }) < 60 else { return nil }
+        let line = leg.line.map(\.point)
+        return line.length < (to - from).length * 2 + 60 ? line : nil
     }
 
     /// Nil when it cannot be had: the trails are found without it.
@@ -181,7 +175,7 @@ private struct Findings {
 
     mutating func add(_ ways: NamedWays, of tile: Tile) {
         tiles.insert(tile)
-        for way in ways.ways { add(way, to: Self.key(way.name)) }
+        for way in ways.ways { add(way, to: way.name.letters) }
     }
 
     /// Adds only what goes by the names that lead there.
@@ -192,7 +186,7 @@ private struct Findings {
             names[key]!.isNew = true
         }
         for way in ways.ways {
-            let key = Self.key(way.name)
+            let key = way.name.letters
             if names[key]?.beyond.contains(tile) == true { add(way, to: key) }
         }
     }
@@ -214,9 +208,12 @@ private struct Findings {
 
     mutating func close(_ line: [Point], in name: String) {
         // One that runs along the trail itself leads nowhere new.
-        let steps = stride(from: 0, to: line.count, by: Swift.max(1, line.count / 12)).map { line[$0] }
-        let along = steps.count { step in names[name]!.lines.contains { $0.distance(to: step) < 3 } }
-        guard along * 3 <= steps.count + 3 else { return }
+        let bit = line.length / 12, lines = names[name]!.lines
+        let along = (0..<12).count { step in
+            let point = line.point(at: bit * (Double(step) + 0.5))
+            return lines.contains { $0.distance(to: point) < 3 }
+        }
+        guard along < 8 else { return }
         names[name]!.lines.append(line)
         names[name]!.isNew = true
     }
@@ -247,18 +244,9 @@ private struct Findings {
         return trail.isLoop ? [] : [trail.way[0].point, trail.way[trail.way.count - 1].point]
     }
 
-    /// The letters of a name: signs, maps and routes write "Sam's Ridge" and "Sams Ridge", "White Oak" and "Whiteoak".
-    private static func key(_ name: String) -> String {
-        String(words(name).joined())
-    }
-
-    private static func words(_ name: String) -> [Substring] {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
-    }
-
     /// What is left of a name without the words for what it is.
     private static func core(_ name: String) -> String {
-        words(name).filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
+        name.words.filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
     }
 
     /// Leaves one of two trails with nearly the same name on the same line: "Mill Fire Road", and "Mill Road" for the route
@@ -321,7 +309,7 @@ private struct Findings {
 
     /// Words for a way that comes back to where it began.
     private static func goesAround(_ name: String) -> Bool {
-        let words = words(name)
+        let words = name.words
         return ["loop", "circuit", "circular", "ring", "runde", "rundweg", "boucle", "anello"].contains { sign in
             words.contains { $0 == sign || sign.count > 5 && $0.hasSuffix(sign) }
         }
@@ -331,5 +319,14 @@ private struct Findings {
     private static func around(_ point: Point) -> Set<Tile> {
         let low = ((point - 0.5) / OpenMap.edge).rounded(.down), high = ((point + 0.5) / OpenMap.edge).rounded(.down)
         return Set([low.x, high.x].flatMap { x in [low.y, high.y].map { Tile(z: OpenMap.zoom, x: Int(x), y: Int($0)) } })
+    }
+}
+
+extension String {
+    /// Its letters and digits alone: signs, maps and routes write "Sam's Ridge" and "Sams Ridge", "White Oak" and "Whiteoak".
+    var letters: String { words.joined() }
+
+    fileprivate var words: [Substring] {
+        folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
     }
 }

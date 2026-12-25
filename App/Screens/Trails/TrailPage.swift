@@ -11,6 +11,9 @@ import WatchLink
 struct TrailPage: View {
     var book: Book
     @Bindable var visit: TrailVisit
+    /// Opens an activity that walked it.
+    var open: (ActivityRow) -> Void
+    @State private var lastWalk: ActivityRow?
 
     private var trail: Trail { visit.trail }
     private var saved: SavedRoute? { book.routes.saved(as: visit.key) }
@@ -24,6 +27,7 @@ struct TrailPage: View {
                 heights.padding(.top, 16)
                 WaySender(book: book, saved: saved, save: save).padding(.top, 18)
                 Card {
+                    walkedRow
                     if !trail.isLoop { SwitchRow(symbol: "arrow.left.and.right", title: "There and back", isOn: $visit.walk.isBothWays) }
                     Button(action: showWay) { Row("car", "Directions", away.map(book.words.distance) ?? "", isLink: true) }
                         .buttonStyle(PressStyle())
@@ -51,6 +55,21 @@ struct TrailPage: View {
         .settles("trailheld", when: visit.held != nil)
         .settles("trailsaved", when: saved.map { book.mapRoutes.isOnWatch($0.id) } == true)
         .task(id: visit.shape == nil) { showAsked() }
+        .task(id: book.trails.walkedShares[trail.id]) { lastWalk = await book.trails.lastWalk(of: trail) }
+    }
+
+    /// "Walked" and when last, or how much of it. Nothing for a trail nobody set foot on.
+    @ViewBuilder
+    private var walkedRow: some View {
+        let share: Double = book.trails.walkedShares[trail.id] ?? 0
+        if book.trails.isWalked(trail), let last: ActivityRow = lastWalk {
+            Button { open(last) } label: {
+                Row("checkmark.circle", "Walked", book.words.when(last.day, today: book.today), isLink: true)
+            }
+            .buttonStyle(PressStyle())
+        } else if share >= WalkedShare.partly {
+            Row("checkmark.circle", "Walked", "\(Int((share * 100).rounded()))%")
+        }
     }
 
     /// The list has them already, for the plain way.
@@ -76,7 +95,7 @@ struct TrailPage: View {
     private var way: String { trail.isLoop ? "loop" : visit.walk.isBothWays ? "there and back" : "one way" }
 
     /// Metres from here. Nil when nobody knows, or it is a journey.
-    private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }
+    private var away: Double? { (book.trails.rows + book.trails.rounds).first { $0.id == trail.id }?.away }
 
     // MARK: Heights
 

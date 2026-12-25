@@ -15,9 +15,12 @@ let package = Package(
     name: "AppCore",
     platforms: [.iOS("27.0"), .macOS("26.0")],
     products: [.library(name: "AppCore", targets: ["AppCore"])],
-    dependencies: ["WatchData", "WatchLink", "WatchStore", "HomeLink", "AppSources", "Outland"].map { .package(path: "../\($0)") },
+    dependencies: ["WatchData", "WatchLink", "WatchStore", "HomeLink", "AppSources", "Outland", "Zip"].map { .package(path: "../\($0)") },
     targets: [
-        .target(name: "AppCore", dependencies: [watchData, watchLink, watchStore, homeLink, appSources, outland, trails]),
+        .target(name: "AppCore", dependencies: [
+            watchData, watchLink, watchStore, homeLink, appSources, outland, trails,
+            .product(name: "Zip", package: "Zip"),
+        ]),
         .testTarget(name: "AppCoreTests", dependencies: [
             "AppCore", watchLink, watchStore, homeLink, appSources, outland, trails,
             .product(name: "PretendData", package: "WatchData"),

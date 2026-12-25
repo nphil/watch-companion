@@ -66,7 +66,8 @@ struct DaySheet: View {
                 }
                 .buttonStyle(PressStyle())
             }
-            StepsRow(day: day, hour: Int(Clock.ofDay(model.time.told) / 60), words: book.words)
+            StepsRow(day: day, hour: Int(Clock.ofDay(model.time.told) / 60),
+                     intensity: isToday ? model.training?.intensity?.today ?? 0 : 0, words: book.words)
             if isToday && !model.vitals.isEmpty { VitalsRows(vitals: model.vitals, words: book.words) }
             if isToday, let training = model.training {
                 let (title, value) = training.headline(book.words)
@@ -122,6 +123,8 @@ private struct SleepRow: View {
 private struct StepsRow: View {
     var day: DaySoFar
     var hour: Int
+    /// Today's intensity minutes.
+    var intensity: Int
     var words: Words
 
     var body: some View {
@@ -131,14 +134,21 @@ private struct StepsRow: View {
                 Text(words.number(Double(day.steps))).font(.system(.headline)).monospacedDigit().foregroundStyle(Color.ink)
             }
             if day.steps > 0 { hours.frame(height: 52).accessibilityHidden(true) }
-            if day.floors > 0 || day.calories != nil {
-                HStack(spacing: 24) {
-                    if day.floors > 0 { figure("arrow.up.right", Double(day.floors), day.floors == 1 ? "floor" : "floors") }
-                    if let calories = day.calories { figure("flame", Double(calories), "cal") }
+            if day.floors > 0 || day.calories != nil || intensity > 0 {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 24) { figures }
+                    VStack(alignment: .leading, spacing: 8) { figures }
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var figures: some View {
+        if day.floors > 0 { figure("arrow.up.right", Double(day.floors), day.floors == 1 ? "floor" : "floors") }
+        if let calories = day.calories { figure("flame", Double(calories), "cal") }
+        if intensity > 0 { figure("bolt", Double(intensity), "intensity min") }
     }
 
     private var hours: some View {

@@ -20,12 +20,19 @@ try store.activities(limit: 20); try store.recording(ofActivity: id)
 try store.recovery()                                // Recovery?: measured, minutes (then), end; UTC seconds
 try store.trainingLoad(weeks: 8, before: now)       // [WeekLoad]: week (its Monday), load, optimal band
 try store.vo2Max(from: a, to: b)                    // [Point]: ml/kg/min
+try store.readiness(); try store.loadRatio()        // every day's score; chronic load and ratio
+try store.raceTimes(); try store.fitnessAge()
+try store.stepStreak(through: day)                  // days in a row with the step goal reached
 try store.days(from: a, through: b); try store.nights(from: a, through: b)       // spans of local days
 try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
+try store.values(.steps, from: a, through: b)       // one column of the days; also `clocks`, `nightFacts`, `stageSeconds`: for years
 try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
+try store.hasWays()                                 // whether there is any, without reading one
 try store.holdings()                                // since when, how many activities, nights and days
+store.bestEfforts()                             // per activity: highest point; a run's fastest mile to marathon
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
 try store.importFiles(many, defaultUTCOffset: phoneOffset)
+try store.add(madeHistory, utcOffset: offset)       // years of a made-up watch, written as they end up
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
 try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
 try store.fileURLs()                                // the raw files, for sharing
@@ -54,11 +61,16 @@ try store.fileURLs()                                // the raw files, for sharin
   Days are the watch's local days, taken from each file's own time zone; a total stamped midnight stays in the
   day it closes. The `utcOffset` metric records the zone beside the totals.
 - Day records, nights and naps (averages computed from the samples, so they fill in when the monitoring file
-  comes after the sleep file), activities (the summary; the recording is read from the file when asked).
+  comes after the sleep file; any stretch with a start and an end is a night, with or without stages or score),
+  activities (the summary; the recording is read from the file when asked).
 - **Heart rate during a workout**: the average of each minute of the recording, stamped at the minute's start,
   joins the `heartRate` series unless the all-day data has a sample in that minute; all-day data that comes later
   takes its place. These samples travel by the change numbers like any other and go when their activity goes (the
   hour then says so in `removedAt`).
+- **Bests** of each activity, worked out from the recording as it comes in (table `effort`): the highest point, and
+  for runs the fewest seconds over a mile, 5 km, 10 km, half marathon and marathon anywhere in it, pauses counted.
+  A stretch ends where the distance leaps or goes back, and what is faster than anybody runs is left out. Activities
+  stored before the table came have none until their files are read again.
 - **Training values**, in tables of their own, without change numbers: they go to no destination, screens hear
   of them through `updates()`.
   - `recovery()`: the newest recovery time the watch gave, also one that has ended.
@@ -67,8 +79,16 @@ try store.fileURLs()                                // the raw files, for sharin
     week `before` lies in; weeks without data are left out.
   - `vo2Max(from:to:)`: the last value of each local day. Cycling has a value of its own, given only when the
     watch never gave another.
-- Not stored: the other training values of the kept files (readiness score, training status, race predictions,
-  endurance and hill scores, acclimatization, sleep need, thresholds).
+  - `readiness()`: one a day, oldest first: score (0 to 100), sleep score, recovery minutes, the week's HRV and
+    that day's usual band. The day's last score counts; what only an earlier one of the day said is kept. Its
+    recovery time also feeds `recovery()`.
+  - `loadRatio()`, `raceTimes()`, `fitnessAge()`: the newest of each the watch gave.
+  - `sleepNeed(from:to:)`: the last need of sleep (usual and tonight's, in minutes) the watch said in that stretch.
+  - `stepStreak(through:)`: counted from the day records; a day still under way does not end the run.
+- **Nights** keep the parts of the score. `nightMarks()` gives day, times and minutes asleep of every night and nap
+  in one go, for calendars.
+- Not stored: the other training values of the kept files (training status, endurance and hill scores,
+  acclimatization, thresholds).
 
 ## Who has what
 

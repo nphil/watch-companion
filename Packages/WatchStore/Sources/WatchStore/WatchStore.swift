@@ -97,7 +97,10 @@ public final class WatchStore: Sendable {
                 CREATE TABLE edit (activity TEXT PRIMARY KEY, own TEXT, name TEXT, removed INTEGER NOT NULL) WITHOUT ROWID;
                 """)
         }
-        migrator.registerMigration("4") { db in
+        migrator.registerMigration("sleep") { try createSleepTables($0) }
+        registerReadiness(&migrator)
+        effortTable(&migrator)
+        migrator.registerMigration("years") { db in
             try db.execute(sql: """
                 CREATE TABLE gone (activity TEXT PRIMARY KEY, seq INTEGER NOT NULL) WITHOUT ROWID;
                 CREATE INDEX gone_seq ON gone (seq);

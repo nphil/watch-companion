@@ -90,7 +90,7 @@ final class Book {
 
     /// The same, ready for a route somebody draws.
     func drawRoute() {
-        trails.drawing.open()
+        trails.drawing.open(beside: routes)
         trails.isDrawing = true
         isFindingTrails = true
     }
@@ -147,6 +147,13 @@ final class Book {
         }
         guard let pages = pages?.pages else { return nil }
         return await Self.run(pages, body)
+    }
+
+    /// Changes what is stored; every page reads again.
+    func write(_ body: @escaping @Sendable (Pages) throws -> Void) async {
+        _ = await read(body)
+        // A store of a watch says so itself; the made-up one has nobody listening.
+        if sample != nil { sampleVersion += 1 }
     }
 
     @concurrent
@@ -210,11 +217,12 @@ final class Book {
 
     /// A file that was opened, shared or picked: a route or a workout, told by what is in it.
     func open(_ url: URL) {
-        let routeFiles = link.kind.routes, workoutFiles = link.kind.workouts
+        let routeFiles = link.kind.routes, workoutFiles = link.kind.workouts, history = link.kind.history?.reader
         Task {
-            switch await OpenedFile.read(url, routeFiles, workoutFiles) {
+            switch await OpenedFile.read(url, routeFiles, workoutFiles, history) {
             case .route(let route, let file): await routes.add(route, file: file)
             case .workout(let workout): await workouts.add(workout)
+            case .history: HistoryModel.shared.open(url)
             case .unreadable(.route): routes.refuse("No route in this file")
             case .unreadable(.workout): workouts.refuse("Not a workout file")
             }

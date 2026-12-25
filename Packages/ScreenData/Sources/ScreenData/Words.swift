@@ -51,6 +51,12 @@ public struct Words: Sendable {
     public func shortWeekday(_ day: Int) -> String { style(day, .dateTime.weekday(.abbreviated)) }
     public func date(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated).day()) }
 
+    /// "Dec 6", and with the year for one of another year.
+    public func longDate(_ day: Int, today: Int) -> String {
+        let year = Date.FormatStyle.dateTime.year()
+        return style(day, year) == style(today, year) ? date(day) : style(day, .dateTime.month(.abbreviated).day().year())
+    }
+
     public func month(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated)) }
 
     private func style(_ day: Int, _ format: Date.FormatStyle) -> String {
@@ -133,6 +139,49 @@ public struct Words: Sendable {
         // Never "-0".
         let value = (locale.measurementSystem == .us ? celsius * 1.8 + 32 : celsius).rounded()
         return value == 0 ? 0 : value
+    }
+
+    // MARK: Trends
+
+    /// A value of a measure with its unit: "48 bpm", "7 h 47 m", "8,421 steps". `spoken` writes the units out.
+    public func value(_ value: Double, of measure: TrendMeasure, spoken: Bool = false) -> String {
+        switch measure {
+        case .sleep, .activityTime: return spoken ? spokenLength(value) : length(value)
+        case .activityDistance:
+            return spoken ? "\(number(value / (isImperial ? 1609.344 : 1000), places: 1)) \(isImperial ? "miles" : "kilometers")"
+                : distance(value)
+        case .activityClimb:
+            return spoken ? "\(number(isImperial ? value / 0.3048 : value)) \(isImperial ? "feet" : "meters")" : height(value)
+        default: break
+        }
+        let amount = number(value, places: measure == .breathing ? 1 : 0)
+        let unit: String = switch measure {
+        case .restingHeart: spoken ? "beats per minute" : "bpm"
+        case .hrv: spoken ? "milliseconds" : "ms"
+        case .steps: "steps"
+        case .floors: "floors"
+        case .activeMinutes: spoken ? "minutes" : "min"
+        case .calories: spoken ? "calories" : "cal"
+        case .breathing: spoken ? "breaths per minute" : "breaths/min"
+        case .oxygen: spoken ? "percent" : "%"
+        default: ""
+        }
+        if unit.isEmpty { return amount }
+        return unit == "%" ? "\(amount)%" : "\(amount)\u{A0}\(unit)"
+    }
+
+    /// A difference: "+3 bpm", "-12 min", spoken "up 3 beats per minute". Nothing left after rounding has no sign.
+    public func change(_ change: Double, of measure: TrendMeasure, spoken: Bool = false) -> String {
+        let size = value(abs(change), of: measure, spoken: spoken)
+        if size == value(0, of: measure, spoken: spoken) { return spoken ? "no change" : size }
+        if spoken { return "\(change > 0 ? "up" : "down") \(size)" }
+        return "\(change > 0 ? "+" : "-")\(size)"
+    }
+
+    private func spokenLength(_ minutes: Double) -> String {
+        let m = Int(minutes.rounded())
+        let rest = "\(m % 60) \(m % 60 == 1 ? "minute" : "minutes")"
+        return m < 60 ? rest : "\(m / 60) \(m < 120 ? "hour" : "hours") \(rest)"
     }
 
     /// "10:00 /mi".

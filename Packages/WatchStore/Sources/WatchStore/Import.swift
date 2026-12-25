@@ -154,7 +154,7 @@ extension WatchStore {
     }
 
     /// Does the work for each index on all cores. The results in order, or the first error.
-    private static func inParallel<Value: Sendable>(_ count: Int, _ work: (Int) throws -> Value) throws -> [Value] {
+    private static func inParallel<Value: Sendable>(_ count: Int, _ work: @Sendable (Int) throws -> Value) throws -> [Value] {
         let results = Mutex([Result<Value, any Error>?](repeating: nil, count: count))
         DispatchQueue.concurrentPerform(iterations: count) { index in
             let result = Result { try work(index) }
