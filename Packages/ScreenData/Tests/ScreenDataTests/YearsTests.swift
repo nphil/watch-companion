@@ -21,7 +21,10 @@ struct YearsTests {
         #expect((1050...1110).contains(held.days), "some days the watch lay in a drawer")
 
         let today = LocalDay(daysSince1970: SampleTests.day), before = LocalDay(daysSince1970: SampleTests.day - 27)
-        #expect(try years.store.days(from: before, through: today) == normal.store.days(from: before, through: today))
+        // Intensity minutes are the one thing only the years add to them, for the trends.
+        var days = try years.store.days(from: before, through: today)
+        for i in days.indices { days[i].intensityMinutes = nil }
+        #expect(try days == normal.store.days(from: before, through: today))
         let nights = try years.store.nights(from: before, through: today), same = try normal.store.nights(from: before, through: today)
         #expect(nights.map(\.start) == same.map(\.start) && nights.map(\.score) == same.map(\.score))
         let ways = try years.store.ways()

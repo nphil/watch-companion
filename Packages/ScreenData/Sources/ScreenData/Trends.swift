@@ -181,7 +181,7 @@ extension Pages {
         if let worst = ordered.first, !measure.isActivity { line.worst = TrendDay(day: worst.day, value: worst.value) }
         if measure == .sleep { line.stages = try reading.stages(from: first) }
         if measure == .load { line.optimal = reading.optimal }
-        if measure == .steps { line.goal = reading.records.last { $0.stepGoal != nil && $0.day.daysSince1970 <= ending }?.stepGoal }
+        if measure == .steps, let newest = reading.newestDay { line.goal = try store.day(newest)?.stepGoal }
         return line
     }
 
@@ -288,49 +288,57 @@ struct TrendValue: Equatable {
     var highest: Double?
 }
 
-/// Reads the days `from...through` of measures, each kind of data only once.
+/// Reads the days `from...through` of measures, each kind of data only once and only the columns it needs.
 struct TrendReading {
     let store: WatchStore
     let from: Int, through: Int
-    /// The day after the span too: it tells whether the last one is over.
-    let records: [DayRecord]
+    /// The newest day record of the span.
+    let newestDay: LocalDay?
     /// The day that is still going on, whose totals say little.
     let unfinished: Int?
-    private let offsets: ClockOffsets
-    private var nightsRead: [Night]?
+    private let pages: Pages
+    private var offsetsRead: ClockOffsets?
+    private var nightsRead: [NightFacts]?
     private var activitiesRead: [(day: Int, activity: ActivitySummary)]?
     private(set) var optimal: ClosedRange<Int>?
 
     init(_ pages: Pages, from: Int, through: Int) throws {
-        store = pages.store
+        (self.pages, store) = (pages, pages.store)
         (self.from, self.through) = (from, through)
-        records = try store.days(from: LocalDay(daysSince1970: from), through: LocalDay(daysSince1970: through + 1))
-        offsets = ClockOffsets(records.map {
-            Point(time: $0.day.daysSince1970 * 86400 - $0.utcOffset, value: Double($0.utcOffset / 60))
-        }, otherwise: try pages.offsetNow())
-        unfinished = records.last.flatMap {
+        // The day after the span too: it tells whether the last one is over.
+        let ends = try store.clocks(from: LocalDay(daysSince1970: through - 30), through: LocalDay(daysSince1970: through + 1))
+        newestDay = ends.last { $0.day.daysSince1970 <= through }?.day
+        unfinished = ends.last.flatMap {
             $0.day.daysSince1970 <= through && $0.asOf < $0.day.daysSince1970 * 86400 - $0.utcOffset + 23 * 3600
                 ? $0.day.daysSince1970 : nil
         }
+    }
+
+    /// The watch's clock at each time, from the day records.
+    private mutating func offsets() throws -> ClockOffsets {
+        if let offsetsRead { return offsetsRead }
+        let clocks = try store.clocks(from: LocalDay(daysSince1970: from), through: LocalDay(daysSince1970: through + 1))
+        let read = ClockOffsets(clocks.map {
+            Point(time: $0.day.daysSince1970 * 86400 - $0.utcOffset, value: Double($0.utcOffset / 60))
+        }, otherwise: try pages.offsetNow())
+        offsetsRead = read
+        return read
     }
 
     /// Oldest first, one a day at most.
     mutating func values(_ measure: TrendMeasure) throws -> [TrendValue] {
         var result: [TrendValue] = []
         let first = LocalDay(daysSince1970: from), last = LocalDay(daysSince1970: through)
-        func records(_ value: (DayRecord) -> Int?) -> [TrendValue] {
-            self.records.compactMap { record in
-                let day = record.day.daysSince1970
-                return day > through ? nil : value(record).map { TrendValue(day: day, value: Double($0)) }
-            }
+        func records(_ value: DayValue) throws -> [TrendValue] {
+            try store.values(value, from: first, through: last).map { TrendValue(day: $0.day.daysSince1970, value: $0.value) }
         }
         switch measure {
-        case .restingHeart: result = records(\.restingHeartRate)
-        case .hrv: result = records { $0.hrv?.lastNight }
-        case .steps: result = records(\.steps)
-        case .floors: result = records(\.floors)
-        case .activeMinutes: result = records(\.intensityMinutes)
-        case .calories: result = records(\.activeCalories)
+        case .restingHeart: result = try records(.restingHeartRate)
+        case .hrv: result = try records(.hrvLastNight)
+        case .steps: result = try records(.steps)
+        case .floors: result = try records(.floors)
+        case .activeMinutes: result = try records(.intensityMinutes)
+        case .calories: result = try records(.activeCalories)
         case .sleep, .sleepScore, .breathing, .oxygen:
             result = try nights().compactMap { night in
                 let day = night.day.daysSince1970
@@ -340,8 +348,8 @@ struct TrendReading {
                     return TrendValue(day: day, value: Double(night.asleepMinutes), lowest: Double(night.start - midnight) / 60,
                                       highest: Double(night.end - midnight) / 60)
                 case .sleepScore: return night.score.map { TrendValue(day: day, value: Double($0)) }
-                case .breathing: return night.averageRespiration.map { TrendValue(day: day, value: $0) }
-                default: return night.averageSpO2.map { TrendValue(day: day, value: $0) }
+                case .breathing: return night.respiration.map { TrendValue(day: day, value: $0) }
+                default: return night.spo2.map { TrendValue(day: day, value: $0) }
                 }
             }
         case .stress, .energy:
@@ -349,10 +357,12 @@ struct TrendReading {
                 TrendValue(day: $0.day.daysSince1970, value: $0.average, lowest: $0.lowest, highest: $0.highest)
             }
         case .load:
-            let weeks = try store.trainingLoad(weeks: (through - from) / 7 + 1, before: (through + 1) * 86400 - offsets.offset(at: through * 86400))
+            let offset = try offsets().offset(at: through * 86400)
+            let weeks = try store.trainingLoad(weeks: (through - from) / 7 + 1, before: (through + 1) * 86400 - offset)
             optimal = weeks.last?.optimal
             result = weeks.map { TrendValue(day: $0.week.daysSince1970, value: Double($0.load)) }
         case .vo2Max:
+            let offsets = try offsets()
             let offset = offsets.offset(at: through * 86400)
             result = try store.vo2Max(from: from * 86400 - offset, to: (through + 1) * 86400 - offset).map {
                 TrendValue(day: Clock.day(of: offsets.minute($0.time)), value: $0.value)
@@ -387,6 +397,7 @@ struct TrendReading {
     /// Those up to `through`, oldest first, with the local day each began on.
     private mutating func activities() throws -> [(day: Int, activity: ActivitySummary)] {
         if let activitiesRead { return activitiesRead }
+        let offsets = try offsets()
         let read = try store.activities(before: (through + 2) * 86400, limit: .max).reversed().compactMap {
             let day = Clock.day(of: offsets.minute($0.start))
             return day <= through ? (day: day, activity: $0) : nil
@@ -395,32 +406,20 @@ struct TrendReading {
         return read
     }
 
-    /// The main sleep of each day, oldest first; naps are not nights.
-    private mutating func nights() throws -> [Night] {
+    private mutating func nights() throws -> [NightFacts] {
         if let nightsRead { return nightsRead }
-        var read: [Night] = []
-        for night in try store.nights(from: LocalDay(daysSince1970: from), through: LocalDay(daysSince1970: through))
-        where !night.isNap && !night.stages.isEmpty {
-            if let last = read.last, last.day == night.day {
-                if night.end - night.start > last.end - last.start { read[read.count - 1] = night }
-            } else {
-                read.append(night)
-            }
-        }
-        // Two nights of one day need not lie next to each other when the clocks moved.
-        read.sort { $0.day < $1.day }
+        let read = try store.nightFacts(from: LocalDay(daysSince1970: from), through: LocalDay(daysSince1970: through))
         nightsRead = read
         return read
     }
 
-    mutating func stages(from first: Int) throws -> [SleepStage: Double]? {
+    func stages(from first: Int) throws -> [SleepStage: Double]? {
         var sums: [SleepStage: Double] = [:], all = 0.0
-        for night in try nights() where night.day.daysSince1970 >= first {
-            for stage in night.stages {
-                guard let kind = SleepStage(stage.sleepLevel) else { continue }
-                sums[kind, default: 0] += Double(stage.end - stage.start)
-                all += Double(stage.end - stage.start)
-            }
+        let seconds = try store.stageSeconds(from: LocalDay(daysSince1970: first), through: LocalDay(daysSince1970: through))
+        for (level, time) in seconds {
+            guard let level = SleepLevel(rawValue: level), let kind = SleepStage(level) else { continue }
+            sums[kind, default: 0] += Double(time)
+            all += Double(time)
         }
         return all > 0 ? sums.mapValues { $0 / all } : nil
     }

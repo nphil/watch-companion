@@ -67,7 +67,7 @@ struct TrailPage: View {
                 Row("checkmark.circle", "Walked", book.words.when(last.day, today: book.today), isLink: true)
             }
             .buttonStyle(PressStyle())
-        } else if share >= Walked.partly {
+        } else if share >= WalkedShare.partly {
             Row("checkmark.circle", "Walked", "\(Int((share * 100).rounded()))%")
         }
     }
@@ -95,7 +95,7 @@ struct TrailPage: View {
     private var way: String { trail.isLoop ? "loop" : visit.walk.isBothWays ? "there and back" : "one way" }
 
     /// Metres from here. Nil when nobody knows, or it is a journey.
-    private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }
+    private var away: Double? { (book.trails.rows + book.trails.rounds).first { $0.id == trail.id }?.away }
 
     // MARK: Heights
 

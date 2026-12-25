@@ -34,8 +34,8 @@ extension SampleYears {
             }
             let resting = Double(day.resting), stress = day.stress, morning = day.morning
             add(&readings.heart, 12, [resting, resting + 24, resting + 52])
-            add(&readings.stress, 12, [max(4, stress - 22), stress, min(92, stress + 27)])
-            add(&readings.energy, 7, [morning, morning * 0.55, morning * 0.2])
+            add(&readings.stress, 12, [max(4, stress - 29), stress - 7, min(92, stress + 19)])
+            add(&readings.energy, 7, [morning, morning * 0.8, morning * 0.4])
             readings.steps.append(Point(time: end, value: Double(day.steps)))
             readings.floors.append(Point(time: end, value: Double(day.floors)))
             readings.calories.append(Point(time: end, value: Double(day.calories)))
