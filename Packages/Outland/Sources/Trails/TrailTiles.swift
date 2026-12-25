@@ -151,34 +151,61 @@ struct NamedWays: Sendable {
 /// All ways on one tile that somebody on foot may take, and the car parks: for what the names leave out.
 struct AllWays: Sendable {
     struct Way: Sendable {
-        /// How little a hiker likes to walk there: 1, gladly. Never on a highway, but one may arrive on it.
+        /// How little a hiker likes to walk there: 1 on a trail, which this layer of a tile cannot tell from any other path.
+        /// Never on a highway, but one may arrive on it.
         var dislike: Double
         var isRoad: Bool
+        /// Private or closed, says the map: most of the forest roads behind a gate, and many a private one.
+        var isClosed = false
+        /// A bridge or a tunnel: what it crosses is below or above it.
+        var isOffGround = false
         var line: [Point]
     }
 
     private(set) var ways: [Way] = []
+    /// What the tile shows of them beyond its edges, 30 m.
+    private(set) var outside: [Way] = []
     private(set) var parking: [Point] = []
 
-    private static let wanted: [String: Set<String>] = ["transportation": ["class", "subclass", "access"], "poi": ["class"]]
+    private static let wanted: [String: Set<String>] = ["transportation": ["class", "subclass", "access", "foot", "brunnel"], "poi": ["class"]]
 
     init?(_ bytes: [UInt8], tile: Tile) {
         guard let map = VectorTile(bytes, wanted: Self.wanted, edge: OpenMap.edge) else { return nil }
-        let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge, whole = Rectangle(z: tile.z, x: 0, y: 0, width: 1, height: 1)
-        for way in map["transportation"] where way["access"] != "no" {
+        let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge
+        for way in map["transportation"] {
             guard case .lines(let lines) = way.shape else { continue }
-            let (dislike, isRoad): (Double, Bool)
+            var (dislike, isRoad): (Double, Bool)
             switch way["class"] {
-            case "path" where way["subclass"] != "corridor" && way["subclass"] != "platform": (dislike, isRoad) = (1, false)
-            case "track": (dislike, isRoad) = (1.05, false)
-            case "service", "minor": (dislike, isRoad) = (1.2, true)
-            case "tertiary": (dislike, isRoad) = (1.4, true)
-            case "secondary", "primary": (dislike, isRoad) = (2, true)
+            case "path" where way["subclass"] != "corridor" && way["subclass"] != "platform": (dislike, isRoad) = (1.2, false)
+            case "track": (dislike, isRoad) = (1.25, false)
+            case "service", "minor": (dislike, isRoad) = (1.8, true)
+            case "tertiary": (dislike, isRoad) = (2.4, true)
+            case "secondary", "primary": (dislike, isRoad) = (3.6, true)
             case "trunk": (dislike, isRoad) = (.infinity, true)
             default: continue
             }
-            for part in lines.flatMap({ cut($0, into: whole, edge: OpenMap.edge).flatMap(\.pieces) }) {
-                ways.append(Way(dislike: dislike, isRoad: isRoad, line: part.map { corner + $0 }))
+            var isClosed = false
+            switch way["foot"] {
+            case "no", "private":
+                guard isRoad else { continue }
+                dislike = .infinity
+            case nil: isClosed = way["access"] == "no"
+            default: break
+            }
+            // Nobody has to go up a private drive.
+            if isClosed && isRoad { continue }
+            if isClosed { dislike *= 4 }
+            let own = Way(dislike: dislike, isRoad: isRoad, isClosed: isClosed, isOffGround: way["brunnel"] == "bridge" || way["brunnel"] == "tunnel", line: [])
+            // The tile itself is in the middle of nine.
+            for line in lines {
+                for (square, parts) in cut(line, into: Rectangle(z: tile.z, x: -1, y: -1, width: 3, height: 3), edge: OpenMap.edge) {
+                    let corner = corner + Point(Double(square % 3 - 1), Double(square / 3 - 1)) * OpenMap.edge
+                    for part in parts {
+                        var way = own
+                        way.line = part.map { corner + $0 }
+                        if square == 4 { ways.append(way) } else { outside.append(way) }
+                    }
+                }
             }
         }
         for place in map["poi"] where place["class"] == "parking" {
@@ -195,12 +222,16 @@ struct AllWays: Sendable {
 }
 
 extension [Point] {
-    /// Units from the line to a point.
-    func distance(to point: Point) -> Double {
-        zip(self, dropFirst()).reduce(.infinity) { near, segment in
-            let from = segment.0, along = segment.1 - from, square = (along * along).sum()
-            let share = square > 0 ? Swift.min(Swift.max(((point - from) * along).sum() / square, 0), 1) : 0
-            return Swift.min(near, (from + along * share - point).length)
+    /// The place of the line that is nearest to a point, and how many units away it is.
+    func nearest(to point: Point) -> (segment: Int, share: Double, point: Point, far: Double) {
+        var best = (segment: 0, share: 0.0, point: Point(0, 0), far: Double.infinity)
+        for segment in 0..<Swift.max(count - 1, 0) {
+            let (share, at) = point.nearest(on: self[segment], self[segment + 1]), far = (at - point).length
+            if far < best.far { best = (segment, share, at, far) }
         }
+        return best
     }
+
+    /// Units from the line to a point.
+    func distance(to point: Point) -> Double { nearest(to: point).far }
 }
