@@ -652,6 +652,22 @@ struct SettingsTests {
         #expect(!glances.rows.contains { $0.control == .plain && $0.value == nil })
     }
 
+    /// Glances, activities and an activity's data screens: what stands on the watch in order, and what can be added.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: onWatch.path())))
+    func theRealListsToEditAreUnderstood() throws {
+        let pages = try Self.answered(Self.onWatch)
+        guard let glances = pages[165] else { return }  // an older report
+        #expect(!Self.list(glances).isEmpty && !Self.addable(glances).isEmpty)
+        let activities = try #require(pages[146]).rows.compactMap { row in
+            if case .list(let list) = row.control { list.items } else { nil }
+        }
+        #expect(activities.count == 2 && activities.allSatisfy { !$0.isEmpty })
+        #expect(activities[0].allSatisfy(\.isRemovable) && !activities[1].contains(where: \.isRemovable))
+        let more = try #require(pages[145])
+        #expect(more.rows.count > 50 && more.rows.allSatisfy { if case .action = $0.control { true } else { false } })
+        #expect(Self.list(try #require(pages[2_555_997])).allSatisfy(\.isRemovable))
+    }
+
     /// The real watch's answers hold its owner's profile: they are read in place and never copied here.
     static let interview = RecordingTests.folder.appending(path: "interview-2026-12-23.json")
     /// The report of the app: each page as he opened it, with its values.

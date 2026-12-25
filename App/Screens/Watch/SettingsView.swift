@@ -13,6 +13,7 @@ struct SettingsView: View {
     var choose: (_ page: Int, _ row: Int) -> Void
 
     @State private var answer: String?
+    @State private var search = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -41,7 +42,14 @@ struct SettingsView: View {
             SettingsListPage(book: book, page: page, open: open, choose: chooser, answer: $answer)
         } else {
             ScrollView { content(page) }
+                .modifier(SettingsSearch(isOffered: page.map { $0.rows.count >= 25 } ?? false, text: $search))
         }
+    }
+
+    /// The rows that fit what is searched for; without a word all, with their headings.
+    private func found(_ rows: [SettingsRow]) -> [SettingsRow] {
+        guard !search.isEmpty else { return rows }
+        return rows.filter { $0.control != .header && $0.title.localizedStandardContains(search) }
     }
 
     private var chooser: (Int) -> Void {
@@ -66,8 +74,11 @@ struct SettingsView: View {
     private func content(_ page: SettingsPage?) -> some View {
         VStack(spacing: 0) {
             if let page {
-                if !page.rows.isEmpty {
-                    cards(page.rows)
+                let rows: [SettingsRow] = found(page.rows)
+                if !rows.isEmpty {
+                    cards(rows)
+                } else if !search.isEmpty {
+                    note("No results")
                 } else if let text: String = page.emptyText {
                     note(text)
                 }
@@ -125,6 +136,21 @@ struct SettingsView: View {
             if book.watch.isSyncing { Text("Syncing").foregroundStyle(Color.ink2) }  // it goes first
         }
         .padding(.top, 60)
+    }
+}
+
+/// A long page, like the hundred activities to add, can be searched.
+private struct SettingsSearch: ViewModifier {
+    var isOffered: Bool
+    @Binding var text: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        } else {
+            content
+        }
     }
 }
 

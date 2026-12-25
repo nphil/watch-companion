@@ -309,6 +309,8 @@ One page, no segments: what you check first, then what you do now, then everythi
 
 A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
 
+A page of 25 rows or more, like the hundred activities to add, has a search field; without a match it says "No results".
+
 **What is on the watch** (activities, data screens, glances, controls) is added, removed and put in order on the watch's own pages. A button the watch offers for a page stands in the bar under its word ("Edit"). Taking an activity off is a red row at the end of its page, in the watch's words, and always asks first. A list to put in order is the system's list with its handles showing from the start; removing is offered only where the watch allows it; several lists stand each under its title. Nothing on any page removes or syncs the watch itself.
 
 **History** (row on Watch under Sync; "since Mar 2021" once something is older than a month): First day, Activities, Nights, Days; the button **Import** takes the maker's export (ZIP) or a .fit file, shows its percentage with a cross, then one short answer ("412 activities, 1,130 nights", "Nothing new"). Below, a link to the maker's export page, and **Export**, which shares every recording as one ZIP. Opening such a file in Files or Mail leads here.
