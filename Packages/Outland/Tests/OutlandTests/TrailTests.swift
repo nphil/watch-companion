@@ -1,0 +1,298 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Outland
+@testable import Trails
+import WatchLink
+
+/// Metres to the east and the north of a place in the middle of nowhere.
+func place(_ east: Double, _ north: Double) -> MapPlace {
+    MapPlace(latitude: 45 + north / 111_195, longitude: 10 + east / 111_195 / cos(45 * .pi / 180))
+}
+
+@Suite struct TrailTests {
+    @Test func aLongLineIsThinnedForTheMapAndKeptWhole() {
+        let way = (0...4000).map { place(Double($0) * 10, 300 * sin(Double($0) / 40)) }
+        let trail = Trail(id: "a", name: "Wavy", way: way)
+        #expect(trail.line.count == 80)
+        #expect(trail.line.first == way.first && trail.line.last == way.last && trail.start == way[0])
+        #expect(trail.way == way)
+        #expect(trail.metres > 40_000 && trail.metres < 60_000)
+        #expect(abs(trail.box.middle.latitude - 45) < 0.001)
+    }
+
+    @Test func aLoopKeepsItsShape() {
+        let way = (0...360).map { place(500 * cos(Double($0) * .pi / 180), 500 * sin(Double($0) * .pi / 180)) }
+        let trail = Trail(id: "a", name: "Round", way: way, isLoop: true)
+        #expect(trail.line.count > 20 && abs(trail.line.distances().last! - trail.metres) < 20)
+    }
+
+    @Test func twoPointsAreATrail() {
+        let trail = Trail(id: "a", name: "Short", way: [place(0, 0), place(100, 0)])
+        #expect(trail.line.count == 2 && abs(trail.metres - 100) < 0.5)
+    }
+
+    @Test func aRegionReachesAsFarAsAsked() {
+        let region = TrailRegion(around: place(0, 0), metres: 10_000)
+        let corner = [MapPlace(latitude: region.south, longitude: region.west), MapPlace(latitude: region.south, longitude: region.east)]
+        #expect(abs((corner.distances().last ?? 0) - 20_000) < 60)
+        let north = TrailRegion(around: MapPlace(latitude: 84.99, longitude: 179.9))
+        #expect(north.north == 85 && north.east == 180)
+    }
+}
+
+@Suite struct TrailProfileTests {
+    private func profile(_ heights: Double..., every step: Double = 100) -> TrailProfile {
+        TrailProfile(heights.enumerated().map { .init(at: Double($0.offset) * step, metres: $0.element) })
+    }
+
+    @Test func bumpsDoNotCount() {
+        let flat = profile(100, 102, 100, 101.9, 99.5, 102)
+        #expect(flat.up == 0 && flat.down == 0 && flat.highest == 102 && flat.lowest == 99.5)
+    }
+
+    @Test func hillsCountFromFootToTop() {
+        // Bumps of 2 m on the way change nothing.
+        let hill = profile(100, 130, 128, 180, 178, 200, 199, 150, 151, 100)
+        #expect(hill.up == 100 && hill.down == 100)
+        #expect(hill.highest == 200 && hill.lowest == 100)
+        let valley = profile(200, 100, 140)
+        #expect(valley.up == 40 && valley.down == 100)
+    }
+
+    @Test func theOtherWayAndBothWays() {
+        let way = profile(100, 200, 150, every: 1000)
+        let back = way.reversed(), both = way.thereAndBack()
+        #expect(back.up == way.down && back.down == way.up && back.heights.map(\.at) == [0, 1000, 2000])
+        #expect(both.metres == 4000 && both.up == 150 && both.down == 150)
+        #expect(both.heights.map(\.metres) == [100, 200, 150, 200, 100])
+    }
+
+    @Test func signpostTimeAndGrade() {
+        // 8 km flat: 2 h. 600 m up and down again over 10 km: 3.2 h for the height, half of 2.5 h for the way.
+        #expect(abs(profile(0, 0, every: 8000).seconds - 7200) < 1)
+        let climb = profile(400, 1000, 400, every: 5000)
+        #expect(abs(climb.seconds / 3600 - (3.2 + 1.25)) < 0.01)
+        #expect(climb.grade == .veryHard)
+        #expect(profile(0, 30, every: 3000).grade == .easy)
+        #expect(profile(0, 200, every: 5000).grade == .moderate)
+        #expect(profile(0, 450, every: 6000).grade == .hard)
+    }
+}
+
+/// Joining pieces, in units of the closest zoom level.
+@Suite struct TrailNetTests {
+    /// A wavy line, so that no two places look alike.
+    private func line(_ from: Point, _ to: Point) -> [Point] {
+        (0...20).map { step in
+            let share = Double(step) / 20, along = to - from, wave = sin(share * .pi * 4) * 0.02
+            return from + along * share + Point(-along.y, along.x) * wave
+        }
+    }
+
+    private func ring(_ middle: Point, _ radius: Double, from: Double = 0, to: Double = 360) -> [Point] {
+        stride(from: from, through: to, by: 5).map { middle + Point(cos($0 * .pi / 180), sin($0 * .pi / 180)) * radius }
+    }
+
+    private func only(_ lines: [[Point]], likesLoops: Bool = false) throws -> TrailNet.Walk {
+        let walks = TrailNet(lines).walks(likesLoops: likesLoops)
+        #expect(walks.count == 1)
+        return try #require(walks.first)
+    }
+
+    @Test func piecesInAnyOrderAndDirectionAreOneLine() throws {
+        let whole = line([0, 0], [2000, 700]), pieces = [Array(whole[12...]), Array(whole[0...5].reversed()), Array(whole[5...12])]
+        let walk = try only(pieces + [pieces[1]])
+        #expect(abs(walk.line.length - whole.length) < 1 && !walk.isLoop && walk.ends.count == 2)
+        #expect(walk.line.first == whole.first && walk.line.last == whole.last || walk.line.first == whole.last && walk.line.last == whole.first)
+    }
+
+    @Test func aSpurIsLeftOut() throws {
+        // It ends in the middle of the other line, where the tiles have no point.
+        let walk = try only([[[0, 0], [2000, 0]], [[700, 0.9], [700, 300]]])
+        #expect(abs(walk.line.length - 2000) < 1 && walk.ends.count == 3)
+        // The longer way wins, not the straighter one.
+        let long = try only([[[0, 0], [2000, 0]], [[700, 0.9], [700, 1500]]])
+        #expect(abs(long.line.length - 2800) < 2)
+    }
+
+    @Test func aRingIsALoop() throws {
+        let walk = try only([ring([0, 0], 300, to: 100), ring([0, 0], 300, from: 100)])
+        #expect(walk.isLoop && walk.line.first == walk.line.last && walk.ends.isEmpty)
+        #expect(abs(walk.line.length - 2 * .pi * 300) < 5)
+    }
+
+    @Test func outToTheRingAroundAndBack() throws {
+        let stem: [[Point]] = [[[300, 0], [700, 0]]]
+        let walk = try only(stem + [ring([0, 0], 300)])
+        #expect(walk.isLoop && walk.line.first == [700, 0] && walk.line.last == [700, 0])
+        #expect(abs(walk.line.length - (800 + 2 * .pi * 300)) < 5)
+        // On at the other side as well: a way through, by the shorter half.
+        let through = try only(stem + [ring([0, 0], 300), [[-300, 0], [-1500, 0]]])
+        #expect(!through.isLoop && abs(through.line.length - (400 + .pi * 300 + 1200)) < 5)
+        // A long trail with a small ring at its end is a trail.
+        let long = try only([[[300, 0], [9000, 0]], ring([0, 0], 300)])
+        #expect(!long.isLoop)
+        #expect(try only([[[300, 0], [5000, 0]], ring([0, 0], 300)], likesLoops: true).isLoop)
+    }
+
+    @Test func aShortCutDoesNotShortenALoop() throws {
+        let walk = try only([ring([0, 0], 300), [[0, 300], [0, -300]]])
+        #expect(walk.isLoop && abs(walk.line.length - 2 * .pi * 300) < 5)
+    }
+
+    @Test func aRoadInBetweenIsCrossed() throws {
+        let walk = try only([[[0, 0], [1000, 0]], [[1020, 10], [2000, 0]]])
+        #expect(abs(walk.line.length - 2002.5) < 1)
+        #expect(TrailNet([[[0, 0], [1000, 0]], [[1200, 0], [2000, 0]]]).walks(likesLoops: false).count == 2)
+        // A ring that is open by a few metres is closed, a short piece is not bent into one.
+        #expect(try only([ring([0, 0], 300, to: 355)]).isLoop)
+        #expect(try !only([[[0, 0], [30, 30], [20, 0]]]).isLoop)
+    }
+
+    @Test func survivesATangle() {
+        var lines: [[Point]] = []
+        for index in 0..<30 {
+            lines.append([Point(Double(index) * 40, 0), Point(Double(index) * 40, 1160)])
+            lines.append([Point(0, Double(index) * 40), Point(1160, Double(index) * 40)])
+        }
+        let start = ContinuousClock.now
+        #expect(TrailNet(lines).walks(likesLoops: true).count == 1)
+        #expect(start.duration(to: .now) < .seconds(20), "nine hundred crossings, in a debug build")
+    }
+}
+
+/// Searching a made-up country around 45 north, 10 east.
+@Suite struct TrailFinderTests {
+    private struct Way {
+        var values: [String: String]
+        /// Metres to the east and the north.
+        var line: [(Double, Double)]
+    }
+
+    private func path(_ name: String, _ line: [(Double, Double)], _ more: [String: String] = [:]) -> Way {
+        Way(values: ["class": "path", "subclass": "path", "name": name].merging(more) { $1 }, line: line)
+    }
+
+    /// Every tile shows whole lines, as far as they touch it; the finder has to cut them.
+    private func country(_ ways: [Way], height: (@Sendable (Point) -> Double)? = nil) -> PretendMaps {
+        let lines = ways.map { way in (way.values, way.line.map { place($0.0, $0.1).point / OpenMap.edge }) }
+        return PretendMaps(map: { tile in
+            let corner = Point(Double(tile.x), Double(tile.y))
+            return lines.reduce(MadeUpTile().line("transportation", ["class": "minor"], [[0, 0], [9, 9]])) { made, way in
+                let parts = zip(way.1, way.1.dropFirst()).filter { from, to in
+                    all(pointwiseMax(from, to) .>= corner - 0.02) && all(pointwiseMin(from, to) .<= corner + 1.02)
+                }
+                return parts.reduce(made) { made, part in
+                    // Within what a tile may hold, whatever the length of the segment.
+                    let pieces = cut([part.0, part.1], into: Rectangle(z: 14, x: tile.x - 1, y: tile.y - 1, width: 3, height: 3), edge: 1)
+                    return pieces.reduce(made) { made, piece in
+                        let own = Point(Double(tile.x - 1 + piece.tile % 3), Double(tile.y - 1 + piece.tile / 3)) - corner
+                        return piece.pieces.reduce(made) { made, line in
+                            made.line("transportation_name", way.0, line.map {
+                                let at = (($0 + own) * 4096).rounded(.toNearestOrAwayFromZero)
+                                return [Int(at.x), Int(at.y)]
+                            })
+                        }
+                    }
+                }
+            }.bytes
+        }, height: height)
+    }
+
+    private func finder(_ web: PretendMaps) -> (TrailFinder, URL) {
+        let folder = URL.temporaryDirectory.appending(path: "trails-\(UUID().uuidString)", directoryHint: .isDirectory)
+        return (TrailFinder(keeping: folder, over: web), folder)
+    }
+
+    private func search(_ finder: TrailFinder, _ region: TrailRegion) async throws -> [Trail] {
+        var last: TrailSearch?, share = 0.0
+        for try await search in finder.trails(in: region) {
+            #expect(search.share >= share && last?.isDone != true)
+            (last, share) = (search, search.share)
+        }
+        #expect(last?.isDone == true && share == 1)
+        return last?.trails.sorted { $0.name < $1.name } ?? []
+    }
+
+    @Test func findsTrailsAndFollowsThemToTheirEnds() async throws {
+        let web = country([
+            path("Old  Mill Trail", [(-9000, 100), (-3000, 400)]), path("Old Mill Trail", [(-3000, 400), (0, 0), (8000, -500)]),
+            path("Way to the bench", [(100, 100), (300, 100)]), path("Golf course path", [(0, 900), (3000, 900)]),
+            Way(values: ["class": "track", "name": "Forest Road 7"], line: [(-1000, 2000), (1500, 2000)]),
+            path("Lake Loop", [(500, 500), (1500, 500), (1500, 1500), (500, 1500), (500, 500)], ["route_1_network": "lwn", "route_1_name": "Lake Loop"]),
+            Way(values: ["class": "minor", "name": "Main Street", "route_1_network": "rwn", "route_1_name": "Ridge Way"], line: [(-2000, -900), (2000, -900)]),
+            Way(values: ["class": "minor", "name": "Side Street", "route_1_network": "us-state"], line: [(-2000, -1200), (2000, -1200)]),
+        ])
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trails = try await search(finder, TrailRegion(around: place(0, 0), metres: 2500))
+        #expect(trails.map(\.name) == ["Forest Road 7", "Lake Loop", "Old Mill Trail", "Ridge Way"])
+        #expect(trails.map(\.kind) == [.track, .signed, .path, .signed])
+        #expect(trails.map(\.isLoop) == [false, true, false, false])
+        #expect(trails.allSatisfy { !$0.isOpenEnded })
+        let lengths: [Double] = [2500, 4000, 6007 + 3027 + 8016, 4000]
+        for (trail, metres) in zip(trails, lengths) { #expect(abs(trail.metres - metres) < 15, "\(trail.name)") }
+        #expect(web.open.withLock { $0.most } <= 4)
+    }
+
+    @Test func aTrailIsTheSameFromEverywhere() async throws {
+        let web = country([path("Long Way", [(-6000, 0), (0, 300), (6000, 0)]), path("Brook Trail", [(-500, -500), (900, -700)])])
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let here = try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)), asked = web.asked.withLock { $0.count }
+        let there = try await search(finder, TrailRegion(around: place(-3000, 0), metres: 2500))
+        #expect(here.map(\.id) == ["brook trail@2249,500", "long way@2250,499"] || here.map(\.name) == ["Brook Trail", "Long Way"])
+        #expect(there == here.filter { found in there.contains { $0.id == found.id } } && there.contains { $0.name == "Long Way" })
+        // Looked at again without a network, it is still there.
+        web.trouble.withLock { $0 = { _ in throw URLError(.notConnectedToInternet) } }
+        #expect(try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)) == here)
+        #expect(asked > 0)
+    }
+
+    @Test func aVeryLongTrailIsNotFollowedToItsEnd() async throws {
+        let (finder, folder) = finder(country([path("Great Divide", [(-200_000, 0), (200_000, 0)])]))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trail = try #require(try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)).first)
+        #expect(trail.isOpenEnded && trail.metres > 60_000 && trail.metres < 80_000)
+    }
+
+    @Test func saysWhyThereIsNothing() async throws {
+        let web = country([]), (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)).isEmpty)
+        await #expect(throws: AreaError.tooLarge) { try await search(finder, TrailRegion(around: place(0, 0), metres: 60_000)) }
+        web.trouble.withLock { $0 = { _ in throw URLError(.notConnectedToInternet) } }
+        await #expect(throws: AreaError.unreachable) { try await search(finder, TrailRegion(around: place(50_000, 0), metres: 2000)) }
+    }
+
+    @Test func stopsWhenNobodyListens() async throws {
+        let web = country([path("Old Trail", [(-9000, 0), (9000, 0)])]), (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        web.trouble.withLock { $0 = { address in if address.contains("/14/") { try await Task.sleep(for: .milliseconds(20)) } } }
+        let task = Task { for try await _ in finder.trails(in: TrailRegion(around: place(0, 0), metres: 12_000)) {} }
+        while web.asked.withLock({ $0.count }) < 6 { try await Task.sleep(for: .milliseconds(2)) }
+        task.cancel()
+        try? await task.value
+        let asked = web.asked.withLock { $0.count }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(web.asked.withLock { $0.count } <= asked + 6, "only what was on its way")
+    }
+
+    @Test func knowsTheHeights() async throws {
+        // A ridge from south to north, 500 m high, that the trail crosses: 100 m at 5 km from it on either side.
+        let ridge = place(0, 0).point.x / (OpenMap.edge * 2), wide = place(5000, 0).point.x / (OpenMap.edge * 2) - ridge
+        let web = country([path("Over the Top", [(-5000, 0), (2500, 0)])]) { 100 + 400 * max(0, 1 - abs($0.x - ridge) / wide) }
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trail = try #require(try await search(finder, TrailRegion(around: place(0, 0), metres: 2000)).first)
+        let profile = try await finder.profile(of: trail), up = max(profile.up, profile.down), down = min(profile.up, profile.down)
+        #expect(abs(up - 400) < 8 && abs(down - 200) < 8 && abs(profile.highest - 500) < 5 && abs(profile.lowest - 100) < 5)
+        #expect(abs(profile.metres - trail.metres) < 1 && profile.heights.count > 400)
+        let asked = web.asked.withLock { $0.count }
+        #expect(try await finder.profile(of: trail) == profile && web.asked.withLock { $0.count } == asked)
+        let route = try await finder.route(of: trail)
+        #expect(route.name == "Over the Top" && route.sport == .hiking && route.points.allSatisfy { $0.height != nil })
+        #expect(abs((route.ascent() ?? 0) - profile.up) < 10 && abs((route.distances().last ?? 0) - trail.metres) < 1)
+    }
+}

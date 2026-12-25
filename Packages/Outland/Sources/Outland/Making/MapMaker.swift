@@ -421,7 +421,7 @@ func simplified(_ line: [Point], _ tolerance: Double) -> [Point] {
 
 /// Cuts a line along the tiles it runs through, `edge` units each. The pieces come in units of their tile, the tiles in the
 /// order the line reaches them.
-func cut(_ line: [Point], into area: Rectangle, edge: Double) -> [(tile: Int, pieces: [[Point]])] {
+package func cut(_ line: [Point], into area: Rectangle, edge: Double) -> [(tile: Int, pieces: [[Point]])] {
     var tiles: [(tile: Int, pieces: [[Point]])] = [], reached: [Int] = []
     guard line.count > 1 else { return tiles }
     for index in 1..<line.count {

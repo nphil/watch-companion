@@ -37,21 +37,27 @@ public enum MapError: Error, Equatable, Sendable {
 }
 
 /// One square of the map: zoom, column and row as everywhere on the web.
-struct Tile: Hashable, Sendable {
-    var z: Int, x: Int, y: Int
+package struct Tile: Hashable, Sendable {
+    package var z: Int, x: Int, y: Int
+
+    package init(z: Int, x: Int, y: Int) { (self.z, self.x, self.y) = (z, x, y) }
 }
 
-struct Rectangle: Equatable, Sendable {
-    var z: Int, x: Int, y: Int, width: Int, height: Int
+package struct Rectangle: Equatable, Sendable {
+    package var z: Int, x: Int, y: Int, width: Int, height: Int
 
-    var count: Int { width * height }
+    package init(z: Int, x: Int, y: Int, width: Int, height: Int) {
+        (self.z, self.x, self.y, self.width, self.height) = (z, x, y, width, height)
+    }
+
+    package var count: Int { width * height }
 
     func index(of tile: Tile) -> Int? {
         guard tile.z == z, (x..<x + width).contains(tile.x), (y..<y + height).contains(tile.y) else { return nil }
         return (tile.y - y) * width + tile.x - x
     }
 
-    func tile(at index: Int) -> Tile { Tile(z: z, x: x + index % width, y: y + index / width) }
+    package func tile(at index: Int) -> Tile { Tile(z: z, x: x + index % width, y: y + index / width) }
 }
 
 /// An `.outmap` file, read in place: only the parts that are needed ever reach memory. The layout is described in

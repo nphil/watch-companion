@@ -1,0 +1,149 @@
+import AppSources
+import Foundation
+import Outland
+
+/// The tiles in which trails are found, and those with the heights. They come from the two map services, four at a time,
+/// and stay in a folder: looking at the same land again costs nothing, and works without a network.
+actor TrailTiles {
+    enum Kind: String { case map, heights }
+
+    private let folder: URL
+    private let download: Download
+    private var address: (text: String, at: Date)?
+    /// Whoever asks for a tile that somebody waits for already waits with them.
+    private var loading: [String: Task<[UInt8], any Error>] = [:]
+    private var free = OpenSources.atOnce
+    private var queue: [CheckedContinuation<Void, Never>] = []
+
+    /// The open map is made anew every week, but trails hardly change.
+    private static let freshFor = 30 * 86_400.0
+    private static let mostKept = 150_000_000
+
+    init(keeping folder: URL, over web: any Web) {
+        (self.folder, download) = (folder, Download(web: web))
+        Task(priority: .utility) { Self.tidy(folder) }
+    }
+
+    func content(_ kind: Kind, _ tile: Tile) async throws -> [UInt8] {
+        let name = "\(kind.rawValue)-\(tile.z)-\(tile.x)-\(tile.y)"
+        if let under = loading[name] { return try await under.value }
+        let task = Task { try await load(kind, tile, folder.appending(path: name)) }
+        loading[name] = task
+        defer { loading[name] = nil }
+        return try await task.value
+    }
+
+    private func load(_ kind: Kind, _ tile: Tile, _ file: URL) async throws -> [UInt8] {
+        let kept = try? Data(contentsOf: file)
+        let made = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let kept, let made, Date.now.timeIntervalSince(made) < Self.freshFor { return [UInt8](kept) }
+        await enter()
+        defer { leave() }
+        do {
+            let bytes = try await download.get(kind == .map ? mapAddress() : OpenSources.heights, tile)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data(bytes).write(to: file, options: .atomic)
+            return bytes
+        } catch {
+            // An old one is better than none.
+            if let kept { return [UInt8](kept) }
+            throw error
+        }
+    }
+
+    private func mapAddress() async throws -> String {
+        if let address, Date.now.timeIntervalSince(address.at) < 86_400 { return address.text }
+        let text = try await download.address(for: 1)
+        address = (text, .now)
+        return text
+    }
+
+    // MARK: Four at a time
+
+    private func enter() async {
+        if free > 0 { free -= 1 } else { await withCheckedContinuation { queue.append($0) } }
+    }
+
+    private func leave() {
+        if queue.isEmpty { free += 1 } else { queue.removeFirst().resume() }
+    }
+
+    /// Lets go of what nobody has looked at for longest.
+    private static func tidy(_ folder: URL) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        let known = files.compactMap { file -> (file: URL, bytes: Int, made: Date)? in
+            guard let values = try? file.resourceValues(forKeys: keys), let made = values.contentModificationDate else { return nil }
+            return (file, values.fileSize ?? 0, made)
+        }
+        var bytes = 0
+        for (file, size, _) in known.sorted(by: { $0.made > $1.made }) {
+            bytes += size
+            if bytes > mostKept { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+}
+
+/// The ways with a name on one tile of the open map, in units of the closest zoom level, cut off at its edges.
+struct NamedWays: Sendable {
+    struct Way: Sendable {
+        var name: String
+        var kind: Trail.Kind
+        var lines: [[Point]]
+    }
+
+    private(set) var ways: [Way] = []
+
+    /// Hiking routes: international, national, regional, local.
+    private static let networks: Set = ["iwn", "nwn", "rwn", "lwn"]
+    /// Paths that nobody goes to for a walk.
+    private static let indoors: Set = ["corridor", "platform", "steps", "pedestrian"]
+    private static let wanted: [String: Set<String>] = [
+        "transportation_name": Set(["class", "subclass", "name", "name:latin", "name_int"]
+            + (1...6).flatMap { ["route_\($0)_network", "route_\($0)_name"] }),
+    ]
+
+    /// Nil when the bytes are damaged.
+    init?(_ bytes: [UInt8], tile: Tile) {
+        guard let map = VectorTile(bytes, wanted: Self.wanted, edge: OpenMap.edge) else { return nil }
+        let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge, whole = Rectangle(z: tile.z, x: 0, y: 0, width: 1, height: 1)
+        for way in map["transportation_name"] {
+            guard case .lines(let lines) = way.shape else { continue }
+            var names: [(String, Trail.Kind)] = []
+            if let name = Self.name(way), !Self.isForCarts(name) {
+                switch way["class"] {
+                case "path" where !Self.indoors.contains(way["subclass"] ?? ""): names.append((name, .path))
+                case "track": names.append((name, .track))
+                default: break
+                }
+            }
+            for number in 1...6 where Self.networks.contains(way["route_\(number)_network"] ?? "") {
+                guard let name = way["route_\(number)_name"].map(Self.clean), !name.isEmpty else { continue }
+                // It often has the name of its ways.
+                names.removeAll { $0.0 == name }
+                names.append((name, .signed))
+            }
+            guard !names.isEmpty else { continue }
+            let parts = lines.flatMap { cut($0, into: whole, edge: OpenMap.edge).flatMap(\.pieces) }.map { $0.map { corner + $0 } }
+            ways += names.map { Way(name: $0.0, kind: $0.1, lines: parts) }
+        }
+    }
+
+    /// In letters that everybody here can read, where the map has them.
+    private static func name(_ way: VectorTile.Feature) -> String? {
+        let names = [way["name"], way["name:latin"], way["name_int"]].compactMap { $0.map(clean) }.filter { !$0.isEmpty }
+        return names.first { $0.unicodeScalars.allSatisfy { $0.value < 0x250 || (0x2010...0x2026).contains($0.value) } } ?? names.first
+    }
+
+    /// Without the marks for the direction of writing and the like, which nobody sees.
+    private static func clean(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.filter { ![.format, .control].contains($0.properties.generalCategory) }))
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The lanes of a golf course are paths on the map, too.
+    private static func isForCarts(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return name.contains("golf") || name.contains("cart path")
+    }
+}

@@ -5,10 +5,10 @@ import Foundation
 ///
 /// Half of the work is leaving out: a city has twice as many kilometres of sidewalks as of streets, and nothing in the
 /// tiles says that they are sidewalks.
-struct OpenMap {
-    static let zoom = 14
+package struct OpenMap {
+    package static let zoom = 14
     /// Units along a tile's edge.
-    static let edge = Double(MapFile.units << (MapFile.closestZoom - zoom))
+    package static let edge = Double(MapFile.units << (MapFile.closestZoom - zoom))
 
     struct Town: Sendable {
         /// Cities and towns give a region its name, the others are parts of one.
@@ -345,7 +345,7 @@ struct Neighbours {
 }
 
 extension [Point] {
-    var length: Double { zip(self, dropFirst()).reduce(0) { $0 + ($1.1 - $1.0).length } }
+    package var length: Double { zip(self, dropFirst()).reduce(0) { $0 + ($1.1 - $1.0).length } }
 
     /// What is left of a line without the parts that run along one of the others. It may cross them: being near for less
     /// than `crossing` does not count. What is shorter than `shortest` then goes as well.
