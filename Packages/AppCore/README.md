@@ -31,7 +31,7 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
     a line whose heights are all 0 has none: that is how "unknown" is written.
 - `GPX`: a GPX file as a `Route`: its tracks (all segments), else its planned routes; waypoints and heights where given.
   Beside a track, planned route points that say a turn are turn hints. Several tracks are chosen from as above. Nil for
-  anything broken or without a line.
+  anything broken or without a line. `GPX.data(of:creator:)` writes a route as such a file.
 - `Shelf`: the routes or the workouts kept on the iPhone, which are waiting to go to the watch and which watch has
   them. A route (`SavedRoute`) has its whole line in a file of its own, and the watch's own file it came in; a workout
   (`SavedWorkout`) is whole in the list.

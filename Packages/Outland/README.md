@@ -71,6 +71,35 @@ no network, so it works while iOS has the app awake for a moment only.
 - A route stays in the shelf folder (`<key>.route`, as it came, and `<key>.pieces`, what the watch gets) until it is
   removed.
 
+## Trails
+
+The second library, `Trails`, finds hiking trails in the same open map, for any watch. It needs no app on the watch.
+
+```swift
+let finder = TrailFinder(keeping: folder)     // tiles stay there, up to 150 MB; a place for caches will do
+for try await search in finder.trails(in: TrailRegion(around: place)) { … }  // search.share, .trails, .isDone; stops when nobody listens
+try await finder.profile(of: trail)           // heights, up, down, seconds, grade; worked out once
+try await finder.route(of: trail)             // a `Route` with heights, for the library and the watch
+TrailFinder.credits                           // to be shown where trails are
+```
+
+- **What is a trail:** everything in the layer `transportation_name` that is a path or a track, and what belongs to a walking route
+  (`iwn`, `nwn`, `rwn`, `lwn`). All pieces of one name, whatever their spelling, become one net (`TrailNet`).
+- **One line out of a net:** the way between the two ends farthest from each other. When half of it or more is a ring, it is the
+  way out to the ring, around and back; names like "Loop" need less of a ring. Spurs are left out.
+- **Gaps:** up to 60 m are crossed (a road). Up to about 1.2 km the way over other paths and roads is taken, when it is no more than
+  1.7 times as long; `AllWays` says how little one likes to walk where.
+- **Ends:** a trail is followed beyond the land searched, up to 60 km; longer ones stay `isOpenEnded`.
+- **Direction:** from the end where a car park or a road is nearest, else from the west. A ring begins there, too.
+- **Climb:** heights every 15 m from the terrain tiles, steps below 3 m left out. Against the 10 m model of the U.S. Geological Survey
+  that is 5 % too much on ten trails of 70 km. Time: DIN 33466. Grade: the scale of Shenandoah National Park.
+- **Limits:** 800 tiles a search (about 55 by 55 km), four downloads at once, tiles are fresh for 30 days; without a network old ones do.
+- Where most paths have no name (the Alps) the open map's tiles know only parts of the signed routes, and so does this.
+- Nothing about a place, a tile or a name goes to a log.
+
+Tried on land of 28 by 28 km: mountains with 71 trails (49 of them dirt roads), a city with 75, the Alps with 343; 3 to 6 s over the
+network, 1 to 2 s from the folder.
+
 ## Making a map of a place
 
 `MapShelf.make(around:)`, or the watch's request `area`, makes a map of about ten miles by ten in a few seconds, on the
