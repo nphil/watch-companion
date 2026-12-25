@@ -64,7 +64,9 @@ struct SampleTests {
         #expect(page.recovery?.left == 34 * 60 && page.recovery?.end == Self.midnight + 2 * 1440 + 132)
         #expect((0.04...0.06).contains(page.recovery?.share ?? 0))
         #expect(page.load?.weeks == [286, 341, 305, 392, 418, 377, 446, 512] && page.load?.optimal == 320...560)
-        #expect(page.fitness?.course.count == 12 && page.fitness?.value == 49)
+        #expect(page.fitness?.course.count == 24 && page.fitness?.value == 49)
+        #expect(page.readiness.count == 480 && page.headline == .readiness(74))
+        #expect(page.intensity?.weeks.count == 8 && (page.intensity?.this.total ?? 0) > 0)
         #expect(try Self.sample(.fresh).pages.training(now: sample.now) == nil)
     }
 

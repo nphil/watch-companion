@@ -79,7 +79,9 @@ struct SampleReader: WatchReader {
         case "days": days(number, &report)
         case "rest": report.monitoring = monitoring(from: Self.beforeSync, to: Self.newest)
         case "night": night(world.nights[number], &report)
-        case "training": report.metrics = training()
+        case "training":
+            report.metrics = training()
+            report.monitoring = intensity()
         case "outing": report.activity = world.recording(of: number)
         default: return nil
         }
@@ -151,6 +153,20 @@ struct SampleReader: WatchReader {
         return result
     }
 
+    /// The weeks of the world, with more on the days of the long walks.
+    private func intensity() -> Monitoring {
+        var result = Monitoring()
+        result.utcOffset = SampleWorld.offset
+        for back in 0..<28 {
+            let time = world.date(Double(-back * 1440 + (back == 0 ? 15 * 60 : 20 * 60)))
+            let pattern = [28, 0, 16, 34, 0, 62, 12][back % 7]
+            result.intensityTotals.append(IntensityTotal(
+                time: time, day: LocalDay(time, utcOffset: SampleWorld.offset), moderate: pattern + (back * 5) % 11,
+                vigorous: pattern / 6))
+        }
+        return result
+    }
+
     /// The recovery begins with the end of the hike; loads and VO2 max are the design's.
     private func training() -> TrainingMetrics {
         var result = TrainingMetrics()
@@ -160,8 +176,19 @@ struct SampleReader: WatchReader {
             result.status.append(TrainingStatus(
                 time: world.date(last - Double(7 - i) * 7 * 1440), weeklyLoad: load, targetLoadMinimum: 320, targetLoadMaximum: 560))
         }
-        for (i, value) in [45.0, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49].enumerated() {
-            result.vo2Max.append(VO2Max(time: world.date(last - Double(11 - i) * 30.4 * 1440), value: value))
+        for (i, value) in [42.0, 43, 43, 42, 43, 44, 45, 45, 44, 45, 45, 46, 45, 45, 46, 46, 46, 47, 47, 48, 47, 48, 48, 49]
+            .enumerated() {
+            result.vo2Max.append(VO2Max(time: world.date(last - Double(23 - i) * 30.4 * 1440), value: value))
+        }
+        // Sixteen months of mornings; this one is before the hike.
+        for back in 0..<480 {
+            let wave = 17 * sin(Double(back) / 11) + 12 * sin(Double(back) / 2.3) + 6 * sin(Double(back) / 61)
+            let night = world.nights[min(back, world.nights.count - 1)]
+            result.readiness.append(TrainingReadiness(
+                time: world.date(Double(-back * 1440 + 6 * 60 + 20)), score: back == 0 ? 74 : Int((66 + wave).rounded()),
+                sleepScore: back == 0 ? night.score : Int((76 + wave / 2).rounded()),
+                recoveryTime: back == 0 ? 9 * 60 : (back % 4) * 7 * 60,
+                weeklyHRVAverage: back == 0 ? 60 : (60 + wave / 5).rounded()))
         }
         return result
     }

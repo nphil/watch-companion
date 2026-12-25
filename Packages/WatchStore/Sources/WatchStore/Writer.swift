@@ -240,6 +240,7 @@ struct Writer {
                 """, arguments: [LocalDay(time, utcOffset: offset).daysSince1970, isWeekly, seconds(time), value,
                                  hasBand ? low : nil, hasBand ? high : nil])
         }
+        try addReadiness(metrics, offset: offset)
         for value in metrics.recovery { try recovery(value.start, value.minutes) }
         for value in metrics.readiness {
             if let minutes = value.recoveryTime { try recovery(value.time, minutes) }

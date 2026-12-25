@@ -24,8 +24,8 @@ One idea runs through it: **the ring**. A day is a ring, an activity is a ring, 
 | Sleep | See how the night was |
 | Activities | Open what he just did |
 | One activity | See where he went, how far and how hard |
-| History | First day, Activities, Nights, Days, Import, Stop, Get it from Garmin, Export; since Mar 2021; 412 activities, 1,130 nights, Nothing new, Up to date, Stopped, Damaged file, No recordings in this file, Not a whole ZIP, iPhone is full, Could not read it, Export failed |
-| Training | See when he is ready again |
+| History | Bring years of the old account in, take all recordings out |
+| Training | See whether he is ready today and on track this week |
 | Apps | Update an app, open one, get a new one |
 | Watch | See the battery, find the watch, change a setting |
 | Battery | See when it needs charging |
@@ -81,7 +81,7 @@ Haptics: the ring clicks like a good dial, tight and strong enough to feel every
 Performance: turning must only rotate. In the mock-up the ring is 16 pieces of an hour and a half on one disc; a piece is drawn again only at the moment it is behind the round window. Do the same in SwiftUI (pieces in a `drawingGroup`, one `rotationEffect`), and set the hour names by offset only.
 
 ### The rest of the day
-Rows separated by hairlines, always about the day shown on the ring: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and **Recovery** in hours (opens Training). While the sheet is up, the ring and the buttons behind it cannot be reached.
+Rows separated by hairlines, always about the day shown on the ring: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown, today also the intensity minutes so far. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and the row that opens Training (see there for what it says). While the sheet is up, the ring and the buttons behind it cannot be reached.
 
 ### VoiceOver
 - The ring is one adjustable element, "Your day". Its value reads day, time, state, measure: *"Today, Dec 22, 9:00 AM, hiking, heart 132"*. Without a reading: *"Today, Dec 22, 4:30 AM, not worn"*. Watch out of reach: *"Today, Dec 22, 4:12 PM, 2 hours ago, heart 67"*.
@@ -113,7 +113,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title, and at its right **Trails**, which opens the trail finder.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
+4. A card with the row that opens Training (**Readiness, 72** or **Recovery, 34 h**), and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 
 ### One activity
@@ -126,7 +126,17 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - VoiceOver: adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %.
 - An activity with a route has one menu in the bar: **Save as route**, which opens the new route.
 
-**Training:** three cards, each a name, a value and its picture. Recovery: how far along it is and when it ends. Training load: eight weeks against the pale optimal band. VO2 max: its course over the last months as a line that ends in a dot. Once he has recovered, that card leaves and the row that opens Training says **Training load** with its value instead, without one **VO2 max**, so that the page can always be reached.
+**Training** answers "how am I today, and am I on track?". One big thing, the rest quiet; every card is there only with its values, in this order:
+- **Readiness**, only with the watch's own score: today's number large (of an earlier day with its date), its course as a line with a dot, and under it what went into it as name, value and a quiet bar: **Sleep** (score), **Recovery** (the bar is full when none is left of the watch's four days; "Done" then), **HRV** (dot in the usual band, as among the vitals). Level words are not shown: what the watch's codes mean is not known.
+- **Recovery**: how far along it is and when it ends.
+- Without a score, **Sleep** and **HRV** (with the usual range) stand side by side instead, without a total.
+- **Training load**: eight weeks against the pale optimal band, and below it Long term and Ratio where the watch gives them.
+- **Intensity minutes**: the week against its goal ("96 of 150"; 150 where the watch holds none), seven days as bars, and below them eight weeks with a line at the goal. Choosing a week shows its days.
+- **Goal days** this week and **Days in a row**, only with a step goal.
+- **VO2 max** with its course, and **Fitness age** where given.
+- **Race times** (5 km, 10 km, Half, Marathon), only where the watch writes them.
+
+A finger on any graph shows that day or week in the card's head, one to one, with a click for each step and a stop at both ends; letting go brings today back. VoiceOver: each graph is adjustable. Courses over days (readiness, VO2 max) have one switch, **3 months, Year, All**, at the top of the first of them, once there is more than three months of history. The row that opens Training says the first of: **Readiness** (today's), **Recovery**, **Training load**, **VO2 max**, an older readiness, **Intensity minutes**; with none the row and the page are not there.
 
 ### Routes
 Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, from **Draw on map**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
@@ -284,7 +294,8 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | HRV, breathing, blood oxygen | That row leaves Vitals, Sleep and Apple Health. Resting heart rate always stays. |
 | Sleep stages | The night is one colour on the ring and a level line in Sleep, without the four lengths. |
 | Floors | The day's row keeps calories. "Steps, floors" becomes "Steps". |
-| Training load | Its card leaves. Without recovery and VO2 max too, the row on Today and in Activities and the Training page leave. |
+| Readiness | Its card leaves; recovery leads, with sleep and HRV side by side. |
+| Training load | Its card leaves. With no other value of Training either, the row on Today and in Activities and the Training page leave. |
 | Height | An activity shows heart bars alone; the climb comes from the map when there is a route. |
 | Apps | The Apps place leaves the tab bar: three places, each wider. |
 | Find watch | The button leaves; Sync follows the battery. |
@@ -313,7 +324,9 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Activities: name, route, distance, climb, time, heart rate, calories, laps | watch file | the figure leaves; without a route the ring stands in the map's place |
 | Heart rate zones | watch file, else computed | the part leaves |
 | Training load and the Optimal band | watch file | the card, or the band and its key, leaves |
-| VO2 max | watch file; its course is our own record | the card leaves; one value alone has no line |
+| VO2 max, fitness age | watch file; the course is our own record | the card leaves; one value alone has no line |
+| Readiness, race times | watch file | the card leaves |
+| Intensity minutes, goal days | watch file; the goal of 150 is ours | the card leaves |
 | Apps: the installed ones, their size, delete | live | "No apps" |
 | Storage | live, the free space alone | the row leaves |
 | Apps: Update, Get, New in, Sources | own app, from each source | no card and no dot; "No apps" in a source |
@@ -429,7 +442,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Where | The words |
 |---|---|
 | Places | Today, Activities, Apps, Watch |
-| Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Recovery |
+| Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Readiness or Recovery, intensity min |
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
@@ -445,7 +458,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | One step | Step, Cancel, Done, Kind: Warm up, Go, Recover, Rest, Cool down; Length: Time, Distance, Lap button, Minutes, Seconds; Target: None, Zone, Pace, From, To |
 | One activity | Distance, Climb, Elevation, Time; Heart rate zones: Easy, Steady, Hard, Very hard; Avg speed, Avg pace, Avg heart rate, Max heart rate, Calories, Watch; More, Save as route |
 | History | First day, Activities, Nights, Days, Import, Stop, Get it from Garmin, Export; since Mar 2021; 412 activities, 1,130 nights, Nothing new, Up to date, Stopped, Damaged file, No recordings in this file, Not a whole ZIP, iPhone is full, Could not read it, Export failed |
-| Training | Recovery, Training load, Optimal, 8 weeks ago, This week, VO2 max |
+| Training | Readiness, Today, Sleep, Recovery, Done, HRV, Training load, Long term, Ratio, Optimal, Intensity minutes, of 150, Week of, Goal days, Days in a row, 8 weeks ago, This week, VO2 max, Fitness age, 5 km, 10 km, Half, Marathon; 3 months, Year, All |
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Map around me, Locating, Location not allowed, Not enough data here; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |

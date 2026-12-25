@@ -107,6 +107,8 @@ nohome-home -sample nohome -page home
 nohome-watch -sample nohome -page watch
 today-large -sample normal -page today text=accessibility-large
 training-large -sample normal -page training text=accessibility-large
+training-scrolled -sample normal -page training.1
+training-held -sample normal -page training.2
 watch-large -sample normal -page watch text=accessibility-large
 sleep-large -sample normal -page sleep text=accessibility-large
 sleep-strips-large -sample normal -page sleepstrips text=accessibility-large

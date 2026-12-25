@@ -100,6 +100,7 @@ public final class WatchStore: Sendable {
                 """)
         }
         migrator.registerMigration("sleep") { try createSleepTables($0) }
+        registerReadiness(&migrator)
         return migrator
     }
 
