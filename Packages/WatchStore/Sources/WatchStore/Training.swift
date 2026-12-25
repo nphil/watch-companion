@@ -113,14 +113,11 @@ extension WatchStore {
             return streak
         }
     }
-
-    static func clearReadiness(_ db: Database) throws {
-        try db.execute(sql: "DELETE FROM readiness; DELETE FROM load_ratio; DELETE FROM race; DELETE FROM fitness_age;")
-    }
 }
 
 extension Writer {
-    /// The last value of each local day wins; a later one that says less keeps what was said before.
+    /// The last value of each local day wins; what it leaves open is filled from an earlier one of that day, in whatever
+    /// order the files come: a history is read newest first.
     func addReadiness(_ metrics: TrainingMetrics, offset: Int) throws {
         func row(_ time: Date) -> (day: Int, t: Int) {
             (LocalDay(time, utcOffset: offset).daysSince1970, Int(time.timeIntervalSince1970))
@@ -130,9 +127,10 @@ extension Writer {
             let at = row(value.time)
             try db.execute(sql: """
                 INSERT INTO readiness VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (day) DO UPDATE SET
-                t = excluded.t, score = excluded.score, sleep = coalesce(excluded.sleep, sleep),
-                recovery = coalesce(excluded.recovery, recovery), hrv = coalesce(excluded.hrv, hrv)
-                WHERE excluded.t >= readiness.t
+                t = max(excluded.t, t), score = iif(excluded.t >= t, excluded.score, score),
+                sleep = iif(excluded.t >= t, coalesce(excluded.sleep, sleep), coalesce(sleep, excluded.sleep)),
+                recovery = iif(excluded.t >= t, coalesce(excluded.recovery, recovery), coalesce(recovery, excluded.recovery)),
+                hrv = iif(excluded.t >= t, coalesce(excluded.hrv, hrv), coalesce(hrv, excluded.hrv))
                 """, arguments: [at.day, at.t, score, value.sleepScore, value.recoveryTime, value.weeklyHRVAverage])
         }
         for value in metrics.load where value.chronic != nil || value.acuteChronicRatio != nil {

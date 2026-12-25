@@ -112,6 +112,8 @@ struct HealthKitWriter: HealthWriting {
         let type: HKSampleType
         let predicate: NSPredicate
         switch deletion {
+        case .workout(let id):
+            return try await deleteWorkout(id)
         case .samples(let ids, let quantity):
             type = Self.type(quantity).type
             predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: ids)
@@ -166,12 +168,17 @@ struct HealthKitWriter: HealthWriting {
         }
     }
 
-    private func save(_ workout: HealthWorkout, _ device: HKDevice) async throws {
-        // An older version of it, or what an earlier try left behind, goes first.
-        let own = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [workout.id])
+    /// The workout and everything that was written with it.
+    private func deleteWorkout(_ id: String) async throws {
+        let own = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [id])
         for type in Self.workoutTypes where isAllowed(type) {
             _ = try await health.deleteObjects(of: type, predicate: own)
         }
+    }
+
+    private func save(_ workout: HealthWorkout, _ device: HKDevice) async throws {
+        // An older version of it, or what an earlier try left behind, goes first.
+        try await deleteWorkout(workout.id)
 
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = Self.activity(workout.sport)
@@ -225,7 +232,9 @@ struct HealthKitWriter: HealthWriting {
         if let route {
             try await route.insertRouteData(workout.route.compactMap(Self.location))
         }
-        try await builder.addMetadata(metadata(nil))
+        var about = metadata(nil)
+        about[HKMetadataKeyWorkoutBrandName] = workout.name
+        try await builder.addMetadata(about)
         try await builder.endCollection(at: Self.date(workout.end))
         let saved = try await builder.finishWorkout()
         if let route {

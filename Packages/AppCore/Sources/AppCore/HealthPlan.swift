@@ -92,12 +92,9 @@ struct HealthPlan {
                 }
             case .activity(let id):
                 // The day's totals give up what a workout carries itself.
-                guard kinds.contains(.distance) || kinds.contains(.energy),
-                      let activity = try store.activity(id: id) else { continue }
-                let offset = try zone(around: activity.start).offset(at: activity.start)
-                for time in [activity.start, activity.start + activity.duration] {
-                    note((time + offset) / 86400, change.number, in: &days)
-                }
+                guard kinds.contains(.distance) || kinds.contains(.energy), let span = try span(ofWorkout: id) else { continue }
+                let offset = try zone(around: span.start).offset(at: span.start)
+                for time in [span.start, span.end] { note((time + offset) / 86400, change.number, in: &days) }
             }
         }
         for (day, number) in days.sorted(by: { $0.key < $1.key }) { try self.day(day, number) }
@@ -332,10 +329,23 @@ struct HealthPlan {
             .compactMap { try value(WorkoutRecord.self, Self.key(workout: $0.id)) }
     }
 
-    /// The workout to write for a change; nil when Health has it. Its `commit` keeps that it is there.
-    mutating func workout(_ id: String, _ number: Int) throws -> HealthWorkout? {
-        if let written = try value(WorkoutRecord.self, Self.key(workout: id)), written.version >= number { return nil }
-        guard let summary = try store.activity(id: id) else { return nil }
+    /// When an activity was; of one that was removed, when the workout written of it was.
+    private func span(ofWorkout id: String) throws -> (start: Int, end: Int)? {
+        if let activity = try store.activity(id: id) { return (activity.start, activity.start + activity.duration) }
+        return try value(WorkoutRecord.self, Self.key(workout: id)).map { ($0.start, $0.end) }
+    }
+
+    /// What Health has to save or delete for a change of an activity; nil when it is up to date. `commit` keeps that it is.
+    mutating func workout(_ id: String, _ number: Int) throws -> HealthItem? {
+        let written = try value(WorkoutRecord.self, Self.key(workout: id))
+        if let written, written.version >= number { return nil }
+        guard let summary = try store.activity(id: id) else {
+            guard let written else { return nil }
+            // Its record stays: `add` learns from it which days get back what the workout carried.
+            records[Self.key(workout: id)] = try JSONEncoder().encode(
+                WorkoutRecord(version: number, start: written.start, end: written.end))
+            return .deletion(.workout(id))
+        }
         // Without the watch's file there is still the summary.
         let recording = try? store.recording(ofActivity: id)
         let start = summary.start
@@ -363,9 +373,9 @@ struct HealthPlan {
         let energy = summary.calories.map { max(0, Double($0) - resting * Double(end - start)) }
         records[Self.key(workout: id)] = try JSONEncoder().encode(
             WorkoutRecord(version: number, start: start, end: end, distance: summary.distance, energy: energy))
-        return HealthWorkout(id: id, version: number, sport: summary.sport, start: start, end: end,
-                             distance: summary.distance, activeEnergy: energy, heartRate: heartRate, route: route,
-                             pauses: pauses, laps: laps)
+        return .workout(HealthWorkout(id: id, version: number, sport: summary.sport, name: summary.name, start: start,
+                                      end: end, distance: summary.distance, activeEnergy: energy, heartRate: heartRate,
+                                      route: route, pauses: pauses, laps: laps))
     }
 
     private func restingPerSecond(at time: Int) throws -> Double? {

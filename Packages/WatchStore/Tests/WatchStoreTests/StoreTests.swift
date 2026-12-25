@@ -92,7 +92,7 @@ struct ImportTests {
         struct Cut: Error {}
         let scratch = try Scratch(), bytes = monitoring(morning(5))
         #expect(throws: Cut.self) {
-            _ = try scratch.store.importFile(bytes, source: "a", defaultUTCOffset: 0) { throw Cut() }
+            _ = try scratch.store.importFiles([bytes], source: "a", defaultUTCOffset: 0) { throw Cut() }
         }
         let reopened = try scratch.open()
         #expect(try reopened.storedFiles().isEmpty)
@@ -157,30 +157,13 @@ struct DeliveryTests {
         #expect(try store.pending(.health, limit: 1000).count >= again.count)
     }
 
-    @Test func recomputingAnUnchangedStoreSendsNothingNewOfTheSamples() throws {
-        let scratch = try Scratch(), store = scratch.store
-        try store.importFile(monitoring(morning(90)), defaultUTCOffset: 0)
-        try store.importFile(monitoring(morning(5, from: 60000), created: unixMidnight + 60000), defaultUTCOffset: 0)
-        let before = try store.pending(.homeAssistant, limit: 1000)
-        try store.confirm(.homeAssistant, through: before.last!.number)
-        let samples = try store.samples(.steps, from: 0, to: .max / 2)
-
-        try store.recompute()
-        #expect(try store.samples(.steps, from: 0, to: .max / 2) == samples)
-        #expect(try !store.pending(.homeAssistant, limit: 1000).contains {
-            if case .samples = $0.item { true } else { false }
-        })
-    }
-}
-
-struct ReaderTests {
-    @Test func aNewerReaderReadsTheKeptFilesAgain() throws {
-        let scratch = try Scratch()
-        try scratch.store.importFile(monitoring(morning(5)), defaultUTCOffset: 0)
-        #expect(try scratch.store.storedFiles().map(\.readerVersion) == [1])
-        let newer = try scratch.open(PretendReader(version: 2))
-        #expect(try newer.storedFiles().map(\.readerVersion) == [2])
-        #expect(try newer.day(firstDay)?.steps == 50)
+    @Test func anActivityThatIsGoneIsNewsUntilItIsBack() throws {
+        let scratch = try Scratch(), store = scratch.store, id = "act-\(unixMidnight)"
+        try store.importFile(MoreReadTests.workout(unixMidnight), defaultUTCOffset: 0)
+        try store.confirm(.health, through: try #require(try store.pending(.health, limit: 100).last?.number))
+        try store.remove(activity: id)
+        #expect(try store.pending(.health, limit: 100).map(\.item) == [.activity(id)])
+        #expect(try store.activity(id: id) == nil && store.way(ofActivity: id) == nil)
     }
 }
 

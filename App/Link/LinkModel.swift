@@ -63,6 +63,7 @@ final class LinkModel {
     @ObservationIgnored private var store: WatchStore?
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var changes: Task<Void, Never>?
+    @ObservationIgnored private var rereading: Task<Void, Never>?
 
     private static let ringSeconds = 30
 
@@ -169,6 +170,7 @@ final class LinkModel {
         (watchID, name, battery, software, sharesNotifications) = (nil, nil, nil, nil, nil)
         (store, lastSync, ringingUntil, fetching) = (nil, nil, nil, nil)
         changes?.cancel()
+        rereading?.cancel()
         settings.reset()
         apps.forgetWatch()
         routes.meet(serial: nil)
@@ -183,8 +185,11 @@ final class LinkModel {
 
     func readBattery() { radio.readBattery() }
     func reconnect() { radio.restart() }
-    /// Asks for the watch again, should no request be open.
-    func wake() { radio.wake() }
+    /// The app is in front again: asks for the watch, should no request be open, and goes on with what was cut off.
+    func wake() {
+        radio.wake()
+        readAgain()
+    }
     func askToShareNotifications() { radio.askToShareNotifications() }
 
     /// Makes the watch ring or vibrate for a while. False when no watch did.
@@ -254,6 +259,31 @@ final class LinkModel {
         changes?.cancel()
         let updates = store.updates()
         changes = Task { for await _ in updates { dataVersion += 1 } }
+        readAgain()
+    }
+
+    /// After an update of the app, reads the kept files again; everything shows the old values meanwhile. When iOS ends
+    /// its time, the next wake goes on where it was.
+    private func readAgain() {
+        guard let store, rereading == nil else { return }
+        rereading = Task(priority: .utility) { [journal] in
+            await withBackgroundTime("Reading again") {
+                let start = Date.now
+                do {
+                    let count = try await store.readAgain()
+                    guard count > 0 else { return }
+                    let seconds = Int(Date.now.timeIntervalSince(start))
+                    await journal.note("Read \(count) kept files again in \(seconds) s")
+                } catch is CancellationError {
+                    await journal.note("Reading the kept files again was cut off, it goes on later")
+                } catch {
+                    let code = error as NSError
+                    await journal.note("Cannot read the kept files again: \(error)", .problem,
+                                       live: "Cannot read the kept files again: \(code.domain) \(code.code)")
+                }
+            }
+            rereading = nil
+        }
     }
 
     // MARK: What happened
@@ -316,6 +346,7 @@ final class LinkModel {
                 journal.note("Sync: over an hour since the last one")
                 Task { await syncNow() }
             }
+            readAgain()
             HomeModel.shared.send(.wake)
             Glances.shared.refresh()
         case .event(.identified(let watch)):

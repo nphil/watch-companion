@@ -48,7 +48,7 @@ extension WatchStore {
                     json_extract(text, '$.averageRespiration'), json_extract(text, '$.averageSpO2')
                 FROM (SELECT day, start, "end", sleepMinutes, sleepScore, CAST(record AS TEXT) AS text FROM night
                     WHERE day BETWEEN ? AND ? AND nap = 0 AND deleted = 0)
-                WHERE json_array_length(text, '$.stages') > 0 ORDER BY day, "end" - start
+                WHERE json_extract(text, '$.stages') NOT IN ('', '[]') ORDER BY day, "end" - start
                 """, arguments: [from.daysSince1970, through.daysSince1970])
             while let row = try rows.next() {
                 let night = NightFacts(day: LocalDay(daysSince1970: row[0]), start: row[1], end: row[2], utcOffset: row[5],
@@ -62,14 +62,10 @@ extension WatchStore {
 
     /// The time in each sleep stage (by `SleepLevel.rawValue`) over all sleeps that are no nap, in seconds.
     public func stageSeconds(from: LocalDay, through: LocalDay) throws -> [Int: Int] {
-        try database.read { db in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT json_extract(stage.value, '$.level'),
-                    sum(json_extract(stage.value, '$.end') - json_extract(stage.value, '$.start'))
-                FROM night, json_each(CAST(night.record AS TEXT), '$.stages') AS stage
-                WHERE night.day BETWEEN ? AND ? AND night.nap = 0 AND night.deleted = 0 GROUP BY 1
-                """, arguments: [from.daysSince1970, through.daysSince1970])
-            return Dictionary(uniqueKeysWithValues: rows.map { ($0[0] as Int, $0[1] as Int) })
+        var seconds: [Int: Int] = [:]
+        for night in try nights(from: from, through: through) where !night.isNap {
+            for stage in night.stages { seconds[stage.level, default: 0] += stage.end - stage.start }
         }
+        return seconds
     }
 }

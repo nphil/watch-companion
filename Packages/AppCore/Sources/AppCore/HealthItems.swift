@@ -77,6 +77,8 @@ public struct HealthWorkout: Equatable, Sendable {
     public var version: Int
     /// The name of the FIT profile.
     public var sport: String
+    /// What the watch or the person calls it.
+    public var name: String?
     public var start: Int
     public var end: Int
     /// Metres.
@@ -94,6 +96,8 @@ public struct HealthWorkout: Equatable, Sendable {
 public enum HealthDeletion: Equatable, Sendable {
     case samples([String], HealthQuantity)
     case sleep([String])
+    /// A workout with all that was written under its ID.
+    case workout(String)
     /// Every sample of a quantity that starts in `from..<to`.
     case span(HealthQuantity, from: Int, to: Int)
 }

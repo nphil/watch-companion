@@ -73,7 +73,8 @@ extension WatchStore {
                                           arguments: [first.daysSince1970]) ?? offsets.min { $0.key < $1.key }?.value ?? 0
             var result: [DayRange] = []
             let rows = try Row.fetchCursor(db, sql: """
-                SELECT hour, n, lo, hi, total FROM chunk WHERE metric = ? AND hour BETWEEN ? AND ? AND n > 0 ORDER BY hour
+                SELECT hour, n, lo, hi, total FROM chunk INDEXED BY chunk_sums
+                WHERE metric = ? AND hour BETWEEN ? AND ? AND n > 0 ORDER BY hour
                 """, arguments: [metric.rawValue, first.daysSince1970 * 24 - 15, last.daysSince1970 * 24 + 39])
             while let row = try rows.next() {
                 let start = (row[0] as Int) * 3600
@@ -151,13 +152,16 @@ extension WatchStore {
         announce()
     }
 
-    /// Takes an activity out of everything that is shown, for good. The watch's file of it stays, so that nothing is lost.
+    /// Takes an activity out of everything that is shown, for good, and tells the destinations. The watch's file of it
+    /// stays, so that nothing is lost.
     public func remove(activity id: String) throws {
         try database.write { db in
             try db.execute(sql: """
                 INSERT INTO edit (activity, removed) VALUES (?, 1) ON CONFLICT (activity) DO UPDATE SET removed = 1
                 """, arguments: [id])
-            try db.execute(sql: "DELETE FROM activity WHERE id = ?", arguments: [id])
+            var writer = try Writer(db, now: now())
+            try writer.removeActivity(id)
+            try writer.finish()
         }
         announce()
     }
@@ -177,11 +181,11 @@ extension WatchStore {
 
     static func positions(_ data: Data) -> [ActivityWay.Position] {
         data.withUnsafeBytes { bytes in
-            stride(from: 0, to: bytes.count, by: 8).map { at in
-                func degrees(_ at: Int) -> Double {
-                    Double(Int32(littleEndian: bytes.loadUnaligned(fromByteOffset: at, as: Int32.self))) / 1e7
-                }
-                return ActivityWay.Position(latitude: degrees(at), longitude: degrees(at + 4))
+            func degrees(_ at: Int) -> Double {
+                Double(Int32(littleEndian: bytes.loadUnaligned(fromByteOffset: at, as: Int32.self))) / 1e7
+            }
+            return stride(from: 0, to: bytes.count, by: 8).map {
+                ActivityWay.Position(latitude: degrees($0), longitude: degrees($0 + 4))
             }
         }
     }

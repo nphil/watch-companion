@@ -4,6 +4,7 @@ import CoreLocation
 public let HKMetadataKeySyncIdentifier = "HKMetadataKeySyncIdentifier"
 public let HKMetadataKeySyncVersion = "HKMetadataKeySyncVersion"
 public let HKMetadataKeyExternalUUID = "HKExternalUUID"
+public let HKMetadataKeyWorkoutBrandName = "HKWorkoutBrandName"
 
 public struct HKQuantityTypeIdentifier: Sendable {
     public static let heartRate = Self(), restingHeartRate = Self(), heartRateVariabilityRMSSD = Self()

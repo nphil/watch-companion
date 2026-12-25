@@ -59,7 +59,8 @@ What the app decides, away from Apple's frameworks, so that it is tested on Linu
   - steps, floors, distance and active energy are the increments of the day's running total in quarter hours of the
     watch's local day; resting energy is spread evenly over the part of the day that passed;
   - a workout carries its own distance, active energy (calories minus resting), heart rate and route, and the
-    day's quarter hours give that distance and energy up;
+    day's quarter hours give that distance and energy up; one renamed is written anew, one removed in the app is deleted
+    and the day gets both back;
   - each kind has its own position in the store's changes (`health.at`), so a kind switched on or allowed later
     gets everything, in batches of a few hundred things; a run cut off goes on next time.
 
