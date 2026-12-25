@@ -4,14 +4,17 @@ import Outland
 import WatchLink
 
 /// Finds hiking trails in the open map of the world: everything there that is a path, a dirt road or a signed hiking route
-/// and has a name. The two map services learn which tiles somebody looks at, nothing else.
+/// and has a name. In the United States it adds the official trails that the open map lacks (`OfficialTrails`). The two map
+/// services learn which tiles somebody looks at and the U.S. Geological Survey which squares, nothing else.
 public final class TrailFinder: TrailSource {
     private let tiles: TrailTiles
     private let ground: Ground
     let wayFinder: WayFinder
+    /// How long the official trails may take, from the start of a search.
+    private let patience: Duration
 
     /// To be shown where trails are.
-    public static let credits = OpenSources.credits
+    public static let credits = OpenSources.credits + [OfficialTrails.credit]
 
     /// So many tiles in one search, about 55 by 55 km in the middle of the United States: the map service asks for no
     /// more than somebody can look at.
@@ -20,12 +23,19 @@ public final class TrailFinder: TrailSource {
     private static let mostBeyond = 240, mostSteps = 40
     /// Gaps looked into.
     private static let mostGaps = 200
+    /// Squares of official trails for those that go on beyond the ones asked for first.
+    private static let mostSquaresBeyond = 16
 
     /// `folder`: where the tiles stay, up to 150 MB; a place for caches will do.
-    public init(keeping folder: URL, over web: (any Web)? = nil) {
-        tiles = TrailTiles(keeping: folder, over: web ?? OpenSources.web)
+    public convenience init(keeping folder: URL, over web: (any Web)? = nil) {
+        self.init(keeping: folder, over: web ?? OpenSources.web, patience: .seconds(8))
+    }
+
+    init(keeping folder: URL, over web: any Web, patience: Duration) {
+        tiles = TrailTiles(keeping: folder, over: web)
         ground = Ground(tiles)
         wayFinder = WayFinder(tiles)
+        self.patience = patience
     }
 
     public func trails(in region: TrailRegion) -> AsyncThrowingStream<TrailSearch, any Error> {
@@ -63,9 +73,11 @@ public final class TrailFinder: TrailSource {
         let order = (0..<area.count).map(area.tile).sorted {
             (Point(Double($0.x), Double($0.y)) - middle).length < (Point(Double($1.x), Double($1.y)) - middle).length
         }
+        // Asked for on the side, so that nothing of the open map waits for it.
+        async let asked = official(area)
         var found = Findings(), done = 0, last = ContinuousClock.now
         try await read(order) { tile, ways in
-            found.add(ways, of: tile)
+            found.add(ways.ways, of: tile)
             done += 1
             if last.duration(to: .now) > .milliseconds(300) {
                 heard(TrailSearch(share: 0.9 * Double(done) / Double(order.count), trails: found.trails(), isDone: false))
@@ -86,24 +98,59 @@ public final class TrailFinder: TrailSource {
             if let line { found.close(line, in: name) }
         }
         heard(TrailSearch(share: 0.97, trails: found.trails(), isDone: false))
-        let ends = Dictionary(grouping: found.arrivals()) { Tile(z: OpenMap.zoom, x: Int($0.x / OpenMap.edge), y: Int($0.y / OpenMap.edge)) }
+        var official = await asked ?? Findings()
+        try Task.checkCancellation()
+        official.drop(knownTo: &found, read: area)
+        let arrivals = found.arrivals() + official.arrivals()
+        let ends = Dictionary(grouping: arrivals) { Tile(z: OpenMap.zoom, x: Int($0.x / OpenMap.edge), y: Int($0.y / OpenMap.edge)) }
         var near: [Point: Double] = [:]
         try await each(Array(ends)) { tile, points -> [(Point, Double)] in
             guard let ways = try await self.ways(on: tile) else { return [] }
             return points.map { ($0, ways.arrival(at: $0)) }
         } take: { for (point, far) in $0 { near[point] = far } }
         found.arrive(near)
-        heard(TrailSearch(share: 1, trails: found.trails(), isDone: true))
+        official.arrive(near)
+        heard(TrailSearch(share: 1, trails: found.trails() + official.trails(), isDone: true))
+    }
+
+    /// The official trails of the squares that hold the area, those that touch it followed to their ends. Nil outside the
+    /// United States, and when the server fails or takes too long: the search ends without them.
+    private func official(_ area: Rectangle) async -> Findings? {
+        let squares = OfficialTrails.squares(covering: area)
+        guard !squares.isEmpty else { return nil }
+        let end = ContinuousClock.now + patience
+        var found = Findings(zoom: OfficialTrails.zoom, room: TrailNet.across), seen: Set<Int> = []
+        // Two at a time: the map has the other two while the server thinks.
+        func read(_ list: [Tile]) async throws {
+            try await each(list, atOnce: 2) { [tiles] square in
+                try await (square, OfficialTrails.pieces(tiles.official(square, until: end)))
+            } take: { square, pieces in
+                found.add(pieces.filter { seen.insert($0.id).inserted }.map(\.way), of: square)
+            }
+        }
+        do { try await read(squares) } catch { return nil }
+        let near = found.keys(touching: area)
+        var left = Self.mostSquaresBeyond
+        for _ in 0..<Self.mostSteps {
+            let beyond = found.beyond(of: near).prefix(left)
+            guard !beyond.isEmpty else { break }
+            left -= beyond.count
+            // What cannot be had leaves a trail open at that end.
+            do { try await read(Array(beyond)) } catch { break }
+            found.renew()
+        }
+        return found
     }
 
     /// The way between two ends of a trail over what does not carry its name. Nil when there is none, or only a long detour.
     private func bridge(_ from: Point, _ to: Point) async throws -> [Point]? {
-        let leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), avoiding: Walked())
+        // Twice as far at most, even along a large road: no need to look any farther.
+        let most = 2 * (to - from).length + 60, leg = try? await wayFinder.way(from: MapPlace(from), to: MapPlace(to), for: most * 3.6 + 300)
         try Task.checkCancellation()
         // A few steps over the land are the verge of a road.
         guard let leg, leg.straight.reduce(0, { $0 + ($1.distances().last ?? 0) }) < 60 else { return nil }
         let line = leg.line.map(\.point)
-        return line.length < (to - from).length * 2 + 60 ? line : nil
+        return line.length < most ? line : nil
     }
 
     /// Nil when it cannot be had: the trails are found without it.
@@ -122,12 +169,13 @@ public final class TrailFinder: TrailSource {
     }
 
     /// Does the work for each of them, a few at a time, and hands over what comes of it one by one.
-    private func each<Item: Sendable, Result: Sendable>(_ list: [Item], _ work: @escaping @Sendable (Item) async throws -> Result,
+    private func each<Item: Sendable, Result: Sendable>(_ list: [Item], atOnce: Int = 6,
+                                                        _ work: @escaping @Sendable (Item) async throws -> Result,
                                                         take: (Result) -> Void) async throws {
         try await withThrowingTaskGroup(of: Result.self) { group in
             var waiting = list.makeIterator()
             // Tiles that are kept already are read as fast as the phone can; the others wait for each other anyway.
-            for _ in 0..<6 { if let item = waiting.next() { group.addTask { try await work(item) } } }
+            for _ in 0..<atOnce { if let item = waiting.next() { group.addTask { try await work(item) } } }
             while let result = try await group.next() {
                 try Task.checkCancellation()
                 take(result)
@@ -146,15 +194,22 @@ extension Rectangle {
         let (x, y) = (min(max(Int(low.x), 0), last), min(max(Int(low.y), 0), last))
         self.init(z: OpenMap.zoom, x: x, y: y, width: min(max(Int(high.x), x), last) - x + 1, height: min(max(Int(high.y), y), last) - y + 1)
     }
+
+    /// Whether a point is on one of these tiles of the open map.
+    func holds(_ point: Point) -> Bool {
+        let tile = (point / OpenMap.edge).rounded(.down)
+        return tile.x >= Double(x) && tile.x < Double(x + width) && tile.y >= Double(y) && tile.y < Double(y + height)
+    }
 }
 
-/// What a search has found so far.
+/// What a search has found so far, in the open map or in the official data.
 private struct Findings {
     /// Everything that goes by one name.
     private struct Named {
         /// How often it is written which way.
         var spellings: [String: Int] = [:]
         var lengths: [Trail.Kind: Double] = [:]
+        var publishers: [String: Double] = [:]
         var lines: [[Point]] = []
         /// Tiles that were read for this name alone.
         var beyond: Set<Tile> = []
@@ -167,15 +222,27 @@ private struct Findings {
 
     private var names: [String: Named] = [:]
     private var tiles: Set<Tile> = []
+    /// The zoom level of what it is read by, and how near to the edge of one an end has to be to go on in the next.
+    private let zoom: Int, room: Double
+
+    init(zoom: Int = OpenMap.zoom, room: Double = 0.5) { (self.zoom, self.room) = (zoom, room) }
 
     /// Metres. What is shorter is the way to a bench.
     private static let shortest = 500.0
     /// Metres of a trail after which nobody asks where it ends: a day's walk and more.
     private static let longEnough = 60_000.0
+    /// An official trail of which most runs within 30 m of what the open map has by name is on the open map. In four
+    /// pieces of land nearly all had less than 20 % or more than 80 % of that.
+    private static let known = 0.5
+    private static let beside = 30.0
+    /// Metres: the same name so near is the same trail, drawn differently.
+    private static let sameName = 150.0
+    /// Metres of a long trail that have to show where the open map was read, to tell whether it has it.
+    private static let enoughToTell = 2000.0
 
-    mutating func add(_ ways: NamedWays, of tile: Tile) {
+    mutating func add(_ ways: [NamedWays.Way], of tile: Tile) {
         tiles.insert(tile)
-        for way in ways.ways { add(way, to: way.name.letters) }
+        for way in ways { add(way, to: way.name.letters) }
     }
 
     /// Adds only what goes by the names that lead there.
@@ -193,8 +260,10 @@ private struct Findings {
 
     private mutating func add(_ way: NamedWays.Way, to key: String) {
         guard !key.isEmpty else { return }
+        let length = way.lines.reduce(0) { $0 + $1.length }
         names[key, default: Named()].spellings[way.name, default: 0] += 1
-        names[key]!.lengths[way.kind, default: 0] += way.lines.reduce(0) { $0 + $1.length }
+        names[key]!.lengths[way.kind, default: 0] += length
+        if let publisher = way.publisher { names[key]!.publishers[publisher, default: 0] += length }
         names[key]!.lines += way.lines
         names[key]!.isNew = true
     }
@@ -216,6 +285,59 @@ private struct Findings {
         guard along < 8 else { return }
         names[name]!.lines.append(line)
         names[name]!.isNew = true
+    }
+
+    /// The names with a part in the area, which is a rectangle of the open map.
+    func keys(touching area: Rectangle) -> Set<String> {
+        Set(names.filter { $0.value.lines.contains { $0.contains(where: area.holds) } }.keys)
+    }
+
+    /// Joins everything anew: what goes on where may have changed with what has been read.
+    mutating func renew() {
+        for key in names.keys { names[key]!.isNew = true }
+    }
+
+    /// Leaves the trails that the open map does not have. `open` is what it has, `area` the part of it that was read: a
+    /// trail of which little shows there cannot be told, and is left to a search where it is.
+    mutating func drop(knownTo open: inout Findings, read area: Rectangle) {
+        let ids = Set(open.trails().map(\.id)), theirs = open.names.values.flatMap(\.lines)
+        let candidates = trails().filter { $0.metres >= Self.shortest }.sorted { ($0.metres, $1.id) > ($1.metres, $0.id) }
+        guard !candidates.isEmpty else { return names = [:] }
+        var namesakes: [String: [[Point]]] = [:]
+        for named in open.names.values {
+            for name in Set(named.spellings.keys.flatMap(Self.signs)) { namesakes[name, default: []] += named.lines }
+        }
+        // The open map's lines first, then the official ones, which count once they are taken.
+        let weave = Weave(theirs + candidates.map { $0.way.map(\.point) })
+        var taken: Set<Int> = []
+        for (index, trail) in candidates.enumerated() {
+            // Units of the closest zoom level to a metre.
+            let metre = OpenMap.edge * Double(1 << OpenMap.zoom) / (40_075_017 * cos(trail.start.latitude * .pi / 180))
+            let samples = trail.way.spaced(Ground.pace).places.map(\.point)
+            var had = 0, new = 0
+            for point in samples {
+                if !weave.near(point, within: Self.beside * metre, where: { line, _ in line < theirs.count || taken.contains(line) }).isEmpty {
+                    had += 1
+                } else if area.holds(point) {
+                    new += 1
+                }
+            }
+            // Half of it, or enough of a long one.
+            let told = 2 * (had + new) >= samples.count || Double(had + new) * Ground.pace >= Self.enoughToTell
+            guard told, Double(had) < Self.known * Double(had + new) else { continue }
+            let near = Self.sameName * metre, beside = Self.signs(trail.name).flatMap { namesakes[$0] ?? [] }
+            if samples.enumerated().contains(where: { at, point in at % 4 == 0 && beside.contains { $0.distance(to: point) < near } }) {
+                continue
+            }
+            taken.insert(theirs.count + index)
+        }
+        let kept = Set(taken.map { candidates[$0 - theirs.count].id })
+        for (key, named) in names {
+            names[key]!.trails = named.trails.filter { kept.contains($0.id) }.map { trail in
+                // Two places may give the same number to two of one name.
+                ids.contains(trail.id) ? trail.with(id: trail.id + "#official") : trail
+            }
+        }
     }
 
     /// The places where one may arrive to walk one of the trails.
@@ -249,6 +371,13 @@ private struct Findings {
         name.words.filter { !["the", "trail", "path", "road", "fire", "forest", "service", "greenway"].contains($0) }.joined()
     }
 
+    /// What a name may be known by beside another one: of each of its parts what is left without numbers. So "Elk Trail #25"
+    /// and "GW - 025 - Elk Trail" are "ELK".
+    private static func signs(_ name: String) -> [String] {
+        name.components(separatedBy: " - ").map { core($0.words.filter { !$0.allSatisfy(\.isNumber) }.joined(separator: " ")) }
+            .filter { !$0.isEmpty }
+    }
+
     /// Leaves one of two trails with nearly the same name on the same line: "Mill Fire Road", and "Mill Road" for the route
     /// that runs on it.
     private static func single(_ trails: [Trail]) -> [Trail] {
@@ -271,10 +400,12 @@ private struct Findings {
         return Self.single(names.values.flatMap(\.trails))
     }
 
-    /// The tiles in which trails go on that have not been read, those of the shortest trails first.
-    mutating func beyond() -> [Tile] {
+    /// The tiles in which trails go on that have not been read, those of the shortest trails first. `keys`: of these names
+    /// only.
+    mutating func beyond(of keys: Set<String>? = nil) -> [Tile] {
         _ = trails()
-        let open = names.values.filter { !$0.next.isEmpty }.sorted { ($0.trails.first?.metres ?? 0) < ($1.trails.first?.metres ?? 0) }
+        let open = names.filter { !$0.value.next.isEmpty && keys?.contains($0.key) != false }.values
+            .sorted { ($0.trails.first?.metres ?? 0) < ($1.trails.first?.metres ?? 0) }
         var seen: Set<Tile> = []
         return open.flatMap { $0.next.sorted { ($0.y, $0.x) < ($1.y, $1.x) } }.filter { seen.insert($0).inserted }
     }
@@ -291,10 +422,11 @@ private struct Findings {
         named.gaps = net.gaps()
         var trails: [Trail] = [], taken: Set<String> = []
         for walk in net.walks(likesLoops: Self.goesAround(name)) {
-            let next = Set(walk.ends.flatMap { Self.around($0) }).subtracting(all)
+            let next = Set(walk.ends.flatMap { around($0) }).subtracting(all)
             let way = walk.line.map { MapPlace($0) }
             guard way.count > 1 else { continue }
-            let trail = Trail(id: "", name: name, kind: kind, way: way, isLoop: walk.isLoop, isOpenEnded: !next.isEmpty, isRing: walk.isRing)
+            let trail = Trail(id: "", name: name, kind: kind, way: way, isLoop: walk.isLoop, isOpenEnded: !next.isEmpty, isRing: walk.isRing,
+                              publisher: named.publishers.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key)
             if trail.metres < Self.longEnough { named.next.formUnion(next) }
             if trail.metres >= Self.shortest || trail.isOpenEnded { trails.append(trail) }
         }
@@ -316,9 +448,10 @@ private struct Findings {
     }
 
     /// The tiles a point belongs to: two or more when it lies on an edge.
-    private static func around(_ point: Point) -> Set<Tile> {
-        let low = ((point - 0.5) / OpenMap.edge).rounded(.down), high = ((point + 0.5) / OpenMap.edge).rounded(.down)
-        return Set([low.x, high.x].flatMap { x in [low.y, high.y].map { Tile(z: OpenMap.zoom, x: Int(x), y: Int($0)) } })
+    private func around(_ point: Point) -> Set<Tile> {
+        let edge = OpenMap.edge * Double(1 << (OpenMap.zoom - zoom))
+        let low = ((point - room) / edge).rounded(.down), high = ((point + room) / edge).rounded(.down)
+        return Set([low.x, high.x].flatMap { x in [low.y, high.y].map { Tile(z: zoom, x: Int(x), y: Int($0)) } })
     }
 }
 

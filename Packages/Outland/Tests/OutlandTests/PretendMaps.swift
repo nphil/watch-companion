@@ -3,7 +3,8 @@ import Foundation
 import Synchronization
 @testable import Outland
 
-/// The two map services in software: a made-up country that looks the same on every tile.
+/// The two map services and the U.S. Geological Survey's trails in software: a made-up country that looks the same on
+/// every tile.
 final class PretendMaps: Web {
     /// What happens to each address before it is answered.
     let trouble = Mutex<@Sendable (String) async throws -> Void>({ _ in })
@@ -11,15 +12,19 @@ final class PretendMaps: Web {
     /// How many were answered at the same time, now and at most.
     let open = Mutex((now: 0, most: 0))
     private let map: @Sendable (Tile) -> [UInt8]
+    /// The answer of the official trails to a question; none unless the test has some.
+    private let official: @Sendable (URL) -> Data
     /// Nil for flat land.
     private let height: (@Sendable (Point) -> Double)?
     private let pictures = Mutex<[Tile: Data]>([:])
     private static let flat = Data(Picture.bytes { _, _ in 100 })
 
     /// `height`: metres, at a place in tiles of zoom 13.
-    init(map: @escaping @Sendable (Tile) -> [UInt8] = { _ in PretendMaps.country }, height: (@Sendable (Point) -> Double)? = nil) {
+    init(map: @escaping @Sendable (Tile) -> [UInt8] = { _ in PretendMaps.country }, height: (@Sendable (Point) -> Double)? = nil,
+         official: @escaping @Sendable (URL) -> Data = { _ in Data(#"{"features":[]}"#.utf8) }) {
         self.map = map
         self.height = height
+        self.official = official
     }
 
     func content(of url: URL) async throws -> Data {
@@ -29,6 +34,7 @@ final class PretendMaps: Web {
         defer { open.withLock { $0.now -= 1 } }
         try await trouble.withLock { $0 }(address)
         if address == OpenSources.map { return Data(#"{"tiles":["https://tiles.example/week/{z}/{x}/{y}.pbf"]}"#.utf8) }
+        if url.host() == "partnerships.nationalmap.gov" { return official(url) }
         let numbers = url.deletingPathExtension().path.split(separator: "/").suffix(3).compactMap { Int($0) }
         let tile = Tile(z: numbers[0], x: numbers[1], y: numbers[2])
         if address.hasPrefix("https://tiles.example/week/14/") { return Data(map(tile)) }

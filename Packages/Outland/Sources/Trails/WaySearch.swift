@@ -36,6 +36,8 @@ struct WaySearch {
     /// Nil for a tile that cannot be had.
     private var nets: [WayNet?] = []
     private var trouble: (any Error)?
+    /// One of those is right between the two places.
+    private var isBlind = false
     /// What it costs to get to each place, as far as known, and the step that leads there.
     private var far: [[Double]] = [], steps: [[Step?]] = []
     private var open = Cheapest<(spot: Spot, far: Double)>()
@@ -43,10 +45,10 @@ struct WaySearch {
     /// The best way so far, and what a better one may cost at most. Without parts it is the straight line.
     private var best: (cost: Double, parts: [Part])
 
-    init(_ from: Point, _ to: Point, _ walked: Walked) {
+    init(_ from: Point, _ to: Point, _ walked: Walked, for most: Double? = nil) {
         (self.from, self.to, self.walked) = (from, to, walked)
         // Around the mountain is better than straight over it, but not at any price; back the same way always is.
-        best = ((8 * (to - from).length + 4000) * (walked.isEmpty ? 1 : 1 + Walked.dislike), [])
+        best = ((most ?? 8 * (to - from).length + 4000) * (walked.isEmpty ? 1 : 1 + Walked.dislike), [])
     }
 
     /// Nobody can say what is there: a river, a fence, a cliff.
@@ -63,7 +65,10 @@ struct WaySearch {
         guard numbers[tile] == nil else { return }
         numbers[tile] = nets.count
         tiles.append(tile)
-        if case .failure(let error)? = result { trouble = error }
+        if case .failure(let error)? = result {
+            trouble = error
+            if around(tile) <= (to - from).length * 1.01 { isBlind = true }
+        }
         let net = try? result?.get()
         nets.append(net)
         far.append([Double](repeating: .infinity, count: net?.places.count ?? 0))
@@ -71,10 +76,26 @@ struct WaySearch {
     }
 
     /// Whether a way over a tile could still be the best one.
-    func isInReach(_ tile: Tile) -> Bool {
+    func isInReach(_ tile: Tile) -> Bool { around(tile) < best.cost }
+
+    /// Units from the one place to the other by way of a tile, at least.
+    private func around(_ tile: Tile) -> Double {
         let low = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge
         func off(_ point: Point) -> Double { pointwiseMax(pointwiseMax(low - point, point - low - OpenMap.edge), Point(0, 0)).length }
-        return off(from) + off(to) < best.cost
+        return off(from) + off(to)
+    }
+
+    /// Where a way goes on in other tiles, those among them that nobody has read.
+    private func next(from spot: Spot) -> [Tile] {
+        guard let net = nets[spot.net], net.rims.contains(spot.place) else { return [] }
+        let tile = tiles[spot.net]
+        return net.neighbours(of: spot.place).map { Tile(z: tile.z, x: tile.x + $0.x, y: tile.y + $0.y) }.filter(\.isOnMap)
+    }
+
+    /// The same place in another tile.
+    private func twins(of spot: Spot, in number: Int) -> [Spot] {
+        guard let net = nets[number], let point = nets[spot.net]?.places[spot.place] else { return [] }
+        return net.rims.filter { (net.places[$0] - point).length < Places.meet }.map { Spot(net: number, place: $0) }
     }
 
     // MARK: Searching
@@ -96,19 +117,40 @@ struct WaySearch {
                 if cost < best.cost { best = (cost, off(door, from) + [part(door, line)] + off(end, to).map(\.reversed)) }
             }
         }
+        if isCutOff { open = Cheapest() }
     }
 
-    /// Goes on until the best way is found (nil), or until it needs a tile.
+    /// All ways around the end are known to their last, and none of them comes to the start: an island, or a path that no
+    /// other one leads to. Without this, the whole country would be read to find out.
+    private var isCutOff: Bool {
+        let goals = Set(starts.flatMap { door in placesAround(door).map { Spot(net: door.net, place: $0) } })
+        var seen = Set(leaving.keys), left = Array(seen)
+        func visit(_ spot: Spot) { if seen.insert(spot).inserted { left.append(spot) } }
+        while let spot = left.popLast() {
+            guard seen.count < 3000, !goals.contains(spot), let net = nets[spot.net] else { return false }
+            for index in net.doors[spot.place] { visit(Spot(net: spot.net, place: net.stretches[index].other(spot.place))) }
+            for tile in next(from: spot) {
+                guard let number = numbers[tile], nets[number] != nil else { return false }
+                twins(of: spot, in: number).forEach(visit)
+            }
+        }
+        return true
+    }
+
+    /// Goes on until the best way is found (nil) or nobody wants it any more, or until it needs a tile.
     mutating func goOn() -> Tile? {
+        var tries = 0
         while let least = open.least, least < best.cost, let (spot, far) = open.next() {
+            tries += 1
+            if tries % 4096 == 0, Task.isCancelled { return nil }
             guard far == self.far[spot.net][spot.place], let net = nets[spot.net] else { continue }
-            if net.rims.contains(spot.place) {
-                let tile = tiles[spot.net], next = net.neighbours(of: spot.place).map { Tile(z: tile.z, x: tile.x + $0.x, y: tile.y + $0.y) }
-                if let missing = next.first(where: { !knows($0) }) {
-                    open.add((spot, far), least)
-                    return missing
-                }
-                for number in next.compactMap({ numbers[$0] }) { cross(from: spot, far, to: number) }
+            let next = next(from: spot)
+            if let missing = next.first(where: { !knows($0) }) {
+                open.add((spot, far), least)
+                return missing
+            }
+            for number in next.compactMap({ numbers[$0] }) {
+                for twin in twins(of: spot, in: number) { reach(twin, far, .nextTile(from: spot)) }
             }
             for index in leaving[spot] ?? [] {
                 let door = ends[index], line = line(door, to: spot.place), cost = far + cost(door, line) + door.cost
@@ -122,13 +164,6 @@ struct WaySearch {
             }
         }
         return nil
-    }
-
-    private mutating func cross(from spot: Spot, _ far: Double, to number: Int) {
-        guard let net = nets[number], let point = nets[spot.net]?.places[spot.place] else { return }
-        for place in net.rims where (net.places[place] - point).length < Places.meet {
-            reach(Spot(net: number, place: place), far, .nextTile(from: spot))
-        }
     }
 
     private mutating func reach(_ spot: Spot, _ cost: Double, _ step: Step) {
@@ -172,11 +207,11 @@ struct WaySearch {
     /// From a place to the way beside it. Nothing when it is on the way.
     private func off(_ door: Door, _ place: Point) -> [Part] { door.isOnWay ? [] : [Part(line: [place, door.point], isStraight: true)] }
 
-    /// Along the way to one of its ends, around a ring the shorter way.
+    /// Along the way to one of its ends, around a ring the better way.
     private func line(_ door: Door, to place: Int) -> [Point] {
         let stretch = stretch(door)
         let back = [door.point] + stretch.line[...door.segment].reversed(), on = [door.point] + stretch.line[(door.segment + 1)...]
-        if stretch.from == stretch.to { return back.length < on.length ? back : on }
+        if stretch.from == stretch.to { return cost(stretch, back) < cost(stretch, on) ? back : on }
         return place == stretch.from ? back : on
     }
 
@@ -206,12 +241,11 @@ struct WaySearch {
         return parts.reversed()
     }
 
-    /// The straight line when there is no way, unless one of the tiles is missing that may show one.
+    /// The straight line when there is no way. Fails when a tile is missing that may show one, and when what was found leads
+    /// around one that is missing right in between.
     func leg(_ start: MapPlace, _ end: MapPlace) throws -> Leg {
-        guard !best.parts.isEmpty else {
-            if let trouble { throw trouble }
-            return Leg(line: [start, end], straight: [[start, end]])
-        }
+        if let trouble, best.parts.isEmpty || isBlind { throw trouble }
+        guard !best.parts.isEmpty else { return Leg(line: [start, end], straight: [[start, end]]) }
         let parts = best.parts
         var line = [start], last = from
         for point in parts.flatMap(\.line) where (point - last).length > 0.1 && (point - to).length > 0.1 {

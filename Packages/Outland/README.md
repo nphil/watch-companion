@@ -73,7 +73,8 @@ no network, so it works while iOS has the app awake for a moment only.
 
 ## Trails
 
-The second library, `Trails`, finds hiking trails in the same open map, for any watch. It needs no app on the watch.
+The second library, `Trails`, finds hiking trails in the same open map, and in the United States those that agencies have
+besides, for any watch. It needs no app on the watch.
 
 ```swift
 let finder = TrailFinder(keeping: folder)     // tiles stay there, up to 150 MB; a place for caches will do
@@ -81,6 +82,7 @@ for try await search in finder.trails(in: TrailRegion(around: place)) { … }  /
 try await finder.profile(of: trail)           // heights, up, down, seconds, grade; worked out once
 try await finder.route(of: trail)             // a `Route` with heights, for the library and the watch
 TrailFinder.credits                           // to be shown where trails are
+trail.publisher                               // nil from the open map, else "U.S. Forest Service", "State of …"
 
 try await finder.nearestWay(to: touch, within: 40)              // what a touch means: a trail, a road, a fork; nil: nothing there
 try await finder.way(from: a, to: b, avoiding: [])              // a `Leg`: how somebody on foot gets there
@@ -105,6 +107,19 @@ for try await loops in finder.loops(near: place, metres: 5000...10_000) { … } 
 - **Limits:** 800 tiles a search (about 55 by 55 km), four downloads at once, tiles are fresh for 30 days; without a network old ones do.
 - Where most paths have no name (the Alps) the open map's tiles know only parts of the signed routes, and so does this.
 - Nothing about a place, a tile or a name goes to a log.
+- **Official trails** (`OfficialTrails`): the U.S. Geological Survey's National Digital Trails
+  (`partnerships.nationalmap.gov`, public domain), where the 48 states, Alaska, Hawaii and Puerto Rico are. It is asked by
+  squares of about 30 km, at most two at a time, while the map is read; a square is 50 to 600 kB, takes under a second and
+  is kept for 90 days, longer without a network. Cancelling the search stops it. When the server fails or takes more than
+  8 s, the search ends with the open map's trails alone. Their pieces join like the open map's, but no gap is bridged.
+- **Which of them are added:** named ones of 500 m or more, without water and snow trails, of which less than half runs
+  within 30 m of what the open map has by name. Not one whose name the open map has within 150 m, trail numbers aside
+  ("Elk Trail #25" is "Elk"). One on a path that the map has without a name is added. A trail of which less than half and
+  less than 2 km shows in the area cannot be judged, and is left to a search where it is.
+- **Their names** are written as on a sign: "BEAR CK LOOP TRL #112" reads "Bear Creek Loop Trail", of "road - trail" the
+  trail is taken.
+- **What goes to whom:** the map and the heights as for every tile; the Geological Survey learns which square of about
+  30 km somebody looks at, and nothing else.
 
 **Ways** (`WayFinder`, `WaySearch`, `WayNet`): from touch to touch, and the gaps of trails.
 
@@ -114,18 +129,23 @@ for try await loops in finder.loops(near: place, metres: 5000...10_000) { … } 
 - **What one likes** (cost of a metre): a trail with a name or a sign 1 (on a road 1.1), any other path 1.2, track 1.25, small road 1.8,
   larger ones 2.4 and 3.6, never a highway; straight over the land 10. Private or closed ways four times as much, closed roads never:
   `Leg.closed` says how much of it is. Half of the named forest roads in the southern mountains of the US are marked closed, for cars.
-- **The search** (A*) loads tiles only as far as it walks, 150 at most. No way at up to eight times the distance and some: the straight line.
+- **The search** (A*) loads tiles only as far as it walks, 40 to 150 at most by the distance, and none when the ways around the end are an
+  island. No way at up to eight times the distance and some: the straight line. When a tile right between the two places cannot be had, it
+  fails: a detour around a hole in the map is no answer.
 - **Avoiding** what was walked: each metre of it counts 2.5 times, 20 m beside it as well. `Leg.repeated` says how much is walked again.
 - **How good:** 200 random pairs each against the complete network of OpenStreetMap: in the mountains 198 the same to 2 %, in the Alps 177,
   in a city 186; every pair got a way. A few milliseconds; the first one on a new phone half a second.
 
 **Loops** (`Rounds`): from each of twelve starts within 5 km (car parks at a trail, trailheads) the best way to every place; a stretch
 between the ends of two of them closes a round. Kept are those with 40 % or more on trails that have a name, 35 % or less on roads and
-25 % or less walked twice (or along the other bank of a stream), and of those that share more than 60 % the best one. It finds the
-round trips of the guide books in a national park by itself, 1 to 2 s for 240 tiles from the folder.
+25 % or less walked twice (or along the other bank of a stream), and of those that share more than 60 % the best one. It fails when it
+found none and a part of the land could not be had. By itself it finds the round trips of the guide books in a national park, in about
+half a second for 240 tiles from the folder.
 
 Tried on land of 28 by 28 km: mountains with 71 trails (49 of them dirt roads), a city with 75, the Alps with 343; 3 to 6 s over the
-network, 1 to 2 s from the folder.
+network, 1 to 2 s from the folder. Official trails on about 25 by 25 km: forest mountains 9 added (42 km, almost all of it on
+no path of the open map), a city 43 (61 km, mostly park paths without a name), a ridge in a national park 4 (4 km),
+western wilderness 1 (1 km: the open map has that land well).
 
 ## Making a map of a place
 

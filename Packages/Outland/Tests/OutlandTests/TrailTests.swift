@@ -6,8 +6,8 @@ import Testing
 import WatchLink
 
 /// Metres to the east and the north of a place in the middle of nowhere.
-func place(_ east: Double, _ north: Double) -> MapPlace {
-    MapPlace(latitude: 45 + north / 111_195, longitude: 10 + east / 111_195 / cos(45 * .pi / 180))
+func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPlace {
+    MapPlace(latitude: 45 + north / 111_195, longitude: longitude + east / 111_195 / cos(45 * .pi / 180))
 }
 
 @Suite struct TrailTests {
@@ -174,9 +174,127 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
 
 /// Searching a made-up country.
 @Suite struct TrailFinderTests {
-    private func finder(_ web: PretendMaps) -> (TrailFinder, URL) {
+    /// `patience`: as long as a machine with much else to do may take, unless a test is about that.
+    private func finder(_ web: PretendMaps, patience: Duration = .seconds(600)) -> (TrailFinder, URL) {
         let folder = URL.temporaryDirectory.appending(path: "trails-\(UUID().uuidString)", directoryHint: .isDirectory)
-        return (TrailFinder(keeping: folder, over: web), folder)
+        return (TrailFinder(keeping: folder, over: web, patience: patience), folder)
+    }
+
+    private func asksTheAgencies(_ address: String) -> Bool { address.contains("nationalmap") }
+
+    @Test func addsTheOfficialTrailsThatTheMapLacks() async throws {
+        let web = country([path("Elk Trail", [(-2000, 0), (2000, 0)]), way("path", [(-2000, 1000), (2000, 1000)])], at: america, official: [
+            // Two pieces of one, and nothing of it on the map. One a piece and an answer at a time.
+            Agency(name: "MILL CK TR #12", line: [(-1500, -1500), (0, -1500)]),
+            Agency(name: "MILL CK TR #12", line: [(0, -1500), (1500, -1500)]),
+            // The map has it as a path without a name.
+            Agency(name: "SMITH MTN TR", by: "New York Department of Environmental Conservation", line: [(-1800, 1000), (1800, 1000)]),
+            // The map has these: under another name, and under its name a little to the side.
+            Agency(name: "BARTON TRAIL", line: [(-1500, 10), (1500, 10)]),
+            Agency(name: "ELK TR #4", line: [(-1500, -100), (1500, -100)]),
+            // Too short, and nameless.
+            Agency(name: "BENCH TRAIL", line: [(-200, 1600), (100, 1600)]),
+            Agency(name: "TRAIL 12", line: [(-1500, -600), (1500, -600)]),
+        ], page: 1)
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let trails = try await search(finder, TrailRegion(around: place(0, 0, at: america), metres: 2500))
+        #expect(trails.map(\.name) == ["Elk Trail", "Mill Creek Trail", "Smith Mountain Trail"])
+        #expect(trails.map(\.publisher) == [nil, "U.S. Forest Service", "State of New York"])
+        #expect(abs((trails.dropFirst().first?.metres ?? 0) - 3000) < 15)
+        #expect(Set(trails.map(\.id)).count == 3)
+        #expect(web.open.withLock { $0.most } <= 4)
+    }
+
+    @Test func anOfficialTrailIsTheSameFromEverywhere() async throws {
+        // Longer than a square of the service is wide.
+        let web = country([], at: america, official: [
+            Agency(name: "LONG WAY", line: [(-30_000, 0), (0, 0)]), Agency(name: "LONG WAY", line: [(0, 0), (30_000, 100)]),
+        ])
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let here = try await search(finder, TrailRegion(around: place(10_000, 0, at: america), metres: 12_000))
+        let there = try await search(finder, TrailRegion(around: place(-12_000, 0, at: america), metres: 12_000))
+        let trail = try #require(here.first)
+        #expect(here == there && here.count == 1 && !trail.isOpenEnded && abs(trail.metres - 60_000) < 100)
+        // Kept answers serve without a network.
+        web.trouble.withLock { $0 = { _ in throw URLError(.notConnectedToInternet) } }
+        #expect(try await search(finder, TrailRegion(around: place(10_000, 0, at: america), metres: 12_000)) == here)
+    }
+
+    @Test(arguments: ["failing", "slow", "garbled"])
+    func aSearchDoesNotDependOnTheAgencies(how: String) async throws {
+        let ways = [path("Elk Trail", [(-2000, 0), (2000, 0)])], agency = Agency(name: "MILL CK TR", line: [(-1500, -1500), (1500, -1500)])
+        let web = country(ways, at: america, official: how == "garbled" ? [] : [agency])
+        // What the service says when something is wrong is no list of trails.
+        let garbled = PretendMaps(map: { _ in MadeUpTile().bytes }, official: { _ in Data(#"{"error":{"code":400}}"#.utf8) })
+        web.trouble.withLock { $0 = { address in
+            guard address.contains("nationalmap") else { return }
+            if how == "failing" { throw URLError(.badServerResponse) }
+            if how == "slow" { try await Task.sleep(for: .seconds(60)) }
+        } }
+        let (finder, folder) = finder(how == "garbled" ? garbled : web, patience: how == "slow" ? .milliseconds(500) : .seconds(600))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let start = ContinuousClock.now
+        let trails = try await search(finder, TrailRegion(around: place(0, 0, at: america), metres: 2500))
+        #expect(trails.map(\.name) == (how == "garbled" ? [] : ["Elk Trail"]))
+        #expect(start.duration(to: .now) < .seconds(30))
+        // Nothing of it was kept: the next search asks again.
+        let asked = (how == "garbled" ? garbled : web).asked.withLock { $0.filter(asksTheAgencies).count }
+        web.trouble.withLock { $0 = { _ in } }
+        let patient = TrailFinder(keeping: folder, over: how == "garbled" ? garbled : web, patience: .seconds(600))
+        let again = try await search(patient, TrailRegion(around: place(0, 0, at: america), metres: 2500))
+        #expect((how == "garbled" ? garbled : web).asked.withLock { $0.filter(asksTheAgencies).count } > asked)
+        if how != "garbled" { #expect(again.map(\.name) == ["Elk Trail", "Mill Creek Trail"]) }
+    }
+
+    @Test func onlyTheUnitedStatesAreAskedFor() async throws {
+        let web = country([path("Elk Trail", [(-2000, 0), (2000, 0)])])
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await search(finder, TrailRegion(around: place(0, 0), metres: 2500))
+        #expect(web.asked.withLock { !$0.isEmpty && !$0.contains(where: asksTheAgencies) })
+    }
+
+    @Test func stoppingStopsTheAgencies() async throws {
+        let web = country([], at: america), (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stopped = Mutex(false)
+        web.trouble.withLock { $0 = { address in
+            guard address.contains("nationalmap") else { return }
+            do { try await Task.sleep(for: .seconds(60)) } catch {
+                stopped.withLock { $0 = true }
+                throw error
+            }
+        } }
+        let task = Task { for try await _ in finder.trails(in: TrailRegion(around: place(0, 0, at: america), metres: 2000)) {} }
+        while web.asked.withLock({ !$0.contains(where: asksTheAgencies) }) { try await Task.sleep(for: .milliseconds(2)) }
+        task.cancel()
+        try? await task.value
+        let start = ContinuousClock.now
+        while !stopped.withLock({ $0 }), start.duration(to: .now) < .seconds(5) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(stopped.withLock { $0 })
+    }
+
+    @Test(arguments: [
+        ("SMITH MTN TR", "Smith Mountain Trail"), ("BEAR CK LOOP TRL #112", "Bear Creek Loop Trail"), ("MILL RD - ELK TR", "Elk Trail"),
+        ("MT CRAG - O'NEAL BR", "Mount Crag - O'Neal Branch"), ("MCCABE OVERLOOK AT THE FALLS", "McCabe Overlook at the Falls"),
+        ("#67 Birch Hollow Access", "Birch Hollow Access"), ("Sam's Ridge Greenway Phase 2", "Sam's Ridge Greenway"), ("CCC", "CCC"),
+        ("Conn Trail", "Conn Trail"), ("LOOP CONN", "Loop Connector"),
+        ("UNKNOWN", nil), ("TR38", nil), ("TRAIL 12", nil), ("151", nil), ("Fern River Blueway", nil), ("RIDGE SNOWMOBILE TRAIL", nil),
+    ])
+    func namesReadLikeASign(given: String, name: String?) {
+        #expect(OfficialTrails.name(given) == name)
+    }
+
+    @Test(arguments: [
+        ("US Forest Service", "U.S. Forest Service"), ("National Park Service", "National Park Service"),
+        ("Utah Automated Geographic Reference Center (AGRC)", "State of Utah"), ("State of Tennessee", "State of Tennessee"),
+        ("West Virginia GIS Technical Center", "State of West Virginia"), ("Ohio Valley Trail Association", "Ohio Valley Trail Association"),
+        ("PINE COUNTY PARKS", "Pine County Parks"),
+    ])
+    func saysWhoPublishes(given: String, publisher: String) {
+        #expect(OfficialTrails.publisher(given) == publisher)
     }
 
     private func search(_ finder: TrailFinder, _ region: TrailRegion) async throws -> [Trail] {

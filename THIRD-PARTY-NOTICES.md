@@ -13,6 +13,7 @@
 | Trails, roads, places in the example hike | `design/mock/js/route.js`, `design/mock/assets/relief-*.webp` | © OpenStreetMap contributors, Open Database License (openstreetmap.org/copyright); US National Park Service, US Forest Service and US Geological Survey, public domain |
 | Maps for the watch app Outland | downloaded by the user, not copied here; each file names its sources | © OpenStreetMap contributors, Open Database License; US National Park Service, US Forest Service and US Geological Survey, public domain |
 | Maps that the app makes of a place | from the web when somebody asks, not copied here; each file names its sources | © OpenStreetMap contributors, Open Database License; © OpenMapTiles, tiles by OpenFreeMap (openfreemap.org/tos); heights from the Terrain Tiles on AWS, whose sources `OpenSources.credits` in `Packages/Outland` lists |
+| Official trails that `TrailFinder` in `Packages/Outland` adds in the United States | from the web when somebody looks for trails there, not copied here | US Geological Survey, National Digital Trails (gathered from federal, state and other publishers), public domain; `Trail.publisher` names whose each one is |
 | Ground relief in the example hike | `design/mock/assets/relief-*.webp` | US Geological Survey 3DEP through AWS Terrain Tiles, public domain |
 
 Garmin, Instinct, Connect IQ and Body Battery are trademarks of Garmin Ltd. or its subsidiaries. This project is not
