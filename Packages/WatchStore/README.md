@@ -22,6 +22,7 @@ try store.trainingLoad(weeks: 8, before: now)       // [WeekLoad]: week (its Mon
 try store.vo2Max(from: a, to: b)                    // [Point]: ml/kg/min
 try store.days(from: a, through: b); try store.nights(from: a, through: b)       // spans of local days
 try store.daily(.stress, from: a, through: b)       // lowest, average, highest of each day
+try store.values(.steps, from: a, through: b)       // one column of the days; also `clocks`, `nightFacts`, `stageSeconds`: for years
 try store.ways(); try store.way(ofActivity: id)     // lines for a map, 300 points at most, without reading a recording
 try store.holdings()                                // since when, how many activities, nights and days
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
