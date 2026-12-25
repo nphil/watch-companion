@@ -119,7 +119,7 @@ final class TrailMapKeeper: NSObject {
         if page.showsPerson != map.showsUserLocation { map.showsUserLocation = page.showsPerson }
         if page.trails != last.trails { drawAll(on: map) }
         if page.chosen != last.chosen || page.line != last.line { drawOne(on: map, isNew: page.chosen != last.chosen) }
-        if page.spot != last.spot { moveDot() }
+        if page.spot != last.spot || page.line != last.line { moveDot() }
         follow(on: map)
     }
 

@@ -27,11 +27,14 @@ struct TrailsView: View {
                 .ignoresSafeArea()
         }
         .overlay(alignment: .top) { controls }
-        .sheet(isPresented: $isPanelShown) {
+        // The page goes once its panel is gone: both at once would make the map vanish.
+        .sheet(isPresented: $isPanelShown, onDismiss: { dismiss() }) {
             TrailsPanel(book: book, stop: $stop)
                 .presentationDetents([.trailsLow, .trailsMiddle, .large], selection: $stop)
                 .presentationBackgroundInteraction(.enabled(upThrough: .trailsMiddle))
                 .presentationDragIndicator(.visible)
+                // Turned on its side, too: over the whole screen it would hide the cross.
+                .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
                 .interactiveDismissDisabled()
                 .tint(.accent)
         }
@@ -68,7 +71,6 @@ struct TrailsView: View {
         book.trails.stop()
         book.trails.visit = nil
         isPanelShown = false
-        dismiss()
     }
 }
 

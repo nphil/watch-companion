@@ -25,7 +25,9 @@ struct TrailPage: View {
                 sender.padding(.top, 18)
                 Card {
                     if !trail.isLoop { SwitchRow(symbol: "arrow.left.and.right", title: "There and back", isOn: $visit.walk.isBothWays) }
-                    Button(action: showWay) { Row("car", "Directions", away, isLink: true) }.buttonStyle(PressStyle())
+                    Button(action: showWay) { Row("car", "Directions", away.map(book.words.distance) ?? "", isLink: true) }
+                        .buttonStyle(PressStyle())
+                    if let sunset { Row("sunset", "Sunset", sunset) }
                 }
                 .padding(.top, 18)
                 TrailCredits(isWhole: true)
@@ -54,9 +56,14 @@ struct TrailPage: View {
         return grade.map { "\($0), \(way)" } ?? way.capitalized(with: nil)
     }
 
-    private var away: String {
-        let row: TrailList.Row? = book.trails.rows.first { $0.id == trail.id }
-        return row?.away.map(book.words.distance) ?? ""
+    /// Metres from here. Nil when nobody knows, or it is a journey.
+    private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }
+
+    /// Today's. Not for a trail a journey away: it may have another clock.
+    private var sunset: String? {
+        guard away != nil else { return nil }
+        let place = Place(latitude: trail.start.latitude, longitude: trail.start.longitude)
+        return Sun.daylight(day: book.today, at: place, offset: TimeZone.current.secondsFromGMT()).map { book.words.time($0.set) }
     }
 
     // MARK: Heights
