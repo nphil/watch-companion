@@ -13,7 +13,7 @@ enum SampleRoutes {
         try? FileManager.default.removeItem(at: folder)
         let shelf = Shelf<SavedRoute>(folder: folder)
         if let route = await hike(pages) {
-            let half = route.points.prefix(route.points.count * 2 / 5)
+            let half = route.points.prefix(route.points.count / 5)
             let short = Route(name: "Walnut Creek, short way", sport: route.sport, points: half + half.reversed())
             _ = try? await shelf.add(short)
             _ = try? await shelf.add(route)

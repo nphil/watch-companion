@@ -31,7 +31,7 @@ struct ActivitiesView: View {
                 let size = min(space.size.width - 32, 0.4 * (space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom))
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        PageTitle("Activities").padding(.bottom, 16)
+                        head.padding(.bottom, 16)
                         if let rows {
                             if rows.isEmpty {
                                 Card { shelves }
@@ -67,11 +67,29 @@ struct ActivitiesView: View {
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
     }
 
+    private var head: some View {
+        let title = PageTitle("Activities").layoutPriority(1)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { title.fixedSize(); Spacer(minLength: 0); trails }
+            VStack(alignment: .leading, spacing: 8) { title; trails }
+        }
+    }
+
+    private var trails: some View {
+        Button { isFindingTrails = true } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "signpost.right.and.left").font(.system(size: 15, weight: .semibold))
+                Text("Trails").lineLimit(1)
+            }
+            .font(.system(.subheadline, weight: .semibold)).foregroundStyle(Color.ink)
+            .padding(.horizontal, 16).frame(minHeight: 44).background(Color.raised, in: .capsule)
+        }
+        .buttonStyle(PressStyle()).accessibilityLabel("Find trails")
+    }
+
     /// The rows that lead to what is made for the watch.
     @ViewBuilder
     private var shelves: some View {
-        Button { isFindingTrails = true } label: { Row("signpost.right.and.left", "Find trails", "", isLink: true) }
-            .buttonStyle(PressStyle())
         shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
         shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }

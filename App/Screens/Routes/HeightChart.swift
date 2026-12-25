@@ -163,10 +163,10 @@ private struct Hills: View, Equatable {
             ground.addLine(to: CGPoint(x: size.width, y: size.height))
             ground.addLine(to: CGPoint(x: 0, y: size.height))
             ground.closeSubpath()
-            let end = CGPoint(x: size.width, y: 0)
-            context.fill(ground, with: .linearGradient(Self.gradient(slopes, 0.2), startPoint: .zero, endPoint: end))
-            context.stroke(line, with: .linearGradient(Self.gradient(slopes, 1), startPoint: .zero, endPoint: end),
-                           style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            let air = Gradient(colors: [Color.steady.opacity(0.3), Color.steady.opacity(0.04)])
+            context.fill(ground, with: .linearGradient(air, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            context.stroke(line, with: .linearGradient(Self.gradient(slopes), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)),
+                           style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
         }
     }
 
@@ -186,14 +186,13 @@ private struct Hills: View, Equatable {
         2 + (1 - (metres - low) / span) * (height - 14)
     }
 
-    private static func gradient(_ slopes: [Double], _ opacity: Double) -> Gradient {
+    private static func gradient(_ slopes: [Double]) -> Gradient {
         guard slopes.count > 1 else {
-            let color: Color = Effort(slope: slopes.first ?? 0).color.opacity(opacity)
+            let color: Color = Effort(slope: slopes.first ?? 0).color
             return Gradient(colors: [color, color])
         }
         return Gradient(stops: slopes.enumerated().map { part, slope in
-            Gradient.Stop(color: Effort(slope: slope).color.opacity(opacity),
-                          location: (Double(part) + 0.5) / Double(slopes.count))
+            Gradient.Stop(color: Effort(slope: slope).color, location: (Double(part) + 0.5) / Double(slopes.count))
         })
     }
 }

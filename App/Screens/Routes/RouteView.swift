@@ -14,6 +14,7 @@ struct RouteView: View {
     @State private var shape: RouteShape?
     /// Metres from the start to the finger.
     @State private var held: Double?
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     private var route: SavedRoute? { book.routes.item(id) }
 
@@ -21,7 +22,9 @@ struct RouteView: View {
         @Bindable var model: ShelfModel<SavedRoute> = book.routes
         GeometryReader { space in
             let height: CGFloat = space.size.height + space.safeAreaInsets.top + space.safeAreaInsets.bottom
-            let size: CGFloat = max(0, min(space.size.width - 32, 0.47 * height).rounded())
+            // With heights below it smaller, so that a finger on them and the map are on screen together.
+            let share: CGFloat = route?.ascent == nil ? 0.47 : 0.34
+            let size: CGFloat = max(0, min(space.size.width - 32, share * height).rounded())
             ScrollView {
                 if let route { page(route, size) }
             }
@@ -49,12 +52,14 @@ struct RouteView: View {
             map(size)
             NameField(current: route.name) { book.routes.rename(id, to: $0) }.padding(.top, 18)
             WayFigures(metres: route.distance, profile: shape?.profile, isWaiting: shape == nil && route.ascent != nil,
-                       shape: shape, held: held, words: book.words).padding(.top, 20)
-            // Before the heights, so that it is on screen without scrolling.
-            RouteSender(book: book, id: id).padding(.top, 22)
-            if let shape, shape.profile != nil {
-                HeightChart(shape: shape, words: book.words, held: $held).padding(16).panel().padding(.top, 24)
+                       shape: shape, held: held, words: book.words).padding(.top, 16)
+            if route.ascent != nil {
+                ZStack {
+                    if let shape, shape.profile != nil { HeightChart(shape: shape, words: book.words, held: $held) }
+                }
+                .frame(minHeight: 122).padding(.top, 16)
             }
+            RouteSender(book: book, id: id).padding(.top, 20)
         }
         .padding(.horizontal, 16).padding(.bottom, 24)
         .settles("routeheld", when: held != nil)
@@ -66,7 +71,8 @@ struct RouteView: View {
             let places: [Place] = shape.line.map { Place(latitude: $0.latitude, longitude: $0.longitude) }
             let finger: MapPlace? = held.flatMap { shape.place(at: $0) } ?? shape.line.first
             RouteMap(id: "route \(id)", route: places, dot: finger.map { Place(latitude: $0.latitude, longitude: $0.longitude) },
-                     size: Double(size))
+                     size: Double(size), isNear: held != nil && !reducesMotion)
+                .animation(.page, value: held == nil)
         } else {
             Circle().fill(Color.raised).frame(width: size, height: size)
         }

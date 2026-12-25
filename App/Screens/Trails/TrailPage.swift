@@ -36,9 +36,12 @@ struct TrailPage: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .containerBackground(.clear, for: .navigation)
-        .navigationTitle(trail.name).navigationSubtitle(subtitle)
+        .navigationTitle(trail.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { actions }
+        .toolbar {
+            ToolbarItem(placement: .principal) { title }
+            actions
+        }
         .modifier(Answer(text: $routes.answer))
         .sensoryFeedback(.success, trigger: saved?.id) { _, new in new != nil }
         .settles("trail", when: visit.shape != nil)
@@ -50,11 +53,24 @@ struct TrailPage: View {
     /// The list has them already, for the plain way.
     private var known: TrailProfile? { book.trails.profiles[trail].map(visit.walk.profile) }
 
-    private var subtitle: String {
-        let grade: String? = (visit.shape?.profile ?? known)?.grade.title
-        let way: String = trail.isLoop ? "loop" : visit.walk.isBothWays ? "there and back" : "one way"
-        return grade.map { "\($0), \(way)" } ?? way.capitalized(with: nil)
+    private var title: some View {
+        VStack(spacing: 1) {
+            Text(trail.name).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            HStack(spacing: 5) {
+                if let grade: TrailGrade = (visit.shape?.profile ?? known)?.grade {
+                    Circle().fill(grade.effort.color).frame(width: 8, height: 8)
+                    Text("\(grade.title), \(way)")
+                } else {
+                    Text(way.prefix(1).uppercased() + way.dropFirst())
+                }
+            }
+            .font(.footnote).foregroundStyle(Color.ink2).lineLimit(1)
+        }
+        .fixedPlaceSize().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
+
+    private var way: String { trail.isLoop ? "loop" : visit.walk.isBothWays ? "there and back" : "one way" }
 
     /// Metres from here. Nil when nobody knows, or it is a journey.
     private var away: Double? { book.trails.rows.first { $0.id == trail.id }?.away }

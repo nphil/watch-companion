@@ -109,10 +109,10 @@ One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row 
 ## Activities
 It stays in the ring family. The reason: an activity is part of the day's ring, so opening it should feel like stepping into that ring; the round map leaves the whole route visible, where a wide map would crop it; and one gesture works on both pages.
 
-1. Title.
+1. Title, and at its right **Trails**, which opens the trail finder.
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row **Recovery, 34 h**, which opens Training, then **Find trails**, and the rows **Routes** and **Workouts** with how many there are. Without activities these three rows stand above "No activities".
+4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 
 ### One activity
@@ -130,7 +130,7 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 ### Routes
 Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.
 - **The list:** title Routes, newest first; each row a small picture of the line (north up), name, distance and climb, and a small watch for one that is on the watch. Swipe to delete, which also takes it off Outland's map. Empty: "No routes" and the button Find trails. A file without a line to follow, or one that cannot be read, answers "No route in this file".
-- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance, Climb and Time (walking, without a rest), one button, on screen without scrolling, and below it the heights (see The heights of a way). A finger on them moves the dot on the map, which leans in, as on an activity. A route without heights has a distance only.
+- **A route:** the map in a circle as on an activity, the name (typing changes it), Distance, Climb and Time (walking, without a rest), the heights (see The heights of a way) and one button, all of it on screen without scrolling: with heights the map is 34 % of the screen's height, else 47 %. A finger on them moves the dot on the map, which leans in, as on an activity. A route without heights has a distance only.
 - **The button** is its own progress, as for apps: **Send to watch**, a bar with percentage and cross, then "On watch" with a check. Where the route goes depends on the watch:
   - **With Outland on it: onto Outland's map.** "Preparing" (its turns are looked for in the maps), then Outland opens on the watch and takes it; until then "Open Outland on watch", out of reach "Waiting for watch". An Outland that is too old for routes is brought up to date first ("Update Outland" when that did not begin by itself). A new name goes to the watch by itself.
   - **Below the button a row Map** (Maps when there are several) says how the land along the route stands: a bar while the missing maps are made, "Waiting", a bar on the way to the watch, then "On watch". **Send to watch** starts that by itself, for about 100 km of way at once. A failure is told in the row ("No connection", "Not enough data here", "Try again") and never holds up the route. **Get** makes what is still missing and gives the route's maps the room on the watch before others; what finds none even so says "On iPhone".
@@ -141,7 +141,7 @@ Ways to follow on the watch. They stay on the iPhone and go to the watch only; H
 ### Trails
 Finding a trail near here or anywhere, and taking it along on the watch. It opens over everything, because it is a job of its own: Apple's map fills the screen, a panel stands on it, and the cross leads back. Opened from Activities, from Routes, and from an empty list of routes.
 
-**The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it.
+**The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it. After a search near a place the map is as wide as the land searched (25 km), so nothing in sight is missing.
 
 **Three round buttons**, 46: the cross at the left; at the right, as one, where I am and the globe. The compass appears below them only while the map is turned.
 
@@ -153,7 +153,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 | **Zoom in**, not a button | more than 45 km across |
 | **Locating**, **Searching** with a bar and a cross | while it runs. The cross keeps what was found |
 
-**The panel** is a system sheet with three stops: the field alone (92), half the screen, all of it. The map works under the first two.
+**The panel** is a system sheet with three stops: the field alone (92), half the screen, all of it. The map works under the first two. It is ground at 86 % over blur, not plain glass: that took the colour of whatever map lies under it, and the words lost their contrast.
 - **Search a place** at its top: typing pulls it up and lists places as Apple's maps know them, those in sight first. Choosing one moves the map there and searches.
 - **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name). The map shows what the list shows.
 - **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, and how far away it is behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A bookmark marks one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
@@ -169,7 +169,7 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 Whose data it is stands at the end of the list and of a trail. No other hiking service is named as a source, and there are no ratings, photos or reviews.
 
 ### The heights of a way
-For a trail and a route alike. The line of heights, 96 high and 2.5 wide, over a ground of 20 %, both coloured by how steep it is, up or down: easy to 6 %, steady to 12 %, hard to 20 %, very hard above. At least 50 m fill the height, so a flat way stays flat. Above it stands from the lowest to the highest place, "1,720 to 4,340 ft".
+For a trail and a route alike. The line of heights, 96 high and 3 wide, coloured by how steep it is, up or down: easy to 6 %, steady to 12 %, hard to 20 %, very hard above. The ground under it is one soft colour, fading downwards; coloured by slope it was all stripes. At least 50 m fill the height, so a flat way stays flat. Above it stands from the lowest to the highest place, "1,720 to 4,340 ft".
 
 **A finger on it** walks the way: the mark of the night's line under it, the dot on the map, the three figures say what lies behind it (Distance, Elevation, Time), and the line above how steep it is there, with an arrow up or down. It clicks as the night does, harder at every whole mile or kilometre. Letting go brings the whole back. VoiceOver: adjustable, "Height profile", *"2.1 mi, 4,120 ft"*, in steps of 2 %.
 
@@ -411,7 +411,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
-| Activities | Recovery, Find trails, Routes, Workouts, Earlier, No activities |
+| Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share |
 | Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |

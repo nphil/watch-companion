@@ -66,8 +66,8 @@ final class TrailMapKeeper: NSObject {
     private var one: [Lines] = []
     private var dot: Spot?
     private var goal: UUID?
-    /// What was in sight before a trail was looked at.
-    private var before: MKMapRect?
+    /// Where the map was before a trail was looked at.
+    private var before: MKMapCamera?
     /// For the pictures: the map is not drawn yet.
     private var isUnfinished = false
 
@@ -77,6 +77,8 @@ final class TrailMapKeeper: NSObject {
         map.delegate = self
         map.preferredConfiguration = Self.style(isSatellite: page.isSatellite)
         map.tintColor = .systemBlue
+        // The margins are what covers it, and say so by themselves.
+        map.insetsLayoutMarginsFromSafeArea = false
         // Ours sits below the round buttons.
         map.showsCompass = false
         let compass = MKCompassButton(mapView: map)
@@ -137,16 +139,20 @@ final class TrailMapKeeper: NSObject {
         let isFirst = goal == nil
         goal = next.id
         before = nil
-        show(next.land.rect, on: map, isAnimated: !isFirst)
+        // As wide as the land, and as much of its length as there is room for: then all that is in sight was searched.
+        let land = next.land.rect, free = map.bounds.inset(by: map.layoutMargins)
+        let length = min(land.height, land.width * free.height / max(free.width, 1))
+        let part = MKMapRect(x: land.minX, y: land.midY - length / 2, width: land.width, height: length)
+        show(part, on: map, air: 0, isAnimated: !isFirst)
     }
 
     private func cover(_ map: TrailMapView) {
         map.layoutMargins = UIEdgeInsets(top: page.covered.top, left: 0, bottom: page.covered.bottom, right: 0)
     }
 
-    private func show(_ rect: MKMapRect, on map: TrailMapView, isAnimated: Bool) {
-        let still = !isAnimated || UIAccessibility.isReduceMotionEnabled
-        map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 28, left: 28, bottom: 28, right: 28), animated: !still)
+    private func show(_ rect: MKMapRect, on map: TrailMapView, air: CGFloat, isAnimated: Bool) {
+        map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: air, left: air, bottom: air, right: air),
+                              animated: isAnimated && !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: Drawing
@@ -173,24 +179,19 @@ final class TrailMapKeeper: NSObject {
         guard let trail = page.chosen else {
             dot.map(map.removeAnnotation)
             dot = nil
-            if let before { show(before, on: map) }
+            if let before { map.setCamera(before, animated: !UIAccessibility.isReduceMotionEnabled) }
             return before = nil
         }
         let line = Self.line(page.line ?? trail.line)
         one = [lines([line], .chosenEdge), lines([line], .chosen)].compactMap(\.self)
         map.addOverlays(one, level: .aboveRoads)
         guard isNew else { return }
-        if before == nil { before = map.visibleMapRect }
+        if before == nil { before = map.camera.copy() as? MKMapCamera }
         dot.map(map.removeAnnotation)
         let dot = Spot(trail.start.coordinate)
         map.addAnnotation(dot)
         self.dot = dot
-        show(trail.box.rect, on: map, isAnimated: true)
-    }
-
-    /// Back to what was in sight: that needs no room at its edges.
-    private func show(_ rect: MKMapRect, on map: TrailMapView) {
-        map.setVisibleMapRect(rect, animated: !UIAccessibility.isReduceMotionEnabled)
+        show(trail.box.rect, on: map, air: 36, isAnimated: true)
     }
 
     /// The others step back while one is looked at.

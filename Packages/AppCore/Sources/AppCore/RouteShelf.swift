@@ -26,7 +26,7 @@ extension Shelf where Item == SavedRoute {
     @discardableResult
     public func add(_ route: Route, file: [UInt8]? = nil, trail: String? = nil) throws -> SavedRoute {
         let saved = SavedRoute(id: UUID().uuidString, name: route.name, distance: route.distances().last ?? 0,
-                               ascent: route.ascent(), line: route.points.sampled(most: 80), trail: trail)
+                               ascent: RouteShape(route).profile?.up, line: route.points.sampled(most: 80), trail: trail)
         try write(route, saved.id)
         if let file { try Data(file).write(to: original(saved.id), options: .atomic) }
         insert(saved)

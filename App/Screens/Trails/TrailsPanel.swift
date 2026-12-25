@@ -264,47 +264,57 @@ private struct TrailRow: View {
         HStack(spacing: 14) {
             LinePicture(places: row.trail.line)
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.trail.name).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.trail.name).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    marks
+                }
                 figures.font(.subheadline).foregroundStyle(Color.ink2).monospacedDigit()
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                if isSaved {
-                    Image(systemName: "bookmark.fill").font(.system(size: 13)).foregroundStyle(Color.accent)
-                        .accessibilityLabel("Saved")
-                }
-                if let away: Double = row.away {
-                    HStack(spacing: 3) {
-                        Image(systemName: "location.fill").font(.system(size: 10)).accessibilityLabel("Away")
-                        Text(words.distance(away))
-                    }
-                    .font(.footnote).foregroundStyle(Color.ink2).monospacedDigit()
-                }
             }
         }
         .padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    /// In one line, or with large text how hard it is in a second one.
+    private var marks: some View {
+        HStack(spacing: 8) {
+            if isSaved {
+                Image(systemName: "bookmark.fill").font(.system(size: 12)).foregroundStyle(Color.accent)
+                    .accessibilityLabel("Saved")
+            }
+            if let away: Double = row.away {
+                HStack(spacing: 3) {
+                    Image(systemName: "location.fill").font(.system(size: 10)).accessibilityLabel("Away")
+                    Text(words.distance(away))
+                }
+                .font(.footnote).foregroundStyle(Color.ink2).monospacedDigit().lineLimit(1).fixedSize()
+            }
+        }
+    }
+
+    /// In one line, or with large text in more.
     private var figures: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { lengths; grade }
-            VStack(alignment: .leading, spacing: 2) { lengths; grade }
+            HStack(spacing: 10) { length; climb; grade }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) { length; climb }
+                grade
+            }
+            VStack(alignment: .leading, spacing: 2) { length; climb; grade }
         }
         .lineLimit(1).animation(.easeOut(duration: 0.25), value: profile == nil)
     }
 
-    private var lengths: some View {
-        HStack(spacing: 10) {
-            Text(row.trail.length(words))
-            if let profile {
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Climb")
-                    Text(words.height(profile.up))
-                }
-                .transition(.opacity)
+    private var length: some View { Text(row.trail.length(words)) }
+
+    @ViewBuilder
+    private var climb: some View {
+        if let profile {
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Climb")
+                Text(words.height(profile.up))
             }
+            .transition(.opacity)
         }
     }
 

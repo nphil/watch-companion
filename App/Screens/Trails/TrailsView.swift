@@ -33,6 +33,8 @@ struct TrailsView: View {
                 .presentationDetents([.trailsLow, .trailsMiddle, .large], selection: $stop)
                 .presentationBackgroundInteraction(.enabled(upThrough: .trailsMiddle))
                 .presentationDragIndicator(.visible)
+                // Glass alone takes the map's colours, whatever they are, and the words on it lose theirs.
+                .presentationBackground { Color.ground.opacity(0.86).background(.ultraThinMaterial) }
                 // Turned on its side, too: over the whole screen it would hide the cross.
                 .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
                 .interactiveDismissDisabled()
@@ -52,7 +54,7 @@ struct TrailsView: View {
             SearchPill(model: book.trails).frame(maxWidth: .infinity)
             VStack(spacing: 0) {
                 Button("Near me", systemImage: "location", action: findNearby).modifier(RoundGlass(isAlone: false))
-                Button(isSatellite ? "Map" : "Satellite", systemImage: isSatellite ? "map" : "globe.americas") {
+                Button(isSatellite ? "Map" : "Satellite", systemImage: isSatellite ? "map.fill" : "globe.americas.fill") {
                     isSatellite.toggle()
                 }
                 .modifier(RoundGlass(isAlone: false))
