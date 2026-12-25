@@ -42,10 +42,12 @@ public final class TrailFinder: TrailSource {
 
     public func profile(of trail: Trail) async throws -> TrailProfile { try await ground.profile(of: trail) }
 
-    public func route(of trail: Trail) async throws -> Route {
-        let line = trail.way.spaced(Ground.pace).places
+    public func route(of trail: Trail) async throws -> Route { try await route(along: trail.way, name: trail.name) }
+
+    public func route(along line: [MapPlace], name: String) async throws -> Route {
+        let line = line.spaced(Ground.pace).places
         let heights = try await ground.heights(at: line)
-        return Route(name: trail.name, sport: .hiking, points: zip(line, heights).map {
+        return Route(name: name, sport: .hiking, points: zip(line, heights).map {
             Route.Point(latitude: $0.latitude, longitude: $0.longitude, height: $1)
         })
     }
