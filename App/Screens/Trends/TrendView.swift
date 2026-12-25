@@ -122,6 +122,7 @@ struct TrendView: View {
         let average = course.average(days)
         let value: Double? = stop?.value ?? average?.value, lowest: Double? = stop == nil ? average?.lowest : stop?.lowest
         let mark: TrendMark? = stop == nil && count == 1 && !history.isShort ? course.marks[first] : nil
+        let caption: String = if let stop { name(stop) } else { "Average, \(stretch)" }
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .center, spacing: 12) {
                 if let value {
@@ -135,11 +136,11 @@ struct TrendView: View {
                 }
             }
             .monospacedDigit().foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.6)
-            Text(stop.map(name) ?? "Average, \(stretch)").font(.subheadline).foregroundStyle(Color.ink2)
+            Text(caption).font(.subheadline).foregroundStyle(Color.ink2)
         }
         .titleSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stop.map(name) ?? "Average, \(stretch)")
+        .accessibilityLabel(caption)
         .accessibilityValue(value.map { words.spoken($0, lowest: lowest, of: measure) } ?? "No data")
     }
 
