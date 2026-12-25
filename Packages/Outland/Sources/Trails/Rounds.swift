@@ -7,9 +7,11 @@ import WatchLink
 /// From a start the best way to every place is known (Dijkstra). A stretch that belongs to none of them joins the ends of
 /// two, and closes a round: out on one good way, back on another.
 struct Rounds: Sendable {
+    /// What the search looks at again and again of a stretch, whose line and name are in `stretches`.
     private struct Edge: Sendable {
         var from: Int, to: Int
-        var stretch: WayNet.Stretch
+        var length: Double, cost: Double
+        var isRoad: Bool, isStep: Bool, isTrail: Bool
         func other(_ place: Int) -> Int { place == from ? to : from }
     }
 
@@ -21,8 +23,9 @@ struct Rounds: Sendable {
     private static let walk = 150.0, apart = 250.0
 
     private var places: [Point] = []
-    private var edges: [Edge] = []
-    private var doors: [[Int]] = []
+    private var edges: [Edge] = [], stretches: [WayNet.Stretch] = []
+    /// The edges at every place, one place after the other, and where those of each begin.
+    private var doors: [Int] = [], firsts: [Int] = []
     private var parking: [Point] = []
 
     static func find(near place: MapPlace, _ metres: ClosedRange<Double>, over ways: WayFinder, _ heard: ([Loop]) -> Void) async throws {
@@ -54,34 +57,45 @@ struct Rounds: Sendable {
                 if rim != nil { numbers.append(places.count - 1) }
                 return places.count - 1
             }
-            for stretch in net.stretches where !stretch.isClosed { edges.append(Edge(from: own[stretch.from], to: own[stretch.to], stretch: stretch)) }
+            for stretch in net.stretches where !stretch.isClosed {
+                edges.append(Edge(from: own[stretch.from], to: own[stretch.to], length: stretch.length, cost: stretch.isStep ? stretch.length * 10 + 30 : stretch.length * stretch.dislike,
+                                  isRoad: stretch.isRoad, isStep: stretch.isStep, isTrail: stretch.trail != nil))
+                stretches.append(stretch)
+            }
             parking += net.parking
         }
-        doors = [[Int]](repeating: [], count: places.count)
+        firsts = [Int](repeating: 0, count: places.count + 1)
+        for edge in edges { for place in [edge.from, edge.to] { firsts[place + 1] += 1 } }
+        for place in places.indices { firsts[place + 1] += firsts[place] }
+        doors = [Int](repeating: 0, count: 2 * edges.count)
+        var next = firsts
         for (index, edge) in edges.enumerated() {
-            doors[edge.from].append(index)
-            doors[edge.to].append(index)
+            for place in [edge.from, edge.to] {
+                doors[next[place]] = index
+                next[place] += 1
+            }
         }
     }
+
+    private func doors(at place: Int) -> ArraySlice<Int> { doors[firsts[place]..<firsts[place + 1]] }
 
     /// Where a trail begins: at a car park, and where it leaves a road. The place itself first if a trail is there, then the
     /// nearest ones.
     private func starts(near point: Point, within room: Double) -> [Int] {
         func far(_ place: Int) -> Double { (places[place] - point).length }
-        let trail = places.indices.filter { place in far(place) < room + Self.walk && doors[place].contains { !edges[$0].stretch.isRoad && !edges[$0].stretch.isStep } }
-        var ranks: [Int: Double] = [:]
-        for car in parking where (car - point).length < room {
-            guard let next = trail.min(by: { (places[$0] - car).length < (places[$1] - car).length }), (places[next] - car).length < Self.walk else { continue }
-            ranks[next] = far(next)
-        }
-        for place in trail where ranks[place] == nil && far(place) < room {
-            let isHead = doors[place].contains { edges[$0].stretch.isRoad } && doors[place].contains { edges[$0].stretch.trail != nil && !edges[$0].stretch.isRoad }
-            if isHead { ranks[place] = far(place) + 200 }
-        }
-        if let here = trail.min(by: { far($0) < far($1) }), far(here) < 50 { ranks[here] = 0 }
+        let trail = places.indices.filter { place in far(place) < room + Self.walk && doors(at: place).contains { !edges[$0].isRoad && !edges[$0].isStep } }
+        var heads = trail.filter { place in
+            far(place) < room && doors(at: place).contains { edges[$0].isRoad } && doors(at: place).contains { edges[$0].isTrail && !edges[$0].isRoad }
+        }.map { (rank: far($0) + 200, place: $0 as Int?, point: places[$0]) }
+        heads += parking.map { (rank: ($0 - point).length, place: nil, point: $0) }.filter { $0.rank < room }
+        if let here = trail.min(by: { far($0) < far($1) }), far(here) < 50 { heads.append((0, here, places[here])) }
         var starts: [Int] = []
-        for (place, _) in ranks.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }) where starts.count < Self.mostStarts {
-            if starts.allSatisfy({ (places[$0] - places[place]).length > Self.apart }) { starts.append(place) }
+        for head in heads.sorted(by: { ($0.rank, $0.point.x, $0.point.y) < ($1.rank, $1.point.x, $1.point.y) }) {
+            guard starts.count < Self.mostStarts else { break }
+            guard starts.allSatisfy({ (places[$0] - head.point).length > Self.apart }) else { continue }
+            guard let place = head.place ?? trail.min(by: { (places[$0] - head.point).length < (places[$1] - head.point).length }),
+                  (places[place] - head.point).length < Self.walk, starts.allSatisfy({ (places[$0] - places[place]).length > Self.apart }) else { continue }
+            starts.append(place)
         }
         return starts
     }
@@ -111,22 +125,20 @@ struct Rounds: Sendable {
         open.add((start, 0), 0)
         while let (place, cost) = open.next(), cost < lengths.upperBound {
             guard cost == known[place].cost else { continue }
-            for index in doors[place] {
-                let stretch = edges[index].stretch, next = edges[index].other(place)
-                let far = cost + (stretch.isStep ? stretch.length * 10 + 30 : stretch.length * stretch.dislike)
+            for index in doors(at: place) {
+                let edge = edges[index], next = edge.other(place), far = cost + edge.cost
                 guard far < known[next].cost else { continue }
-                known[next] = Reached(cost: far, length: known[place].length + stretch.length, roads: known[place].roads + (stretch.isRoad ? stretch.length : 0),
-                                      trails: known[place].trails + (stretch.trail != nil ? stretch.length : 0), edge: index)
+                known[next] = Reached(cost: far, length: known[place].length + edge.length, roads: known[place].roads + (edge.isRoad ? edge.length : 0),
+                                      trails: known[place].trails + (edge.isTrail ? edge.length : 0), edge: index)
                 open.add((next, far), far)
             }
         }
         func back(_ place: Int) -> Int { edges[known[place].edge].other(place) }
         var closings: [(edge: Int, stem: Double, worth: Double)] = []
         for (index, edge) in edges.enumerated() where known[edge.from].cost < .infinity && known[edge.to].cost < .infinity {
-            let (one, other, stretch) = (known[edge.from], known[edge.to], edge.stretch)
-            let length = one.length + other.length + stretch.length
+            let one = known[edge.from], other = known[edge.to], length = one.length + other.length + edge.length
             guard one.edge != index, other.edge != index, lengths.contains(length) else { continue }
-            let roads = one.roads + other.roads + (stretch.isRoad ? stretch.length : 0), trails = one.trails + other.trails + (stretch.trail != nil ? stretch.length : 0)
+            let roads = one.roads + other.roads + (edge.isRoad ? edge.length : 0), trails = one.trails + other.trails + (edge.isTrail ? edge.length : 0)
             guard roads < Self.mostRoads * length, trails > Self.leastTrails * length else { continue }
             // Where the two ways part.
             var (a, b) = (edge.from, edge.to)
@@ -159,7 +171,7 @@ struct Rounds: Sendable {
     private func line(_ way: [Int], from start: Int) -> [Point] {
         var line: [Point] = [], place = start
         for index in way {
-            let edge = edges[index], stretch = edge.stretch
+            let edge = edges[index], stretch = stretches[index]
             line += stretch.line(from: place == edge.from ? stretch.from : stretch.to).dropFirst(line.isEmpty ? 0 : 1)
             place = edges[index].other(place)
         }
@@ -172,7 +184,7 @@ struct Rounds: Sendable {
         let line = turns ? line : line.reversed(), way = turns ? way : way.reversed()
         var names: [(name: String, length: Double)] = [], roads = 0.0
         for index in way {
-            let stretch = edges[index].stretch
+            let stretch = stretches[index]
             if stretch.isRoad { roads += stretch.length }
             guard let name = stretch.trail else { continue }
             if let at = names.firstIndex(where: { $0.name.letters == name.letters }) { names[at].length += stretch.length } else { names.append((name, stretch.length)) }
