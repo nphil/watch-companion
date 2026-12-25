@@ -169,7 +169,7 @@ private struct TrailsList: View {
         if model.rows.isEmpty { note("No results") }
         ForEach(model.rows) { row in
             Button { open(row.trail) } label: {
-                TrailRow(row: row, profile: model.profiles[row.trail], isSaved: book.routes.isSaved(row.trail), words: book.words)
+                TrailRow(row: row, profile: model.usual(row.trail), isSaved: book.routes.isSaved(row.trail), words: book.words)
             }
             .buttonStyle(PressStyle())
             .task { await model.measure(row.trail) }
@@ -337,12 +337,23 @@ extension Trail {
     }
 }
 
-/// Whose data it is: their licences ask for it. That of the heights is a long list, which stands with one trail.
+/// Whose data it is: their licences ask for it. That of the heights is a long list, a touch away.
 struct TrailCredits: View {
-    var isWhole = false
+    @State private var isWhole = false
 
     var body: some View {
-        Text(TrailFinder.credits.prefix(isWhole ? .max : 2).joined(separator: "\n")).font(.footnote).foregroundStyle(Color.ink3)
-            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 20)
+        Button { isWhole = true } label: {
+            VStack(spacing: 2) {
+                Text(TrailFinder.credits.prefix(2).joined(separator: "\n")).multilineTextAlignment(.center)
+                Text("Map data").underline()
+            }
+            .font(.footnote).foregroundStyle(Color.ink3).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(PressStyle()).padding(.top, 16)
+        .alert("Map data", isPresented: $isWhole) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text(TrailFinder.credits.joined(separator: "\n\n"))
+        }
     }
 }

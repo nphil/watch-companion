@@ -139,7 +139,7 @@ Ways to follow on the watch. They stay on the iPhone and go to the watch only; H
   - A watch that takes neither shows no button.
 
 ### Trails
-Finding a trail near here or anywhere, and taking it along on the watch. It opens over everything, because it is a job of its own: Apple's map fills the screen, a panel stands on it, and the cross leads back. Opened from Activities, from Routes, and from an empty list of routes.
+Finding a trail near here or anywhere, and taking it along on the watch. It opens over everything, because it is a job of its own: Apple's map fills the screen, a panel stands on it, and the cross leads back. Opened from Activities, from Routes, from an empty list of routes, and by Siri or a shortcut ("Find trails").
 
 **The map.** Apple's quiet map with parking, camp sites and parks; the globe button turns it into pictures from above. Every trail is a line 3 wide in the accent colour with an edge of ground, a dirt road is dashed. All of them are one drawing, so that the map stays smooth however many there are. A touch within 22 of a line opens that trail. The land under the panel does not count as shown: what is fitted into the map stands above it. After a search near a place the map is as wide as the land searched (25 km), so nothing in sight is missing.
 
@@ -162,11 +162,11 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 
 **A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
 - The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse** and **Share**, a GPX file for other apps.
-- **Distance, Climb, Time.** Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
+- **Distance, Climb, Time.** A trail that can be reached by car at both ends begins at the lower one, here and in the list: from a ridge road down it would seem to have no climb. Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
 - **There and back**, a switch that changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. **Sunset** there today, unless the trail is a journey away.
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
 
-Whose data it is stands at the end of the list and of a trail. No other hiking service is named as a source, and there are no ratings, photos or reviews.
+Whose data it is stands at the end of the list and of a trail; **Map data** there shows the whole list. No other hiking service is named as a source, and there are no ratings, photos or reviews.
 
 ### The heights of a way
 For a trail and a route alike. The line of heights, 96 high and 3 wide, coloured by how steep it is, up or down: easy to 6 %, steady to 12 %, hard to 20 %, very hard above. The ground under it is one soft colour, fading downwards; coloured by slope it was all stripes. At least 50 m fill the height, so a flat way stays flat. Above it stands from the lowest to the highest place, "1,720 to 4,340 ft".
@@ -413,7 +413,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
 | Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
 | Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
-| One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share |
+| One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
 | Routes | Add route, Find trails, Open file, No routes, Delete, No route in this file, Not saved |
 | One route | Name, Distance, Climb, Elevation, Time, Send to watch, Preparing, Open Outland on watch, Waiting for watch, Update Outland, Sends when connected, On watch, Not accepted, No answer; Map, Maps, Get, Waiting; More, Open Outland on watch, Take off watch, Add to Courses, Add to Courses again, Added to Courses, Send again, Share |
 | Workouts | New workout, No workouts, Delete, Not a workout file, Not saved, 6 steps |

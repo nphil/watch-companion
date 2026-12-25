@@ -114,6 +114,17 @@ import WatchLink
         #expect(Set(ways.map { $0.key(trail) }).count == 4)
     }
 
+    @Test func aTrailBeginsAtItsLowerEndWhereItCan() {
+        func walk(_ start: Double, _ end: Double, canStartAtEnd: Bool = true, isLoop: Bool = false) -> TrailWalk {
+            Trail(id: "a", name: "A", way: [place(0, 0), place(1000, 0)], isLoop: isLoop, canStartAtEnd: canStartAtEnd)
+                .usualWalk(TrailProfile([.init(at: 0, metres: start), .init(at: 1000, metres: end)]))
+        }
+        #expect(walk(900, 300) == TrailWalk(isReversed: true) && walk(300, 900) == TrailWalk())
+        // Nearly level, no road at the other end, or a ring: as the engine has it.
+        #expect(walk(310, 300) == TrailWalk() && walk(900, 300, canStartAtEnd: false) == TrailWalk())
+        #expect(walk(900, 300, isLoop: true) == TrailWalk())
+    }
+
     @Test func steepnessIsToldPartByPart() {
         // Flat, then up 200 m in a kilometre, then down 100 m in half a one.
         let profile = TrailProfile([.init(at: 0, metres: 100), .init(at: 1000, metres: 100), .init(at: 2000, metres: 300),

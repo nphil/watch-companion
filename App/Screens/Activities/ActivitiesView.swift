@@ -12,7 +12,6 @@ struct ActivitiesView: View {
     @State private var path = NavigationPath()
     @State private var training: TrainingPage?
     @State private var answer: String?
-    @State private var isFindingTrails = false
     @Namespace private var zoom
 
     private enum Place: Hashable {
@@ -58,7 +57,6 @@ struct ActivitiesView: View {
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
             }
         }
-        .fullScreenCover(isPresented: $isFindingTrails) { TrailsView(book: book) }
         .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
         .task(id: chosen) { await show() }
         .settles("acts", "activity", when: isDrawn)
@@ -76,7 +74,7 @@ struct ActivitiesView: View {
     }
 
     private var trails: some View {
-        Button { isFindingTrails = true } label: {
+        Button { book.isFindingTrails = true } label: {
             HStack(spacing: 7) {
                 Image(systemName: "signpost.right.and.left").font(.system(size: 15, weight: .semibold))
                 Text("Trails").lineLimit(1)
@@ -118,7 +116,7 @@ struct ActivitiesView: View {
     private func destination(_ place: Place) -> some View {
         switch place {
         case .training: TrainingView(book: book)
-        case .routes: RoutesView(book: book, find: { isFindingTrails = true }) { path.append(Place.route($0)) }
+        case .routes: RoutesView(book: book, find: { book.isFindingTrails = true }) { path.append(Place.route($0)) }
         case .route(let id): RouteView(book: book, id: id)
         case .workouts: WorkoutsView(book: book) { path.append(Place.workout($0)) }
         case .workout(let id): WorkoutView(book: book, id: id)
@@ -160,7 +158,6 @@ struct ActivitiesView: View {
         switch Show.asked.page {
         case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
-        case let page? where page.hasPrefix("trail") && page != "training": isFindingTrails = true
         default: break
         }
     }

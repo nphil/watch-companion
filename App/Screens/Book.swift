@@ -75,6 +75,8 @@ final class Book {
     /// The routes on Outland's map.
     var mapRoutes: MapRoutes { sampleMapRoutes ?? link.mapRoutes }
     var trails: TrailsModel { sampleTrails ?? link.trails }
+    /// The trail finder is open, over the place in front.
+    var isFindingTrails = false
     var workouts: ShelfModel<SavedWorkout> { sampleWorkouts ?? link.workouts }
     var takesWorkouts: Bool { isSample || link.kind.workouts != nil }
     var faces: FacesModel { sampleFaces ?? link.faces }

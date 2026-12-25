@@ -50,7 +50,8 @@ struct RootView: View {
     }
 
     private var places: some View {
-        TabView(selection: $place) {
+        @Bindable var book: Book = book
+        return TabView(selection: $place) {
             Tab(value: .today) { TodayView(book: book, goal: $goal) } label: {
                 Label("Today", image: "Clock")
             }
@@ -68,6 +69,7 @@ struct RootView: View {
             }
         }
         .id(book.isSample)
+        .fullScreenCover(isPresented: $book.isFindingTrails) { TrailsView(book: book) }
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: book.workouts.request, initial: true) { if $1 != nil { place = .activities } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
@@ -96,7 +98,7 @@ struct RootView: View {
         switch Show.asked.page {
         case "acts", "activity", "hike", "run": place = .activities
         case "routes": book.routes.request = .list
-        case let page? where page.hasPrefix("trail") && page != "training": place = .activities
+        case let page? where page.hasPrefix("trail"): book.isFindingTrails = true
         case "route", "routemap", "routeheld": book.routes.request = book.routes.items?.first.map { .item($0.id) }
         case "workouts": book.workouts.request = .list
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }

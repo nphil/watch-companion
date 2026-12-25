@@ -35,7 +35,7 @@ final class TrailsModel {
     private(set) var goal: Goal?
     /// Where this iPhone is, once someone asked for trails near it.
     private(set) var person: MapPlace?
-    /// The heights of those that were on the screen.
+    /// The heights of those that were on the screen, from a trail's start to its end.
     private(set) var profiles: [Trail: TrailProfile] = [:]
     /// The trail someone looks at.
     var visit: TrailVisit?
@@ -130,7 +130,7 @@ final class TrailsModel {
 
     func look(at trail: Trail) {
         guard visit?.trail != trail else { return }
-        let visit = TrailVisit(trail)
+        let visit = TrailVisit(trail, profiles[trail])
         self.visit = visit
         Task { await visit.load(from: source) }
     }
@@ -142,6 +142,11 @@ final class TrailsModel {
     func measure(_ trail: Trail) async {
         guard profiles[trail] == nil else { return }
         if let profile = try? await source.profile(of: trail) { profiles[trail] = profile }
+    }
+
+    /// What it takes the way people walk it.
+    func usual(_ trail: Trail) -> TrailProfile? {
+        profiles[trail].map { trail.usualWalk($0).profile($0) }
     }
 
     // MARK: Inside
@@ -206,7 +211,10 @@ final class TrailVisit {
 
     @ObservationIgnored private var route: Route?
 
-    init(_ trail: Trail) { self.trail = trail }
+    init(_ trail: Trail, _ profile: TrailProfile?) {
+        self.trail = trail
+        if let profile { walk = trail.usualWalk(profile) }
+    }
 
     /// What is saved: the whole line, the way it is walked.
     var walked: Route? { route.map(walk.route) }
@@ -219,7 +227,10 @@ final class TrailVisit {
     func load(from source: any TrailSource) async {
         failure = nil
         do {
-            route = try await source.route(of: trail)
+            let profile = try await source.profile(of: trail), route = try await source.route(of: trail)
+            // Nobody has turned it round meanwhile.
+            if self.route == nil, walk == TrailWalk() { walk = trail.usualWalk(profile) }
+            self.route = route
             reshape()
         } catch {
             failure = AroundFailure(error)

@@ -146,16 +146,15 @@ final class TrailMapKeeper: NSObject {
         let land = next.land.rect, free = map.bounds.inset(by: map.layoutMargins)
         let length = min(land.height, land.width * free.height / max(free.width, 1))
         let part = MKMapRect(x: land.minX, y: land.midY - length / 2, width: land.width, height: length)
-        show(part, on: map, air: 0, isAnimated: !isFirst)
+        show(part, on: map, air: .zero, isAnimated: !isFirst)
     }
 
     private func cover(_ map: TrailMapView) {
         map.layoutMargins = UIEdgeInsets(top: page.covered.top, left: 0, bottom: page.covered.bottom, right: 0)
     }
 
-    private func show(_ rect: MKMapRect, on map: TrailMapView, air: CGFloat, isAnimated: Bool) {
-        map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: air, left: air, bottom: air, right: air),
-                              animated: isAnimated && !UIAccessibility.isReduceMotionEnabled)
+    private func show(_ rect: MKMapRect, on map: TrailMapView, air: UIEdgeInsets, isAnimated: Bool) {
+        map.setVisibleMapRect(rect, edgePadding: air, animated: isAnimated && !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: Drawing
@@ -194,7 +193,8 @@ final class TrailMapKeeper: NSObject {
         let dot = Spot(trail.start.coordinate)
         map.addAnnotation(dot)
         self.dot = dot
-        show(trail.box.rect, on: map, air: 36, isAnimated: true)
+        // At the top as much as the buttons at the right reach down.
+        show(trail.box.rect, on: map, air: UIEdgeInsets(top: 50, left: 36, bottom: 32, right: 36), isAnimated: true)
     }
 
     /// The others step back while one is looked at.

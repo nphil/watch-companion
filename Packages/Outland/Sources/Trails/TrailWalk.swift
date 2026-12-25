@@ -32,6 +32,16 @@ public struct TrailWalk: Hashable, Sendable {
     }
 }
 
+extension Trail {
+    /// How people walk it: from its lower end, where one can begin at both. Else a trail that begins on a ridge road
+    /// would seem to have no climb at all. `profile` goes from its start to its end.
+    public func usualWalk(_ profile: TrailProfile) -> TrailWalk {
+        guard canStartAtEnd, !isLoop, let start = profile.heights.first, let end = profile.heights.last else { return TrailWalk() }
+        // A few metres do not make one of them the lower one.
+        return TrailWalk(isReversed: start.metres > end.metres + 15)
+    }
+}
+
 extension Route.Waypoint.Kind {
     var isTurn: Bool {
         switch self {

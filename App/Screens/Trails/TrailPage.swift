@@ -30,7 +30,7 @@ struct TrailPage: View {
                     if let sunset { Row("sunset", "Sunset", sunset) }
                 }
                 .padding(.top, 18)
-                TrailCredits(isWhole: true)
+                TrailCredits()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
