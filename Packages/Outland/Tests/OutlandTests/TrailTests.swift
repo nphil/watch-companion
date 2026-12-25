@@ -138,6 +138,14 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         #expect(try only([[[300, 0], [5000, 0]], ring([0, 0], 300)], likesLoops: true).isLoop)
     }
 
+    @Test func aLassoIsALoop() throws {
+        // One piece: it begins at the fork, goes around, comes by the fork again and goes on.
+        let around = ring([0, 0], 300) + [[500, 0], [700, 0]], walk = try only([around])
+        #expect(walk.isLoop && walk.line.first == [700, 0] && walk.line.last == [700, 0])
+        #expect(abs(walk.line.length - (800 + 2 * .pi * 300)) < 5)
+        #expect(try only([around.reversed()]).isLoop)
+    }
+
     @Test func aShortCutDoesNotShortenALoop() throws {
         let walk = try only([ring([0, 0], 300), [[0, 300], [0, -300]]])
         #expect(walk.isLoop && abs(walk.line.length - 2 * .pi * 300) < 5)
@@ -164,54 +172,8 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
     }
 }
 
-/// Searching a made-up country around 45 north, 10 east.
+/// Searching a made-up country.
 @Suite struct TrailFinderTests {
-    private struct Way {
-        var values: [String: String]
-        /// Metres to the east and the north.
-        var line: [(Double, Double)]
-        var layer = "transportation_name"
-    }
-
-    private func path(_ name: String, _ line: [(Double, Double)], _ more: [String: String] = [:]) -> Way {
-        Way(values: ["class": "path", "subclass": "path", "name": name].merging(more) { $1 }, line: line)
-    }
-
-    /// A way without a name.
-    private func way(_ kind: String, _ line: [(Double, Double)]) -> Way { Way(values: ["class": kind], line: line, layer: "transportation") }
-
-    /// Every tile shows whole lines, as far as they touch it; the finder has to cut them.
-    private func country(_ ways: [Way], parking: (Double, Double)? = nil, height: (@Sendable (Point) -> Double)? = nil) -> PretendMaps {
-        let lines = ways.map { way in (way.values, way.line.map { place($0.0, $0.1).point / OpenMap.edge }, way.layer) }
-        let parking = parking.map { place($0.0, $0.1).point / OpenMap.edge }
-        return PretendMaps(map: { tile in
-            let corner = Point(Double(tile.x), Double(tile.y))
-            var empty = MadeUpTile().place("place", ["class": "hamlet", "name": "Nowhere"], [2100, 2000])
-            if let parking, all(parking .>= corner), all(parking .< corner + 1) {
-                let at = (parking - corner) * 4096
-                empty = empty.place("poi", ["class": "parking"], [Int(at.x), Int(at.y)])
-            }
-            return lines.reduce(empty) { made, way in
-                let parts = zip(way.1, way.1.dropFirst()).filter { from, to in
-                    all(pointwiseMax(from, to) .>= corner - 0.02) && all(pointwiseMin(from, to) .<= corner + 1.02)
-                }
-                return parts.reduce(made) { made, part in
-                    // Within what a tile may hold, whatever the length of the segment.
-                    let pieces = cut([part.0, part.1], into: Rectangle(z: 14, x: tile.x - 1, y: tile.y - 1, width: 3, height: 3), edge: 1)
-                    return pieces.reduce(made) { made, piece in
-                        let own = Point(Double(tile.x - 1 + piece.tile % 3), Double(tile.y - 1 + piece.tile / 3)) - corner
-                        return piece.pieces.reduce(made) { made, line in
-                            made.line(way.2, way.0, line.map {
-                                let at = (($0 + own) * 4096).rounded(.toNearestOrAwayFromZero)
-                                return [Int(at.x), Int(at.y)]
-                            })
-                        }
-                    }
-                }
-            }.bytes
-        }, height: height)
-    }
-
     private func finder(_ web: PretendMaps) -> (TrailFinder, URL) {
         let folder = URL.temporaryDirectory.appending(path: "trails-\(UUID().uuidString)", directoryHint: .isDirectory)
         return (TrailFinder(keeping: folder, over: web), folder)
@@ -231,10 +193,10 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         let web = country([
             path("Old  Mill Trail", [(-9000, 100), (-3000, 400)]), path("Old Mill Trail", [(-3000, 400), (0, 0), (8000, -500)]),
             path("Way to the bench", [(100, 100), (300, 100)]), path("Golf course path", [(0, 900), (3000, 900)]),
-            Way(values: ["class": "track", "name": "Forest Road 7"], line: [(-1000, 2000), (1500, 2000)]),
+            MadeUpWay(values: ["class": "track", "name": "Forest Road 7"], line: [(-1000, 2000), (1500, 2000)]),
             path("Lake Loop", [(500, 500), (1500, 500), (1500, 1500), (500, 1500), (500, 500)], ["route_1_network": "lwn", "route_1_name": "Lake Loop"]),
-            Way(values: ["class": "minor", "name": "Main Street", "route_1_network": "rwn", "route_1_name": "Ridge Way"], line: [(-2000, -900), (2000, -900)]),
-            Way(values: ["class": "minor", "name": "Side Street", "route_1_network": "us-state"], line: [(-2000, -1200), (2000, -1200)]),
+            MadeUpWay(values: ["class": "minor", "name": "Main Street", "route_1_network": "rwn", "route_1_name": "Ridge Way"], line: [(-2000, -900), (2000, -900)]),
+            MadeUpWay(values: ["class": "minor", "name": "Side Street", "route_1_network": "us-state"], line: [(-2000, -1200), (2000, -1200)]),
         ])
         let (finder, folder) = finder(web)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -268,7 +230,7 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
     @Test func beginsWhereOneArrives() async throws {
         let trail = path("Up the Hill", [(-2000, 0), (2000, 0)]), region = TrailRegion(around: place(0, 0), metres: 1500)
         /// How far to the east it starts, to 10 m, and whether it could start at its end.
-        func start(_ ways: [Way], parking: (Double, Double)? = nil) async throws -> [Int] {
+        func start(_ ways: [MadeUpWay], parking: (Double, Double)? = nil) async throws -> [Int] {
             let (finder, folder) = finder(country(ways, parking: parking))
             defer { try? FileManager.default.removeItem(at: folder) }
             let first = try #require(try await search(finder, region).first)
@@ -285,7 +247,7 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         #expect(try await start([ring], parking: (930, 0)) == [900, 0])
         #expect(try await start([trail, west, way("trunk", [(2050, -500), (2050, 500)])]) == [2000, 1])
         // A dirt road begins at the paved one.
-        #expect(try await start([Way(values: ["class": "track", "name": "Mill Road"], line: trail.line), east]) == [2000, 0])
+        #expect(try await start([MadeUpWay(values: ["class": "track", "name": "Mill Road"], line: trail.line), east]) == [2000, 0])
     }
 
     @Test func aTrailIsTheSameFromEverywhere() async throws {
@@ -307,8 +269,8 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         let line = [(-1500.0, 0.0), (0.0, 200.0), (1500.0, 0.0)]
         let (finder, folder) = finder(country([
             path("Sam's Ridge Trail", line, ["route_1_network": "lwn", "route_1_name": "Sams Ridge Trail"]),
-            Way(values: ["class": "track", "name": "Mill Fire Road", "route_1_network": "rwn", "route_1_name": "Mill Road"], line: line.map { ($0.0, $0.1 - 900) }),
-            Way(values: ["class": "track", "name": "White Oak Road", "route_1_network": "lwn", "route_1_name": "Whiteoak Road"], line: line.map { ($0.0, $0.1 + 900) }),
+            MadeUpWay(values: ["class": "track", "name": "Mill Fire Road", "route_1_network": "rwn", "route_1_name": "Mill Road"], line: line.map { ($0.0, $0.1 - 900) }),
+            MadeUpWay(values: ["class": "track", "name": "White Oak Road", "route_1_network": "lwn", "route_1_name": "Whiteoak Road"], line: line.map { ($0.0, $0.1 + 900) }),
             // Next to each other, but two; and two routes on one path.
             path("Mill Trail", line.map { ($0.0, $0.1 - 1000) }), path("Other Way", line.map { ($0.0, $0.1 + 500) }, ["route_1_network": "lwn", "route_1_name": "High Route"]),
         ]))

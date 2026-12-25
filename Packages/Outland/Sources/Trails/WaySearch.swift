@@ -208,8 +208,11 @@ struct WaySearch {
 
     /// The straight line when there is no way, unless one of the tiles is missing that may show one.
     func leg(_ start: MapPlace, _ end: MapPlace) throws -> Leg {
-        if best.parts.isEmpty, let trouble { throw trouble }
-        let parts = best.parts.isEmpty ? [Part(line: [from, to], isStraight: true)] : best.parts
+        guard !best.parts.isEmpty else {
+            if let trouble { throw trouble }
+            return Leg(line: [start, end], straight: [[start, end]])
+        }
+        let parts = best.parts
         var line = [start], last = from
         for point in parts.flatMap(\.line) where (point - last).length > 0.1 && (point - to).length > 0.1 {
             line.append(MapPlace(point))

@@ -45,6 +45,7 @@ actor WayFinder {
     }
 
     func way(from start: MapPlace, to end: MapPlace, avoiding walked: Walked) async throws -> Leg {
+        guard start != end else { return Leg(line: [start, end]) }
         guard [start, end].distances()[1] <= Self.farthest else { throw AreaError.tooLarge }
         let from = start.point, to = end.point, hops = max(1, Int((to - from).length / OpenMap.edge * 2))
         var search = WaySearch(from, to, walked)
