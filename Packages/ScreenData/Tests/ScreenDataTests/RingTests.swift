@@ -98,7 +98,7 @@ struct MotionTests {
 
     @Test func theEndGivesLessAndLess() {
         #expect(Glide.rubber(10) < 6)
-        #expect(Glide.rubber(5000) < 260)
+        #expect(Glide.rubber(5000) < 90)
         #expect(Glide.rubber(-100) == -Glide.rubber(100))
     }
 }

@@ -13,6 +13,8 @@ struct RingView: View {
     @State private var grown = 1.0
     @State private var saidDaylight = false
     @State private var finger: Finger?
+    /// False again also when the system takes the finger away, which ends no drag.
+    @GestureState private var isTouched = false
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     private struct Finger {
@@ -49,6 +51,11 @@ struct RingView: View {
             withAnimation(.settle) { grown = 1 }
         }
         .onChange(of: isStill, initial: true) { time.isStill = isStill }
+        .onChange(of: isTouched) {
+            guard !isTouched, finger != nil else { return }
+            finger = nil
+            time.release(velocity: 0)
+        }
         .sensoryFeedback(.selection, trigger: model.measure)
         .task(id: saidDaylight) {
             guard saidDaylight, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
@@ -60,6 +67,7 @@ struct RingView: View {
 
     private var turning: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .updating($isTouched) { _, state, _ in state = true }
             .onChanged { value in
                 let angle = angle(value.location)
                 guard var finger else {

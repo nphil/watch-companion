@@ -17,10 +17,9 @@ final class RingTime {
     private(set) var shown = 0.0
     /// The moment to tell about: five minutes apart, or exactly the newest reading.
     private(set) var told = 0.0
-    /// Changes when a piece of the ring has to show another day.
-    private(set) var step = 0
-    /// `shown` when the step last changed: all that pieces need, without following every frame.
-    @ObservationIgnored private(set) var stepStart = 0.0
+    /// `shown` when a piece of the ring last had to show another day: all that pieces need, without following every frame.
+    private(set) var turned = 0.0
+    @ObservationIgnored private var step = 0
     private(set) var range = 0.0...0.0
     private(set) var isResting = true
 
@@ -38,15 +37,22 @@ final class RingTime {
 
     init(clock: any FrameClock) { self.clock = clock }
 
-    /// The first readings, or newer ones: from the newest it moves on to the new newest, elsewhere it stays.
+    /// The first readings, or newer ones: from the newest, or on its way there, it moves on to the new newest. Elsewhere it
+    /// stays, and under a finger, which finds its end by itself.
     func set(_ new: ClosedRange<Double>, jumps: Bool) {
-        let wasLive = isLive
         guard new != range else { return }
+        let follows = glide.map { $0.target >= range.upperBound } ?? (isResting && isLive)
         range = new
         if isResting { isByHand = false }
-        if jumps || new.upperBound - shown > 7 * 1440 && wasLive { place(new.upperBound) }
-        else if wasLive && isResting { move(to: new.upperBound) }
-        else if shown > new.upperBound || shown < new.lowerBound { place(min(max(shown, new.lowerBound), new.upperBound)) }
+        if jumps || follows && new.upperBound - shown > 7 * 1440 {
+            stop()
+            place(new.upperBound)
+            isResting = true
+        } else if follows {
+            move(to: new.upperBound)
+        } else if isResting, shown > new.upperBound || shown < new.lowerBound {
+            place(min(max(shown, new.lowerBound), new.upperBound))
+        }
     }
 
     // MARK: The finger
@@ -127,10 +133,7 @@ final class RingTime {
             : max((minute / RingTime.telling).rounded(.down) * RingTime.telling, range.lowerBound)
         if now != told { told = now }
         let new = RingLayout.step(shown: minute)
-        if new != step {
-            stepStart = minute
-            step = new
-        }
+        if new != step { (step, turned) = (new, minute) }
     }
 
     private static let telling = 5.0

@@ -37,8 +37,8 @@ public struct Glide: Equatable, Sendable {
         return time > 1 / rate && left < 0.15 && abs(place(at: time + 0.008) - place(at: time)) < 0.05
     }
 
-    /// Past the end the ring gives less and less.
-    public static func rubber(_ over: Double, span: Double = 260) -> Double {
+    /// Past the end the ring gives less and less, an hour and a half at the most.
+    public static func rubber(_ over: Double, span: Double = 90) -> Double {
         (1 - 1 / (abs(over) * 0.55 / span + 1)) * span * (over < 0 ? -1 : 1)
     }
 }

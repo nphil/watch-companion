@@ -11,13 +11,14 @@ struct RingDisc: View {
     var grown: Double
 
     var body: some View {
-        // Read here, so that a new day behind the window draws its piece, and a turn draws nothing.
-        let _ = time.step
+        // A new day behind the window draws its piece, and a turn draws nothing. As a value of its own: read inside, SwiftUI
+        // finds nothing new in there and keeps the day before (2026-12-25, yesterday's afternoon stood ahead of now).
+        let turned = time.turned
         Turning(time: time) {
             ZStack {
                 ForEach(0..<RingLayout.pieces, id: \.self) { i in
                     PieceView(
-                        piece: ring.piece(i, day: RingLayout.day(ofPiece: i, shown: time.stepStart), measure: measure),
+                        piece: ring.piece(i, day: RingLayout.day(ofPiece: i, shown: turned), measure: measure),
                         color: measure.color, layout: layout, grown: grown)
                         .rotationEffect(.radians((Double(i) + 0.5) / Double(RingLayout.pieces) * 2 * .pi))
                 }
@@ -168,9 +169,8 @@ struct RingSigns: View {
     var layout: RingLayout
 
     var body: some View {
-        let _ = time.step
         ZStack {
-            ForEach(ring.signs(near: time.stepStart), id: \.start) { SignView(time: time, layout: layout, sign: $0) }
+            ForEach(ring.signs(near: time.turned), id: \.start) { SignView(time: time, layout: layout, sign: $0) }
         }
     }
 }

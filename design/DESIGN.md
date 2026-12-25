@@ -69,7 +69,7 @@ Size `S = min(width - 24, 0.48 x height)`, so 378 at 402x874 and 320 at 375x667.
 |---|---|
 | Drag anywhere on the ring | The ring follows the finger's angle one to one. Dragging clockwise goes back in time. |
 | Let go while moving | It keeps turning and slows down with a 325 ms time constant, coming to rest on a 5 minute step. |
-| Past now, or past the first data | Rubber band, then back. Within 25 minutes of now it settles on now. |
+| Past now, or past the first data | Rubber band of an hour and a half at the most, then back, also when a call or a swipe takes the finger away. Within 25 minutes of now it settles on now. |
 | Touch while it turns | It stops under the finger. |
 | Tap a bar or a band | That moment glides to the mark, and the line under the time says what it is. This is how the ring explains itself: there is no legend. |
 | Tap the gold line | The same, and the line says "Daylight" for 2 seconds. |
