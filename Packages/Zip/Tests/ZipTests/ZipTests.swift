@@ -63,6 +63,30 @@ struct ZipTests {
         #expect(throws: ZipError.damaged) { try zip.data(of: zip.entries[0], limit: .max) }
     }
 
+    @Test func aPlaceBeyondAnyFileIsDamageAndNoCrash() throws {
+        var bytes = PretendZip.archive([.init("one", Array("abc".utf8))], isZip64: true)
+        // The ZIP64 record before the locator (20 bytes) and the end record (22).
+        let record = bytes.count - 22 - 20 - 56
+        func put(_ value: Int, at: Int) {
+            for i in 0..<8 { bytes[at + i] = UInt8(truncatingIfNeeded: value >> (8 * i)) }
+        }
+        // The file's place is the last thing in the list; the list's own place one less than it is, so that every
+        // place is moved on by one.
+        put(.max, at: record - 8)
+        put(record - (46 + 3 + 28) - 1, at: record + 48)
+        let zip = try open(bytes)
+        #expect(throws: ZipError.damaged) { try zip.data(of: zip.entries[0], limit: 10) }
+    }
+
+    @Test func aListTooLargeToBeRealIsRefused() throws {
+        let length = 33 << 20
+        var bytes = [UInt8](repeating: 0, count: length)
+        bytes += [0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0, 1, 0, 1, 0]
+        bytes += (0..<4).map { UInt8(truncatingIfNeeded: length >> (8 * $0)) }
+        bytes += [0, 0, 0, 0, 0, 0]
+        #expect(throws: ZipError.damaged) { try open(bytes) }
+    }
+
     @Test func whatIsWrittenIsReadAgain() throws {
         let url = folder.appending(path: "written.zip")
         var writer = try ZipWriter(url)

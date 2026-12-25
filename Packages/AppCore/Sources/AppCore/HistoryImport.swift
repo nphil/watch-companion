@@ -8,7 +8,7 @@ import Zip
 public enum HistoryImport {
     /// How far an import is, and what it has brought so far.
     public struct Progress: Equatable, Sendable {
-        /// Of the export, by the size of its parts: 0 to 1.
+        /// Of the work, 0 to 1: the export by the size of its parts, then the names.
         public var share = 0.0
         /// What the store holds now that it did not before.
         public var activities = 0
@@ -28,6 +28,8 @@ public enum HistoryImport {
     /// This many recordings, or this many bytes of them, are stored at a time: what is held in memory.
     static let batchCount = 50
     static let batchBytes = 8 << 20
+    /// The end of the progress is for the names, which are given when everything is in.
+    private static let namesShare = 0.02
 
     /// Reads what is at `url` into `store`. Cancelling the task stops it between two recordings and leaves the store
     /// whole; the same export given again goes quickly over what is there. `scratch` is a folder of the import's own,
@@ -61,7 +63,7 @@ public enum HistoryImport {
         }
 
         try reader.walk(url, scratch: scratch) { find, share in
-            report.share = share
+            report.share = share * (1 - namesShare)
             switch find {
             case .recording(let recording):
                 report.found += 1
@@ -74,7 +76,10 @@ public enum HistoryImport {
             }
         }
         try keep()
-        try give(names, to: store)
+        try give(names, to: store) { share in
+            report.share = 1 - namesShare * (1 - share)
+            progress(report)
+        }
         report.share = 1
         progress(report)
         return report
@@ -93,13 +98,14 @@ public enum HistoryImport {
 
     /// Gives activities the names they had. An activity begins within two seconds of when the export says; a name
     /// typed here stays.
-    private static func give(_ names: [Int: String], to store: WatchStore) throws {
-        for (start, name) in names {
+    private static func give(_ names: [Int: String], to store: WatchStore, progress: (Double) -> Void) throws {
+        for (number, (start, name)) in names.enumerated() {
             try Task.checkCancellation()
+            if number % 25 == 0 { progress(Double(number) / Double(names.count)) }
             for off in [0, -1, 1, -2, 2] {
                 let id = "act-\(start + off)"
                 guard let activity = try store.activity(id: id) else { continue }
-                if activity.name != name, try store.recording(ofActivity: id)?.sessions.first?.name == activity.name {
+                if activity.name != name, try store.hasOwnName(activity: id) {
                     try store.rename(activity: id, to: name)
                 }
                 break

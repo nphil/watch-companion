@@ -3,6 +3,7 @@ import Foundation
 import GarminFiles
 import GarminHistory
 import PretendZip
+import Synchronization
 import Testing
 import WatchData
 import WatchStore
@@ -69,6 +70,28 @@ struct GarminHistoryTests {
         try store.rename(activity: "act-\(Self.morning)", to: "Mine")
         _ = try await take(url)
         #expect(try store.activity(id: "act-\(Self.morning)")?.name == "Mine")
+    }
+
+    @Test func namesNeedNoRecordingAndTheBarIsNotFullWhileTheyAreGiven() async throws {
+        _ = try await take(export(Self.parts()))
+        for file in try store.fileURLs() { try FileManager.default.removeItem(at: file) }
+        let names = PretendExport.names((0..<60).map { (Self.morning + $0 * 86_400, "Theirs \($0)", "running") })
+        let seen = Mutex<[Double]>([])
+        _ = try await take(export([], names: names)) { progress in seen.withLock { $0.append(progress.share) } }
+        #expect(try store.activity(id: "act-\(Self.morning)")?.name == "Theirs 0")
+        let shares = seen.withLock { $0 }
+        #expect(shares.count > 2 && shares == shares.sorted())
+        #expect(shares.last == 1 && shares.dropLast().allSatisfy { $0 < 1 })
+    }
+
+    @Test func anInnerArchiveThatWouldFillThePhoneIsNotUnpacked() async throws {
+        let url = try export(Self.parts())
+        let error = await #expect(throws: CocoaError.self) {
+            try await HistoryImport.run(url, reader: GarminHistory(reserve: .max), store: store, defaultUTCOffset: 0,
+                                        scratch: folder.appending(path: "scratch"))
+        }
+        #expect(error?.code == .fileWriteOutOfSpace)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "scratch").path))
     }
 
     @Test func aDamagedPartLosesOnlyItself() async throws {

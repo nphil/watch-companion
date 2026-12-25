@@ -231,7 +231,7 @@ struct ActivitiesView: View {
 
     @ViewBuilder
     private func earlier(_ rows: [ActivityRow]) -> some View {
-        let rest = rows.lazy.filter { $0.id != hero?.row.id }.prefix(10)
+        let rest: [ActivityRow] = Array(rows.lazy.filter { $0.id != hero?.row.id }.prefix(10))
         if !rest.isEmpty {
             SectionTitle("Earlier")
             ForEach(rest) { row in

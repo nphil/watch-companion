@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Has to be in place before the launch ends.
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
         LinkModel.shared.launch()
+        HistoryModel.shared.clearLeftovers()
         // Teaches Siri the names of the faces.
         Phrases.updateAppShortcutParameters()
         return true

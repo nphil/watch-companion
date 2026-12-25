@@ -32,8 +32,8 @@ public struct ZipReader: Sendable {
     /// How far what the archive says about places is off, for one with something before its start.
     private let shift: Int
 
-    /// Larger lists are not real.
-    private static let directoryLimit = 256 << 20
+    /// Larger lists are not real: this one holds some 500,000 files.
+    private static let directoryLimit = 32 << 20
     static let chunk = 256 << 10
 
     public init(contentsOf url: URL) throws {
@@ -109,10 +109,13 @@ public struct ZipReader: Sendable {
     }
 
     private func body(of entry: ZipEntry) throws -> FileSlice {
-        let header = try source.bytes(at: entry.header + shift, count: 30)
+        // The archive may name any place at all: nothing is added to it before it is known to be in the file.
+        let (place, isOver) = entry.header.addingReportingOverflow(shift)
+        guard !isOver, place >= 0, place <= source.count else { throw ZipError.damaged }
+        let header = try source.bytes(at: place, count: 30)
         guard Self.number(header, 0, 4) == 0x0403_4B50 else { throw ZipError.damaged }
         let extra = Self.number(header, 26, 2) + Self.number(header, 28, 2)
-        return try source.slice(at: entry.header + shift + 30 + extra, count: entry.packed)
+        return try source.slice(at: place + 30 + extra, count: entry.packed)
     }
 
     /// Hands the file on piece by piece until `take` has enough. `checked`: it must be as long and have the checksum
