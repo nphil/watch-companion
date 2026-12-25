@@ -28,7 +28,7 @@ enum SampleFaces {
         try? FileManager.default.removeItem(at: folder)
         let shelf = FaceShelf(folder: folder, builtIn: FacesModel.builtIn)
         let model = FacesModel(shelf: shelf, web: NoWeb()) { _, _ in }
-        let watch = SampleFaceWatch(isSlow: Show.asked.page == "facesending")
+        let watch = SampleFaceWatch(isSlow: Show.asked.page == "facesending", takesFaces: Show.asked.page != "facefirst")
         // `facehome.1` is the home with nothing marked.
         let isUnmarked = Show.asked.page == "facehome" && Show.asked.value == 1
         model.take(home: isUnmarked ? [] : home)
@@ -59,10 +59,13 @@ private final class SampleFaceWatch: FaceHands {
     private var face = "dial.1"
     /// It never says that it shows a face: for the picture of one on its way.
     private let isSlow: Bool
+    /// False until its owner picked the app's watch face on it.
+    private let takesFaces: Bool
 
-    init(isSlow: Bool) { self.isSlow = isSlow }
+    init(isSlow: Bool, takesFaces: Bool) { (self.isSlow, self.takesFaces) = (isSlow, takesFaces) }
 
     func tellApp(id: String, _ options: [String: String]) async -> Bool {
+        guard takesFaces else { return false }
         try? await Task.sleep(for: .seconds(0.6))
         options["face"].map(take)
         return true

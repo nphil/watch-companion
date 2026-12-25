@@ -145,24 +145,37 @@ private struct FaceZones: View {
     }
 
     private func button(_ zone: FaceZone) -> some View {
-        let pixel: CGFloat = glass / CGFloat(FacePicture.size)
-        let width: CGFloat = zone.w * pixel, height: CGFloat = zone.h * pixel
+        let pixel: CGFloat = glass / CGFloat(FacePicture.size), isRound: Bool = zone.round == true, isChosen: Bool = zone.slot == chosen
+        let width: CGFloat = (isRound ? Self.ring : zone.w) * pixel, height: CGFloat = (isRound ? Self.ring : zone.h) * pixel
         let middle = CGPoint(x: (zone.x + zone.w / 2) * pixel, y: (zone.y + zone.h / 2) * pixel)
         return Button { choose(zone.slot) } label: {
-            outline(isRound: zone.round == true, isChosen: zone.slot == chosen)
-                .frame(width: width, height: height)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
+            Group {
+                if isRound { ring(isChosen, pixel) } else { outline(isChosen) }
+            }
+            .animation(.settle, value: isChosen)
+            .frame(width: width, height: height)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(PressStyle())
         .position(middle)
     }
 
-    private func outline(isRound: Bool, isChosen: Bool) -> some View {
-        let shape: AnyShape = isRound ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: 12, style: .continuous))
-        return shape.stroke(Color.accent.opacity(isChosen ? 1 : 0.55), lineWidth: isChosen ? 2.5 : 1.5)
-            .animation(.settle, value: isChosen)
+    private func outline(_ isChosen: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(Color.accent.opacity(isChosen ? 1 : 0.55), lineWidth: isChosen ? 2.5 : 1.5)
     }
+
+    /// The watch's own ring around its round window takes the accent, or there would be two. It lies on the dark glass,
+    /// whatever the face's ground is.
+    private func ring(_ isChosen: Bool, _ pixel: CGFloat) -> some View {
+        Circle().stroke(Color(0x0B0D0F, 0x0B0D0F), lineWidth: 5.4 * pixel)
+            .overlay { Circle().stroke(Color.accent.opacity(isChosen ? 1 : 0.75), lineWidth: (isChosen ? 3.4 : 2) * pixel) }
+            .environment(\.colorScheme, .dark)
+    }
+
+    /// Its width in pixels of the display, from the middle of one side to the middle of the other.
+    private static let ring: CGFloat = 72.8
 }
 
 /// Black or white, as the face itself is.
