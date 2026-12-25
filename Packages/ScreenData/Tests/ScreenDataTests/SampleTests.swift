@@ -70,10 +70,10 @@ struct SampleTests {
 
     @Test func sleepAndActivities() throws {
         let sample = try Self.sample(.normal), pages = sample.pages
-        let ring = try pages.ring(around: nil, keeping: Ring(), isNew: false)
-        let sleep = try pages.sleep(upTo: Self.day, ring: ring)
-        #expect(sleep.days.count == 7 && sleep.days.allSatisfy { $0.night != nil } && sleep.usual != nil)
-        #expect(sleep.days.last?.night?.heart(at: Self.midnight + 100) != nil)
+        let history = try pages.sleepHistory()
+        let sleep = try pages.sleep(on: Self.day, history: history, isNewest: true) { Ring() }
+        #expect((Self.day - 6...Self.day).allSatisfy { history.days[$0]?.night != nil } && sleep.usual != nil)
+        #expect(sleep.night?.value(.heart, at: Self.midnight + 100) != nil)
 
         let rows = try pages.activities(limit: 50)
         #expect(rows.count == 8 && rows.first?.name == "Walnut Creek loop" && rows.first?.day == Self.day)

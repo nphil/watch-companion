@@ -110,6 +110,7 @@ struct Writer {
 
         if let sleep = report.sleep { try addSleep(sleep, offset: offset) }
         if let metrics = report.metrics { try addTraining(metrics, offset: offset) }
+        if let needs = report.metrics?.sleepNeed { try addSleepNeed(needs) }
         // New samples and HRV values may change what is known about nights that came earlier.
         let times = samples.values.flatMap(\.keys) + workoutHours.flatMap { [$0 * 3600, $0 * 3600 + 3599] }
         if let low = times.min(), let high = times.max() { try refreshNights(from: low, to: high) }
@@ -405,10 +406,10 @@ struct Writer {
 
     private mutating func addSleep(_ sleep: Sleep, offset: Int) throws {
         func seconds(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
-        if let start = sleep.start.map(seconds), let end = sleep.end.map(seconds), end > start, end - start <= 86400,
-           !sleep.stages.isEmpty || sleep.score?.overall != nil {
+        if let start = sleep.start.map(seconds), let end = sleep.end.map(seconds), end > start, end - start <= 86400 {
             var night = Night(id: "night-\(start)", isNap: false, start: start, end: end, utcOffset: offset)
             night.score = sleep.score?.overall
+            night.parts = sleep.score
             night.stages = sleep.stages.filter { $0.level != .unmeasurable }.map {
                 Night.Stage(start: seconds($0.start), end: seconds($0.end), level: $0.level.rawValue)
             }
@@ -435,6 +436,7 @@ struct Writer {
             old = stored
             night.id = stored.id
             night.score = night.score ?? stored.score
+            night.parts = night.parts ?? stored.parts
             if night.stages.isEmpty { night.stages = stored.stages }
             night.awakenings = night.awakenings ?? stored.awakenings
             night.restlessMoments = night.restlessMoments ?? stored.restlessMoments

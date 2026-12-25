@@ -17,7 +17,7 @@ public struct SleepStage: Equatable, Sendable {
 }
 
 /// The night's score and its parts, each 0 to 100.
-public struct SleepScore: Equatable, Sendable {
+public struct SleepScore: Equatable, Sendable, Codable {
     public var overall: Int?
     public var quality: Int?
     public var duration: Int?

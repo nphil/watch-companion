@@ -1,44 +1,76 @@
 import ScreenData
 import SwiftUI
 
-/// One night and the week it stands in. Everything follows the chosen night.
+/// One night, then what a person asks next about it. Everything follows the chosen night.
 struct SleepView: View {
     var book: Book
     /// The day the first shown night ended on.
     var day: Int
 
+    @State private var history = SleepHistory.empty
+    /// How often the history was read: the cue to read the night again.
+    @State private var reads = 0
     @State private var page: SleepPage?
     @State private var chosen: Int?
+    /// The week on show, counted back from the one that ends today.
+    @State private var week: Int?
     /// The moment under the finger.
     @State private var held: Double?
     @State private var clicks = Clicks.night
     @State private var touches = 0
+    @State private var isPicking = false
+
+    private struct Request: Equatable {
+        var day: Int?
+        var reads: Int
+    }
 
     var body: some View {
-        ScrollView {
-            if let page, let day = page.days.first(where: { $0.day == chosen }) {
-                VStack(spacing: 0) {
-                    head(day)
-                    if let night = day.night {
-                        chart(night)
-                        stages(night, page.usual)
-                    }
-                    SectionTitle("Last 7 nights")
-                    WeekOfNights(days: page.days, words: book.words, chosen: $chosen)
-                    if let night = day.night { vitals(night) }
-                }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+        ScrollViewReader { reader in
+            ScrollView {
+                if let page { content(page).padding(.horizontal, 16).padding(.bottom, 24) }
             }
+            .task(id: page != nil) { show(reader) }
         }
         .fadesUnderBar()
         .background(Color.ground)
         .navigationTitle("Sleep").navigationBarTitleDisplayMode(.inline)
         .task(id: book.edition) { await load() }
-        .settles("sleep", when: page != nil)
+        .task(id: Request(day: chosen, reads: reads)) { await loadNight() }
+        .settles("sleep", "sleepnap", "sleepscore", "sleepstrips", "sleephrv", "sleepregular", "sleepmonth",
+                 when: page != nil)
         .sensoryFeedback(.selection, trigger: chosen) { old, _ in old != nil }
+        .sheet(isPresented: $isPicking) { picker }
         .task(id: touches) {
             guard touches > 0, (try? await Task.sleep(for: .seconds(1.8))) != nil else { return }
             held = nil
+        }
+    }
+
+    private func content(_ page: SleepPage) -> some View {
+        VStack(spacing: 0) {
+            head(page)
+            if let night = page.night {
+                chart(night)
+                stages(night, page.usual)
+            }
+            SleepNaps(naps: page.naps, words: book.words)
+            SleepWeeks(history: history, today: book.today, words: book.words, week: $week, chosen: $chosen,
+                       pick: { isPicking = true })
+            SleepNeedSection(page: page, words: book.words)
+            if let night = page.night {
+                SleepScoreSection(night: night).id("score")
+                SleepThrough(night: night, words: book.words, held: held, move: { hold($0, in: night) },
+                             end: { held = nil }, tap: { tap($0, in: night) })
+                    .id("strips")
+            }
+            if let variability = page.variability {
+                SleepVariabilitySection(variability: variability, day: page.day, today: book.today, words: book.words)
+                    .id("hrv")
+            }
+            if let regularity = SleepRegularity(history, upTo: page.day) {
+                SleepRegularitySection(regularity: regularity, today: book.today, words: book.words).id("regular")
+            }
         }
     }
 
@@ -60,27 +92,66 @@ struct SleepView: View {
         }
     }
 
-    private func load() async {
-        let day = min(day, book.today)
-        page = await book.read { try $0.sleep(upTo: day, ring: $0.ring(around: Double(day) * 1440, keeping: Ring(), isNew: true)) }
-        if chosen == nil { chosen = day }
-        if Show.asked.page == "sleep", let value = Show.asked.value {
-            held = page?.days.first { $0.day == chosen }?.night.map { $0.slept.start + value }
-        }
+    private func tap(_ minute: Double, in night: SleepNight) {
+        held = minute
+        touches += 1
     }
 
-    private func head(_ day: SleepPage.Day) -> some View {
-        let words = book.words
-        var title = "Not worn", line = day.notWorn.map { "\(words.time($0.lowerBound)) to \(words.time($0.upperBound))" } ?? ""
-        if let night = day.night {
-            title = words.length(night.slept.asleep)
-            line = night.slept.score.map { "Score \($0)" } ?? words.dated(day.day, today: book.today)
-            if let held, let stage = night.stage(at: held) {
-                title = stage.state
-                line = [words.time(held), night.heart(at: held).map { "\($0) bpm" }].compactMap(\.self).joined(separator: ", ")
+    private func load() async {
+        let today = book.today
+        guard let read = await book.read({ try $0.sleepHistory() }) else { return }
+        history = read
+        if chosen == nil {
+            let asked = Show.asked.page == "sleepnap" ? 1 : 0
+            chosen = min(day, today) - asked
+            week = max(today - min(day, today), 0) / 7
+        }
+        reads += 1
+    }
+
+    private func loadNight() async {
+        guard let day = chosen, reads > 0 else { return }
+        let history = history, isNewest = day == book.today
+        let read = await book.read { pages in
+            try pages.sleep(on: day, history: history, isNewest: isNewest) {
+                try pages.ring(around: Double(day) * 1440, keeping: Ring(), isNew: true)
             }
-        } else if day.notWorn == nil {
-            (title, line) = (words.dated(day.day, today: book.today), "")
+        }
+        guard !Task.isCancelled else { return }
+        if page?.day != day { held = nil }
+        page = read
+    }
+
+    /// For the pictures: the finger held, a part of the page, the month.
+    private func show(_ reader: ScrollViewProxy) {
+        guard let name = Show.asked.page, let night = page?.night else { return }
+        if let value = Show.asked.value { held = night.slept.start + value }
+        let part: String? = switch name {
+        case "sleepscore": "score"
+        case "sleepstrips": "strips"
+        case "sleephrv": "hrv"
+        case "sleepregular": "regular"
+        default: nil
+        }
+        if let part { reader.scrollTo(part, anchor: .top) }
+        if name == "sleepmonth" { isPicking = true }
+    }
+
+    private func head(_ page: SleepPage) -> some View {
+        let words = book.words
+        var title = words.dated(page.day, today: book.today), line = ""
+        if let night = page.night {
+            title = words.length(night.slept.asleep)
+            let date = page.day == book.today ? nil : words.dated(page.day, today: book.today)
+            line = [date, night.slept.score.map { "Score \($0)" }].compactMap(\.self).joined(separator: ", ")
+            if line.isEmpty { line = words.dated(page.day, today: book.today) }
+            if let held {
+                title = night.stage(at: held)?.state ?? title
+                let heart = night.value(.heart, at: held).map { "\(words.number($0)) bpm" }
+                line = [words.time(held), heart].compactMap(\.self).joined(separator: ", ")
+            }
+        } else if let off = page.notWorn {
+            (title, line) = ("Not worn", "\(words.time(off.lowerBound)) to \(words.time(off.upperBound))")
         }
         return VStack(alignment: .leading, spacing: 4) {
             PageTitle(title).lineLimit(1).minimumScaleFactor(0.8)
@@ -100,10 +171,7 @@ struct SleepView: View {
                 NightGraph(night: slept, size: .page, held: held)
                     .contentShape(.rect)
                     .gesture(Scrub(move: { hold(minute($0.x), in: night) }, end: { held = nil }))
-                    .onTapGesture { place in
-                        held = minute(place.x)
-                        touches += 1
-                    }
+                    .onTapGesture { tap(minute($0.x), in: night) }
             }
             .frame(height: 140)
             HStack {
@@ -120,34 +188,43 @@ struct SleepView: View {
         .accessibilityLabel("Sleep").accessibilityValue("\(words.time(slept.start)) to \(words.time(slept.end))")
     }
 
+    @ViewBuilder
     private func stages(_ night: SleepNight, _ usual: [SleepStage: Double]?) -> some View {
-        VStack(spacing: 0) {
-            ForEach([SleepStage.deep, .dreaming, .light, .awake], id: \.self) { stage in
-                StageRow(stage: stage, minutes: night.slept.minutes(stage), usual: usual?[stage], words: book.words)
-            }
-            if usual != nil {
-                HStack(spacing: 8) {
-                    Capsule().fill(Color.ink).frame(width: 2, height: 14)
-                    Text("usual").font(.footnote).foregroundStyle(Color.ink3)
+        if !night.slept.stages.isEmpty {
+            VStack(spacing: 0) {
+                ForEach([SleepStage.deep, .dreaming, .light, .awake], id: \.self) { stage in
+                    StageRow(stage: stage, minutes: night.slept.minutes(stage), usual: usual?[stage], words: book.words)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing).accessibilityHidden(true)
+                if usual != nil {
+                    HStack(spacing: 8) {
+                        Capsule().fill(Color.ink).frame(width: 2, height: 14)
+                        Text("usual").font(.footnote).foregroundStyle(Color.ink3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing).accessibilityHidden(true)
+                }
             }
+            .padding(.top, 26)
         }
-        .padding(.top, 26)
     }
 
-    @ViewBuilder
-    private func vitals(_ night: SleepNight) -> some View {
-        let words = book.words
-        if night.lowestHeart != nil || night.variability != nil || night.breathing != nil || night.oxygen != nil {
-            Card {
-                if let value = night.lowestHeart { Row("heart", "Lowest heart rate", "\(value) bpm") }
-                if let value = night.variability { Row("waveform.path.ecg", "HRV", "\(value) ms") }
-                if let value = night.breathing { Row("lungs", "Breathing", "\(words.number(value, places: 1)) breaths/min") }
-                if let value = night.oxygen { Row("drop", "Blood oxygen", "\(words.number(value))%") }
-            }
-            .padding(.top, 30)
+    private var picker: some View {
+        let first = history.first ?? book.today
+        let date = Binding<Date>(
+            get: { Date(timeIntervalSince1970: Double(chosen ?? book.today) * 86400 + 43200) },
+            set: { picked in
+                let day = Int((picked.timeIntervalSince1970 / 86400).rounded(.down))
+                (chosen, week, isPicking) = (day, max(book.today - day, 0) / 7, false)
+            })
+        let range = Date(timeIntervalSince1970: Double(first) * 86400)
+            ... Date(timeIntervalSince1970: Double(book.today) * 86400 + 86399)
+        return ScrollView {
+            DatePicker("Night", selection: date, in: range, displayedComponents: .date)
+                .datePickerStyle(.graphical).tint(.accent)
+                // Days are counted without a time zone, so the calendar must count them the same way.
+                .environment(\.timeZone, .gmt)
+                .padding(16)
         }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -187,62 +264,5 @@ private struct StageRow: View {
             .frame(maxHeight: .infinity)
         }
         .animation(.settle, value: minutes)
-    }
-}
-
-/// Seven nights from bedtime to waking, side by side.
-private struct WeekOfNights: View {
-    var days: [SleepPage.Day]
-    var words: Words
-    @Binding var chosen: Int?
-
-    var body: some View {
-        // Minutes from the midnight before waking.
-        let starts = days.compactMap { day in day.night.map { $0.slept.start - Double(day.day) * 1440 } }
-        let ends = days.compactMap { day in day.night.map { $0.slept.end - Double(day.day) * 1440 } }
-        let from = min(starts.min() ?? 0, -120), to = max(ends.max() ?? 0, 480)
-        let y = { (minute: Double) in (minute - from) / (to - from) * 168 }
-        VStack(spacing: 10) {
-            ZStack(alignment: .topLeading) {
-                ForEach([0.0, 360], id: \.self) { minute in
-                    HStack(spacing: 6) {
-                        Hairline()
-                        Text(words.hour(Int(minute) / 60)).font(.system(size: 13)).foregroundStyle(Color.ink3)
-                            .frame(width: 42, alignment: .trailing)
-                    }
-                    .frame(height: 16).offset(y: y(minute) - 8)
-                }
-                HStack(spacing: 0) {
-                    ForEach(days) { day in
-                        let isChosen = day.day == chosen
-                        Button { withAnimation(.settle) { chosen = day.day } } label: {
-                            ZStack(alignment: .top) {
-                                Color.clear
-                                if let slept = day.night?.slept {
-                                    let start = slept.start - Double(day.day) * 1440, end = slept.end - Double(day.day) * 1440
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(isChosen ? SleepStage.light.color : .quiet)
-                                        .frame(maxWidth: 26).frame(height: max(y(end) - y(start), 18)).offset(y: y(start))
-                                }
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(words.weekday(day.day))
-                        .accessibilityValue(day.night.map { words.length($0.slept.asleep) } ?? (day.notWorn == nil ? "" : "Not worn"))
-                        .accessibilityAddTraits(isChosen ? .isSelected : [])
-                    }
-                }
-                .padding(.trailing, 48)
-            }
-            .frame(height: 168)
-            HStack(spacing: 0) {
-                ForEach(days) { day in
-                    Text(words.shortWeekday(day.day)).font(.system(size: 13, weight: day.day == chosen ? .semibold : .regular))
-                        .foregroundStyle(day.day == chosen ? Color.ink : .ink2).lineLimit(1).frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.trailing, 48).accessibilityHidden(true)
-        }
     }
 }

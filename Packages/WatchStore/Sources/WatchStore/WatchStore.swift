@@ -9,7 +9,7 @@ import WatchData
 public final class WatchStore: Sendable {
     /// Raise when the store computes something else from the same reports: everything is then computed again from
     /// the kept files, as after a new version of the reader.
-    static let version = 3
+    static let version = 4
 
     let reader: any WatchReader
     let database: DatabasePool
@@ -99,6 +99,7 @@ public final class WatchStore: Sendable {
                 CREATE TABLE edit (activity TEXT PRIMARY KEY, own TEXT, name TEXT, removed INTEGER NOT NULL) WITHOUT ROWID;
                 """)
         }
+        migrator.registerMigration("sleep") { try createSleepTables($0) }
         return migrator
     }
 
