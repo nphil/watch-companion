@@ -84,10 +84,7 @@ private struct TrendPip: View {
         let text: String = mark?.change.map { words.difference($0, of: measure) } ?? ""
         ZStack {
             Circle().fill(Color.quiet).frame(width: 9, height: 9).opacity(isReal ? 0 : 1)
-            Text(text).font(.footnote).fontWeight(.semibold).monospacedDigit().foregroundStyle(Color.ink)
-                .padding(.horizontal, 8).frame(minHeight: 26)
-                .background(measure.tone.opacity(0.34), in: .capsule)
-                .fixedSize().opacity(isReal ? 1 : 0)
+            TrendPill(text: text, tone: measure.tone).opacity(isReal ? 1 : 0)
         }
         .frame(maxWidth: .infinity)
         .offset(x: offset(text))
@@ -101,6 +98,19 @@ private struct TrendPip: View {
         let edge: CGFloat = track / 2 - (16 + digit * CGFloat(text.count)) / 2 + 6
         let far: CGFloat = max(min(edge, half + 10 + (abs(place) - 1) * 15), 0)
         return place < 0 ? -far : far
+    }
+}
+
+/// "−4", in the measure's colour.
+struct TrendPill: View {
+    var text: String
+    var tone: Color
+
+    var body: some View {
+        Text(text).font(.footnote).fontWeight(.semibold).tracking(0).monospacedDigit().foregroundStyle(Color.ink)
+            .padding(.horizontal, 8).frame(minHeight: 26)
+            .background(tone.opacity(0.34), in: .capsule)
+            .fixedSize()
     }
 }
 

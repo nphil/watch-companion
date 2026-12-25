@@ -90,6 +90,12 @@ extension Words {
         return month == history.months.count - 1 ? dates(shown.days) : self.month(shown.id % 12, of: shown.year)
     }
 
+    /// "Nov 2025".
+    func name(of month: Int, in history: TrendHistory) -> String {
+        let shown: TrendMonth = history.months[month]
+        return "\(self.month(shown.days.lowerBound)) \(shown.year)"
+    }
+
     func dates(_ days: ClosedRange<Int>) -> String {
         days.count == 1 ? date(days.lowerBound) : "\(date(days.lowerBound)) to \(date(days.upperBound))"
     }

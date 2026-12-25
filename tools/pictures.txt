@@ -26,6 +26,16 @@ logsearch-dark -sample years -page logsearch wait=20
 records-dark -sample years -page records wait=20
 records-light -sample years -page records look=light wait=20
 records-large -sample years -page records text=accessibility-large wait=20
+trends-dark -sample years -page trends wait=20
+trends-light -sample years -page trends look=light wait=20
+trends-large -sample years -page trends text=accessibility-large wait=20
+trends-few -sample normal -page trends
+trendsheld-dark -sample years -page trendsheld wait=20
+trendsheld-light -sample years -page trendsheld look=light wait=20
+trendsheld-large -sample years -page trendsheld text=accessibility-large wait=20
+trendsopen-dark -sample years -page trendsopen wait=20
+trendsopen-light -sample years -page trendsopen look=light wait=20
+trendsopen-large -sample years -page trendsopen text=accessibility-large wait=20
 ways-dark -sample years -page ways wait=25
 ways-light -sample years -page ways look=light wait=25
 ways-large -sample years -page ways text=accessibility-large wait=25

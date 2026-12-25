@@ -16,7 +16,7 @@ struct ActivitiesView: View {
     @Namespace private var listZoom
 
     private enum Place: Hashable {
-        case training, routes, workouts, log, records
+        case trends, training, routes, workouts, log, records
         case route(String), workout(String)
         /// An activity opened from a list page, growing out of `source`.
         case activity(ActivityRow, source: String)
@@ -37,7 +37,7 @@ struct ActivitiesView: View {
                         head.padding(.bottom, 16)
                         if let rows {
                             if rows.isEmpty {
-                                Card { shelves }
+                                Card { trends; shelves }
                                 Text("No activities").font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 180)
                             } else {
                                 WeekOfEffort(rows: rows, today: book.today, words: book.words, chosen: $chosen)
@@ -93,10 +93,17 @@ struct ActivitiesView: View {
         .buttonStyle(PressStyle()).accessibilityLabel("Find trails")
     }
 
+    private var hasData: Bool { held.activities + held.days + held.nights > 0 }
+
+    @ViewBuilder
+    private var trends: some View {
+        if hasData { shelfRow(.trends, "chart.line.uptrend.xyaxis", "Trends", 0) }
+    }
+
     /// The rows that lead to what is made for the watch.
     @ViewBuilder
     private var shelves: some View {
-        if held.activities + held.days + held.nights > 0 { shelfRow(.records, "trophy", "Records", 0) }
+        if hasData { shelfRow(.records, "trophy", "Records", 0) }
         shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
         shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }
@@ -110,6 +117,7 @@ struct ActivitiesView: View {
 
     private var links: some View {
         Card {
+            trends
             if let training {
                 let (title, value) = training.headline(book.words)
                 Button { path.append(Place.training) } label: {
@@ -124,6 +132,7 @@ struct ActivitiesView: View {
     @ViewBuilder
     private func destination(_ place: Place) -> some View {
         switch place {
+        case .trends: TrendsView(book: book) { path.append($0) }
         case .training: TrainingView(book: book)
         case .log:
             ActivityLogView(book: book, zoom: listZoom) { path.append(Place.activity($0, source: $0.id)) }
@@ -174,6 +183,7 @@ struct ActivitiesView: View {
         case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
         case "log", "logheld", "logsearch": if path.isEmpty { path.append(Place.log) }
+        case "trends", "trendsheld", "trendsopen": if path.isEmpty { path.append(Place.trends) }
         case "records": if path.isEmpty { path.append(Place.records) }
         default: break
         }

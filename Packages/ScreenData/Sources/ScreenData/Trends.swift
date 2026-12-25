@@ -426,12 +426,12 @@ struct TrendReading {
 }
 
 /// Weeks and months of days since 1970.
-enum Days {
+public enum Days {
     /// Day 0 was a Thursday.
-    static func monday(_ day: Int) -> Int { day - ((day + 3) % 7 + 7) % 7 }
+    public static func monday(_ day: Int) -> Int { day - ((day + 3) % 7 + 7) % 7 }
 
     /// The first day of its month, by the Gregorian calendar (H. Hinnant's days-from-civil, read backwards).
-    static func month(_ day: Int) -> Int {
+    public static func month(_ day: Int) -> Int {
         let z = day + 719_468, era = (z >= 0 ? z : z - 146_096) / 146_097, doe = z - era * 146_097
         let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365
         let doy = doe - (365 * yoe + yoe / 4 - yoe / 100), month = (5 * doy + 2) / 153

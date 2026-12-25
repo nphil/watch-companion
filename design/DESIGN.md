@@ -26,6 +26,7 @@ One idea runs through it: **the ring**. A day is a ring, an activity is a ring, 
 | One activity | See where he went, how far and how hard |
 | History | Bring years of the old account in, take all recordings out |
 | Training | See whether he is ready today and on track this week |
+| Trends | See what has changed in the body and in training, over months and years |
 | Apps | Update an app, open one, get a new one |
 | Watch | See the battery, find the watch, change a setting |
 | Battery | See when it needs charging |
@@ -123,7 +124,7 @@ It stays in the ring family. The reason: an activity is part of the day's ring, 
 1. Title, and at its right **Trails**, which opens the trail finder. Beside it, once some activity has a line, a round button with a map: everywhere walked (see The map of everywhere).
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
-4. A card with the row that opens Training (**Readiness, 72** or **Recovery, 34 h**), the row **Records** (once anything is stored), and the rows **Routes** and **Workouts** with how many there are. Without activities these rows stand above "No activities".
+4. A card with the row **Trends** (once anything is stored), the row that opens Training (**Readiness, 72** or **Recovery, 34 h**), the row **Records** (once anything is stored), and the rows **Routes** and **Workouts** with how many there are. Without activities these rows stand above "No activities".
 5. **Earlier**: the last ten, plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
 6. **All activities**, with how many there are.
 
@@ -141,6 +142,32 @@ Opens over everything, like the trail finder. Apple's quiet map with the lines o
 **Time** is a slim strip at the bottom over all years, a bar for the time spent each month. A finger moving along it shows the map as it was walked until that month, with the month above the finger's strip; it clicks at months, harder at years. Lifting it brings everything back. A tap on a year, or two fingers spread on it, leaves that year alone; the same tap, fingers together, or a tap on the map beside all lines brings all back. VoiceOver: adjustable, "Time", with the actions "Only this year" and "All years".
 
 **A touch on a line** (within 22) marks it, the others step back, and a card stands above the strip: name, day, distance, time. Several along the same way: "3 times" and each, newest first. A tap on one opens the activity; back returns to the map as it was.
+
+### Trends
+Every measure against its own usual, a month at a time. Pushed page with Back. The large title is the month: **November 2025**, and for the running one its days, **Dec 1 to Dec 22** (a month younger than 15 days stays with the one before it).
+
+**The months** stand side by side in a strip over all years, 76 high, a column each. A dot for every measure that had really changed then, in its colour, grows up from the line; a month where all was usual has one faint dot. A finger along the strip, or a tap, turns the whole page to that month, one to one, with a click for each month and a harder one at January, and it stays there. **Now** in the bar brings the newest back and is there only when turned back. VoiceOver: adjustable, "Month", *"November 2025, 3 changed"*.
+
+**The rows**, 44 high, always in the same order: Resting heart rate, HRV, Sleep, Sleep score, Energy, Stress, Steps, Intensity minutes, Training load, VO2 max, Weekly time, Weekly distance, Weekly climb, Calories, Floors, Breathing, Blood oxygen. Name at the left, value at the right, and between them one pale lane through all rows, **Usual**, with Lower and Higher at its sides.
+- What is as always is a quiet dot in the lane. What has really changed leaves it as a pill in the measure's colour with the difference, the further out the clearer the change. Neither is called good or bad.
+- Usual is the median of the twelve months before the month shown. A change is real when it is larger than chance and than what a person would notice; the edge of the lane is that border. It needs four weeks from before; without them a row has its value alone.
+- A measure without a value that month keeps its place, its name dimmed.
+- Colours: heart for resting heart rate and HRV, light sleep for sleep and its score, energy, stress, sun for what is counted in a day, accent for training, dreaming for breathing and oxygen.
+- Above the standard text sizes the lane's part of a row has its own line under name and value, and the words over the lane leave.
+- VoiceOver: *"Resting heart rate, 52 beats per minute, 4 below usual"*.
+
+**A row unfolds** from its place into its own page, and folds back into it. Large the average of the stretch, with the pill for a month that changed, and its dates. Then:
+- **Month, 6 months, Year, All** (those the history is longer than). The newest month in sight stays; the line slides and grows into the other stretch.
+- The line by day, by week (half a year and a year) or by month (more), with the usual as a pale band behind it: where eight of ten points of the twelve months before lay; for training load the watch's own band, **Optimal**. Steps, intensity minutes, calories and floors are bars from the ground, energy bars from the day's lowest to its highest. Days without the watch are dots between two parts of the line, never a zero.
+- **A finger on it** shows each point in the head, with a click for each and a harder one where a week, month or year begins; letting go brings the average back. A tap holds a point for a moment.
+- Below it all years, small, with the open stretch on them: a finger takes it along.
+- What it is made of: for sleep Deep, REM, Light and Awake with a tick at the usual, for weekly time, distance and climb the sports.
+- The stretch beside the one before it and the same a year before, on one track, a month with the usual behind them; for All, each year.
+- **Highest** and **Lowest**, which show their point in the line when touched.
+
+**The first weeks**, before anything is usual: the title is the days there are, without strip and lane; a row has a dot for each day, after a week a line, and its value. Unfolded: the same days, large, without switch and comparison.
+
+Reduce Motion: the marks jump and one stretch fades into the other.
 
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
@@ -360,6 +387,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Activities: name, route, distance, climb, time, heart rate, calories, laps | watch file | the figure leaves; without a route the ring stands in the map's place |
 | Heart rate zones | watch file, else computed | the part leaves |
 | Training load and the Optimal band | watch file | the card, or the band and its key, leaves |
+| Trends: a measure, its usual | watch file; the usual computed from the twelve months before | the row leaves when the watch never had it; no lane, no pill |
 | VO2 max, fitness age | watch file; the course is our own record | the card leaves; one value alone has no line |
 | Readiness, race times | watch file | the card leaves |
 | Intensity minutes, goal days | watch file; the goal of 150 is ours | the card leaves |
@@ -498,6 +526,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | One activity | Name, Distance, Climb, Elevation, Time; Heart rate, Pace, Speed, Cadence, Power, Temperature; Splits, Miles, Kilometres, Laps, Sets, Lengths; Heart rate zones: Easy, Steady, Hard, Very hard; Moving time, Total time, Descent, Avg pace, Best pace, Avg speed, Max speed, Avg heart rate, Max heart rate, Calories, Avg cadence, Avg power, Aerobic effect, Anaerobic effect, Training load, Energy, Solar; Same way, 4 times, Best time, Usual time; More, Save as route, GPX file, Picture, Delete activity |
 | History | First day, Activities, Nights, Days, Import, Stop, Get it from Garmin, Export; since Mar 2021; 412 activities, 1,130 nights, Nothing new, Up to date, Stopped, Damaged file, No recordings in this file, Not a whole ZIP, iPhone is full, Could not read it, Export failed |
 | Training | Readiness, Today, Sleep, Recovery, Done, HRV, Training load, Long term, Ratio, Optimal, Intensity minutes, of 150, Week of, Goal days, Days in a row, 8 weeks ago, This week, VO2 max, Fitness age, 5 km, 10 km, Half, Marathon; 3 months, Year, All |
+| Trends | Lower, Usual, Higher, Now, the measures' names, bpm, ms, min, cal, /min; Month, 6 months, Year, All; Average, Optimal, Month before, 6 months before, 12 months, Year before, Highest, Lowest; No data |
 | Apps | Update, Get, Installed, Stop, Waiting, Waiting for watch, Store, Sources, My apps, Add source, Storage, 20.6 MB free |
 | App, source, maps | New in 1.5, Maps, Add map, Automatic updates, Size, Delete app, Delete map, Remove source, Search, No results, No apps; Map around me, Locating, Location not allowed, Not enough data here; Link, Paste, Scan code, Add, Adding, Camera not allowed; On watch, On iPhone, Close zoom from iPhone, Put on watch, Take off watch; App, Watch face, Data field, Widget, Audio; No connection, Watch full, Too many apps, Not accepted, Not installed, Cut off, Wrong file, Damaged file, Not a source, Update this app, Try again |
 | Watch | 19 days left, Find watch, Stop, Sync, Settings, Calendar, Not allowed, Software, Add watch, Watches |

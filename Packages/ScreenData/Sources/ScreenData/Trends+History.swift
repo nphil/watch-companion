@@ -228,12 +228,17 @@ public struct TrendCourse: Sendable, Identifiable {
 
     /// The scale for these points: a little room around them, and never so close that nothing looks like much.
     public func scale(_ stops: ArraySlice<TrendStop>, fromZero: Bool) -> ClosedRange<Double> {
+        scale(stops.lazy.flatMap { [$0.value, $0.lowest, $0.usual?.lowerBound, $0.usual?.upperBound] }, fromZero: fromZero)
+    }
+
+    /// One scale for periods beside each other.
+    public func scale(_ periods: [TrendPeriod], usual: ClosedRange<Double>?) -> ClosedRange<Double> {
+        scale(periods.flatMap { [$0.value, $0.lowest] } + [usual?.lowerBound, usual?.upperBound], fromZero: false)
+    }
+
+    private func scale(_ values: some Sequence<Double?>, fromZero: Bool) -> ClosedRange<Double> {
         var low = Double.infinity, high = -Double.infinity
-        for stop in stops {
-            for value in [stop.value, stop.lowest, stop.usual?.lowerBound, stop.usual?.upperBound] {
-                if let value { (low, high) = (min(low, value), max(high, value)) }
-            }
-        }
+        for case let value? in values { (low, high) = (min(low, value), max(high, value)) }
         guard low <= high else { return 0...1 }
         let least = measure.floor * 8
         if high - low < least { (low, high) = ((low + high - least) / 2, (low + high + least) / 2) }
@@ -401,7 +406,7 @@ extension Pages {
 
     /// Minutes of each stage in a night.
     private func stages(_ course: TrendCourse, _ days: ClosedRange<Int>) throws -> [SleepStage: Double]? {
-        var reading = try TrendReading(self, from: days.lowerBound, through: days.upperBound)
+        let reading = try TrendReading(self, from: days.lowerBound, through: days.upperBound)
         guard let asleep = course.average(days)?.value, let shares = try reading.stages(from: days.lowerBound) else { return nil }
         let share = 1 - (shares[.awake] ?? 0)
         return share > 0 ? shares.mapValues { $0 / share * asleep } : nil
