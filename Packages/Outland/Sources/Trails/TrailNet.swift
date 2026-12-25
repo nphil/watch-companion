@@ -8,8 +8,13 @@ struct TrailNet {
         var from: Int, to: Int
         var line: [Point]
         var length: Double
+        /// Its length as far as somebody likes to walk there.
+        var cost: Double
 
-        init(from: Int, to: Int, line: [Point]) { (self.from, self.to, self.line, length) = (from, to, line, line.length) }
+        init(from: Int, to: Int, line: [Point], by dislike: Double = 1) {
+            (self.from, self.to, self.line, length) = (from, to, line, line.length)
+            cost = length * dislike
+        }
 
         func other(_ place: Int) -> Int { place == from ? to : from }
         func line(from place: Int) -> [Point] { place == from ? line : line.reversed() }
@@ -19,6 +24,8 @@ struct TrailNet {
     struct Walk {
         var line: [Point]
         var isLoop: Bool
+        /// Nothing but a ring: it can begin anywhere.
+        var isRing: Bool
         /// Where any branch of that part ends, on the line or not.
         var ends: [Point]
     }
@@ -33,8 +40,18 @@ struct TrailNet {
     private var places: [Point] = []
     /// The branches at each place, one that comes back to it twice.
     private var doors: [[Int]] = []
+    /// Places that stay one although nothing forks there.
+    private var marks: Set<Int> = []
 
+    /// The pieces of one trail.
     init(_ lines: [[Point]]) {
+        self.init(pieces: lines.map { ($0, 1) }, marks: [])
+        let steps = gaps(upTo: Self.across, loops: 0.07).map { Branch(from: $0.from, to: $0.to, line: [places[$0.from], places[$0.to]]) }
+        if !steps.isEmpty { connect(branches + steps) }
+    }
+
+    /// All ways of a piece of land, each with how little one likes to walk there (1: gladly), to find the way between `marks`.
+    init(pieces lines: [(line: [Point], dislike: Double)], marks: [Point]) {
         var index: [SIMD2<Int32>: [Int]] = [:], pieces: [Branch] = [], known: [SIMD2<Int32>: [Int]] = [:]
         func place(_ point: Point) -> Int {
             let cell = Self.cell(point, Self.meet)
@@ -47,8 +64,8 @@ struct TrailNet {
             index[cell, default: []].append(places.count - 1)
             return places.count - 1
         }
-        for line in Self.split(lines.filter { $0.count > 1 }) {
-            let piece = Branch(from: place(line[0]), to: place(line[line.count - 1]), line: line)
+        for (line, dislike) in Self.split(lines.filter { $0.line.count > 1 }, marks) {
+            let piece = Branch(from: place(line[0]), to: place(line[line.count - 1]), line: line, by: dislike)
             guard piece.from != piece.to || piece.length > 8 * Self.meet else { continue }
             // Some ways are on the map twice.
             let pair = SIMD2(Int32(min(piece.from, piece.to)), Int32(max(piece.from, piece.to)))
@@ -60,13 +77,26 @@ struct TrailNet {
             known[pair, default: []].append(pieces.count)
             pieces.append(piece)
         }
+        self.marks = Set(marks.map(place))
         connect(pieces)
-        let steps = gaps(upTo: Self.across).map { Branch(from: $0.from, to: $0.to, line: [places[$0.from], places[$0.to]]) }
-        if !steps.isEmpty { connect(branches + steps) }
     }
 
-    /// The ends to be joined so that parts become one and a way that nearly closes does, the nearest first.
-    private func gaps(upTo far: Double) -> [(from: Int, to: Int)] {
+    /// The gaps between its parts, and between the two ends of what is nearly a loop, that some other way may close.
+    func gaps() -> [(from: Point, to: Point)] {
+        gaps(upTo: 600, loops: 0.12).filter { (places[$0.from] - places[$0.to]).length > Self.across }.map { (places[$0.from], places[$0.to]) }
+    }
+
+    /// The way between the first two marks that one would take. Nil when there is none.
+    func way(_ from: Point, _ to: Point) -> [Point]? {
+        func mark(_ point: Point) -> Int? { marks.first { (places[$0] - point).length < Self.meet } }
+        guard let start = mark(from), let end = mark(to), start != end else { return nil }
+        let steps = steps(to: end, ways(from: [start], over: Set(branches.indices), until: end))
+        return steps.isEmpty ? nil : line(steps)
+    }
+
+    /// The ends to be joined so that parts become one and a way that nearly closes does, the nearest first. `loops`: the
+    /// share of its length that a way may lack to be a loop.
+    private func gaps(upTo far: Double, loops: Double) -> [(from: Int, to: Int)] {
         var part = [Int](places.indices), size = [Double](repeating: 0, count: places.count)
         func root(_ place: Int) -> Int {
             var place = place
@@ -93,7 +123,7 @@ struct TrailNet {
         for pair in pairs.sorted(by: { ($0.far, $0.from, $0.to) < ($1.far, $1.from, $1.to) }) where taken.isDisjoint(with: [pair.from, pair.to]) {
             let (one, other) = (root(pair.from), root(pair.to))
             // Both ends of a short piece are near to each other without meaning anything.
-            guard one != other || pair.far < 0.07 * size[one] else { continue }
+            guard one != other || pair.far < loops * size[one] else { continue }
             taken.formUnion([pair.from, pair.to])
             gaps.append((pair.from, pair.to))
             if one != other {
@@ -109,12 +139,12 @@ struct TrailNet {
         return SIMD2(Int32(cell.x), Int32(cell.y))
     }
 
-    /// Cuts the lines where another one ends on them.
-    private static func split(_ lines: [[Point]]) -> [[Point]] {
+    /// Cuts the lines where another one ends on them, and at the marks.
+    private static func split(_ lines: [(line: [Point], dislike: Double)], _ marks: [Point]) -> [(line: [Point], dislike: Double)] {
         let side = 32.0
         var ends: [SIMD2<Int32>: [Point]] = [:]
-        for line in lines { for end in [line[0], line[line.count - 1]] { ends[cell(end, side), default: []].append(end) } }
-        return lines.flatMap { line -> [[Point]] in
+        for end in marks + lines.flatMap({ [$0.line[0], $0.line[$0.line.count - 1]] }) { ends[cell(end, side), default: []].append(end) }
+        return lines.flatMap { line, dislike -> [(line: [Point], dislike: Double)] in
             var parts: [[Point]] = [], part = [line[0]]
             let last = line[line.count - 1]
             for (from, to) in zip(line, line.dropFirst()) {
@@ -137,7 +167,7 @@ struct TrailNet {
                 }
                 part.append(to)
             }
-            return (parts + [part]).filter { $0.count > 1 && $0.length > 0 }
+            return (parts + [part]).filter { $0.count > 1 && $0.length > 0 }.map { ($0, dislike) }
         }
     }
 
@@ -149,17 +179,21 @@ struct TrailNet {
             at[piece.from].append(index)
             at[piece.to].append(index)
         }
+        func isPassed(_ place: Int) -> Bool { at[place].count == 2 && !marks.contains(place) }
         func follow(_ first: Int, from start: Int) {
-            var line = pieces[first].line(from: start), place = pieces[first].other(start), piece = first
+            var line = pieces[first].line(from: start), place = pieces[first].other(start), piece = first, cost = pieces[first].cost
             isDone[first] = true
-            while place != start, at[place].count == 2, let next = at[place].first(where: { $0 != piece }), !isDone[next] {
+            while place != start, isPassed(place), let next = at[place].first(where: { $0 != piece }), !isDone[next] {
                 line += pieces[next].line(from: place).dropFirst()
                 (place, piece) = (pieces[next].other(place), next)
+                cost += pieces[next].cost
                 isDone[next] = true
             }
-            branches.append(Branch(from: start, to: place, line: line))
+            var branch = Branch(from: start, to: place, line: line)
+            branch.cost = cost
+            branches.append(branch)
         }
-        for place in places.indices where at[place].count != 2 {
+        for place in places.indices where !isPassed(place) {
             for piece in at[place] where !isDone[piece] { follow(piece, from: place) }
         }
         // What is left are rings without a fork.
@@ -192,7 +226,9 @@ struct TrailNet {
             var walk = walk(own, likesLoops)
             // Its two ends only meet within a few metres.
             if walk.isLoop { walk.line[walk.line.count - 1] = walk.line[0] }
-            walks.append(Walk(line: walk.line, isLoop: walk.isLoop, ends: ends.map { places[$0] }))
+            // The pieces come in any order; the line is always the same.
+            if walk.isLoop ? walk.line.isTurningLeft : walk.line[walk.line.count - 1].x < walk.line[0].x { walk.line.reverse() }
+            walks.append(Walk(line: walk.line, isLoop: walk.isLoop, isRing: walk.isLoop && ends.isEmpty, ends: ends.map { places[$0] }))
         }
         return walks
     }
@@ -220,15 +256,17 @@ struct TrailNet {
         steps.reduce(into: []) { line, step in line += branches[step.branch].line(from: step.from).dropFirst(line.isEmpty ? 0 : 1) }
     }
 
-    /// The shortest ways from some places to all others over these branches: how far each is, and the step that leads there.
-    private func ways(from starts: some Sequence<Int>, over own: Set<Int>) -> [Int: (far: Double, step: Step?)] {
+    /// The best ways from some places to all others over these branches, or as far as one of them: how far each is, and the
+    /// step that leads there.
+    private func ways(from starts: some Sequence<Int>, over own: Set<Int>, until goal: Int? = nil) -> [Int: (far: Double, step: Step?)] {
         var known: [Int: (far: Double, step: Step?)] = [:], open: [Int: (far: Double, step: Step?)] = [:]
         for start in starts { open[start] = (0, nil) }
         while let (place, best) = open.min(by: { ($0.value.far, $0.key) < ($1.value.far, $1.key) }) {
             open[place] = nil
             known[place] = best
+            if place == goal { break }
             for branch in doors[place] where own.contains(branch) {
-                let next = branches[branch].other(place), far = best.far + branches[branch].length
+                let next = branches[branch].other(place), far = best.far + branches[branch].cost
                 if known[next] == nil, far < open[next]?.far ?? .infinity { open[next] = (far, Step(branch, place)) }
             }
         }
@@ -299,6 +337,9 @@ struct TrailNet {
 }
 
 extension [Point] {
+    /// Around against the clock, as the map shows it.
+    fileprivate var isTurningLeft: Bool { zip(self, dropFirst()).reduce(0) { $0 + $1.0.x * $1.1.y - $1.1.x * $1.0.y } < 0 }
+
     /// The point in the middle of a line, by its length.
     fileprivate var halfway: Point {
         var left = length / 2

@@ -73,10 +73,12 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         #expect(abs(profile(0, 0, every: 8000).seconds - 7200) < 1)
         let climb = profile(400, 1000, 400, every: 5000)
         #expect(abs(climb.seconds / 3600 - (3.2 + 1.25)) < 0.01)
-        #expect(climb.grade == .veryHard)
+        #expect(climb.grade == .hard)
+        #expect(profile(0, 1000, every: 14_000).grade == .veryHard)
         #expect(profile(0, 30, every: 3000).grade == .easy)
         #expect(profile(0, 200, every: 5000).grade == .moderate)
-        #expect(profile(0, 450, every: 6000).grade == .hard)
+        #expect(profile(0, 450, every: 6000).grade == .moderate)
+        #expect(profile(0, 700, every: 9000).grade == .hard)
     }
 }
 
@@ -168,18 +170,28 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         var values: [String: String]
         /// Metres to the east and the north.
         var line: [(Double, Double)]
+        var layer = "transportation_name"
     }
 
     private func path(_ name: String, _ line: [(Double, Double)], _ more: [String: String] = [:]) -> Way {
         Way(values: ["class": "path", "subclass": "path", "name": name].merging(more) { $1 }, line: line)
     }
 
+    /// A way without a name.
+    private func way(_ kind: String, _ line: [(Double, Double)]) -> Way { Way(values: ["class": kind], line: line, layer: "transportation") }
+
     /// Every tile shows whole lines, as far as they touch it; the finder has to cut them.
-    private func country(_ ways: [Way], height: (@Sendable (Point) -> Double)? = nil) -> PretendMaps {
-        let lines = ways.map { way in (way.values, way.line.map { place($0.0, $0.1).point / OpenMap.edge }) }
+    private func country(_ ways: [Way], parking: (Double, Double)? = nil, height: (@Sendable (Point) -> Double)? = nil) -> PretendMaps {
+        let lines = ways.map { way in (way.values, way.line.map { place($0.0, $0.1).point / OpenMap.edge }, way.layer) }
+        let parking = parking.map { place($0.0, $0.1).point / OpenMap.edge }
         return PretendMaps(map: { tile in
             let corner = Point(Double(tile.x), Double(tile.y))
-            return lines.reduce(MadeUpTile().line("transportation", ["class": "minor"], [[0, 0], [9, 9]])) { made, way in
+            var empty = MadeUpTile().place("place", ["class": "hamlet", "name": "Nowhere"], [2100, 2000])
+            if let parking, all(parking .>= corner), all(parking .< corner + 1) {
+                let at = (parking - corner) * 4096
+                empty = empty.place("poi", ["class": "parking"], [Int(at.x), Int(at.y)])
+            }
+            return lines.reduce(empty) { made, way in
                 let parts = zip(way.1, way.1.dropFirst()).filter { from, to in
                     all(pointwiseMax(from, to) .>= corner - 0.02) && all(pointwiseMin(from, to) .<= corner + 1.02)
                 }
@@ -189,7 +201,7 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
                     return pieces.reduce(made) { made, piece in
                         let own = Point(Double(tile.x - 1 + piece.tile % 3), Double(tile.y - 1 + piece.tile / 3)) - corner
                         return piece.pieces.reduce(made) { made, line in
-                            made.line("transportation_name", way.0, line.map {
+                            made.line(way.2, way.0, line.map {
                                 let at = (($0 + own) * 4096).rounded(.toNearestOrAwayFromZero)
                                 return [Int(at.x), Int(at.y)]
                             })
@@ -234,6 +246,39 @@ func place(_ east: Double, _ north: Double) -> MapPlace {
         let lengths: [Double] = [2500, 4000, 6007 + 3027 + 8016, 4000]
         for (trail, metres) in zip(trails, lengths) { #expect(abs(trail.metres - metres) < 15, "\(trail.name)") }
         #expect(web.open.withLock { $0.most } <= 4)
+    }
+
+    @Test func aRoadClosesTheGap() async throws {
+        // The trail follows a road for half a kilometre. A shorter way is a motorway, and nobody walks there.
+        let trail = [path("Two Parts", [(-3000, 0), (-250, 0)]), path("Two Parts", [(250, 0), (3000, 0)])]
+        let road = way("minor", [(-900, -300), (-250, 0), (-200, 150), (200, 150), (250, 0), (900, -300)])
+        let (one, folder) = finder(country(trail + [road, way("motorway", [(-250, 0), (250, 0)])]))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let found = try await search(one, TrailRegion(around: place(0, 0), metres: 2000))
+        #expect(found.count == 1 && abs((found.first?.metres ?? 0) - (5500 + 2 * 158.1 + 400)) < 15)
+        // Only by a long detour, or not at all: they stay two.
+        for detour in [[way("track", [(-250, 0), (-250, 900), (250, 900), (250, 0)])], []] {
+            let (other, folder) = finder(country(trail + detour))
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let found = try await search(other, TrailRegion(around: place(0, 0), metres: 2000))
+            #expect(found.count == 2 && Set(found.map(\.id)).count == 2)
+        }
+    }
+
+    @Test func beginsWhereOneArrives() async throws {
+        let trail = path("Up the Hill", [(-2000, 0), (2000, 0)]), region = TrailRegion(around: place(0, 0), metres: 1500)
+        func start(_ ways: [Way], parking: (Double, Double)? = nil) async throws -> Double {
+            let (finder, folder) = finder(country(ways, parking: parking))
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let first = try #require(try await search(finder, region).first)
+            return [place(0, 0), MapPlace(latitude: 45, longitude: first.start.longitude)].distances()[1] * (first.start.longitude < 10 ? -1 : 1)
+        }
+        // From the west unless something speaks against it.
+        #expect(abs(try await start([trail]) + 2000) < 5)
+        #expect(abs(try await start([trail, way("minor", [(2050, -500), (2050, 500)])]) - 2000) < 5)
+        #expect(abs(try await start([trail, way("minor", [(-2100, -500), (-2100, 500)])], parking: (2090, 10)) - 2000) < 5)
+        let ring = path("Round the Lake", [(0, 900), (900, 0), (0, -900), (-900, 0), (0, 900)])
+        #expect(abs(try await start([ring], parking: (930, 0)) - 900) < 5)
     }
 
     @Test func aTrailIsTheSameFromEverywhere() async throws {
