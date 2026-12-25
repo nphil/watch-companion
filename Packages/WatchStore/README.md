@@ -31,7 +31,8 @@ try store.hasWays()                                 // whether there is any, wit
 try store.holdings()                                // since when, how many activities, nights and days
 store.bestEfforts()                             // per activity: highest point; a run's fastest mile to marathon
 try store.rename(activity: id, to: name); try store.remove(activity: id)         // the person's changes; they stay
-try store.importFiles(many, defaultUTCOffset: phoneOffset)
+try store.importFiles(many, defaultUTCOffset: phoneOffset)                       // a history, about a hundred at a time
+try await store.readAgain()                         // after an update; returns how many files it read, mostly 0
 try store.add(madeHistory, utcOffset: offset)       // years of a made-up watch, written as they end up
 try store.pending(.homeAssistant, limit: 500); try store.confirm(.homeAssistant, through: number)
 try store.rewind(.homeAssistant, to: number)        // hand out again what changed after it
@@ -46,11 +47,24 @@ try store.fileURLs()                                // the raw files, for sharin
   contains the shorter one (the reader decides that; today's monitoring file grows) takes its place; a different
   file under the same key is kept beside it. Damaged files, and files the reader does not know, are kept and
   marked.
-- `recompute()` derives everything again from the kept files and counts only real differences as changes. It runs
-  by itself when a file was read by an older reader or store: **raise the reader's `version` when it learns or
-  fixes something, `WatchStore.version` when the store computes something else from the same reports.** A sample
-  hour, day or night that comes out as before keeps its change number, so nothing is sent again; an activity its
-  file no longer holds is removed.
+- `importFiles` does the same for many files in one transaction, with one flush of the folder and one word to
+  `updates()`: all are kept, or none when it throws. What comes out is what one after the other would give, change
+  numbers included. A damaged file is kept and marked like any other and does not touch the rest.
+
+## Reading again
+
+- **Raise the reader's `version` when it learns or fixes something, `WatchStore.version` when the store computes
+  something else from the same reports.** Opening a store never reads files again. `readAgain()` does, and does nothing
+  when all are read by this version: call it after opening and whenever the app wakes.
+- It works in a second database in the folder `again`, a quarter of a second at a time. The store shows all its old
+  values and takes new files meanwhile. When every file is in, what came out differently moves over in one transaction,
+  which is the only moment an import waits for.
+- Cancelled, or with the app gone, it goes on at the next call. Another version of reader or store begins anew. If a
+  kept file is missing it throws, and the old values stay.
+- Only real differences are changes. A sample hour, day or night that comes out as before keeps its change number, so
+  nothing is sent again; an activity its file no longer holds is removed.
+- **A new table has to be named in one of the three lists on top of `Reread.swift`**: those that follow from the files
+  alone need nothing else. A test fails for one that is in none.
 
 ## What is held
 
@@ -63,6 +77,10 @@ try store.fileURLs()                                // the raw files, for sharin
 - Day records, nights and naps (averages computed from the samples, so they fill in when the monitoring file
   comes after the sleep file; any stretch with a start and an end is a night, with or without stages or score),
   activities (the summary; the recording is read from the file when asked).
+- **Ways**: the line of an activity for a map (`Way.swift`), simplified so that it stays within 2 to 8 m of the
+  recording with 300 points at most. Positions no one can have reached from the ones around them are left out.
+- **Removed activities**: the change number of the removal (table `gone`), so that `pending` tells each destination, which
+  then finds no such activity. Apple Health deletes its workout; Home Assistant cannot (`HomeLink`).
 - **Heart rate during a workout**: the average of each minute of the recording, stamped at the minute's start,
   joins the `heartRate` series unless the all-day data has a sample in that minute; all-day data that comes later
   takes its place. These samples travel by the change numbers like any other and go when their activity goes (the

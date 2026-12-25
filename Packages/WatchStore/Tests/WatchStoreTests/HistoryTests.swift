@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import PretendData
 import Testing
 import WatchData
@@ -71,5 +72,10 @@ import WatchData
         #expect(try again.activities(limit: 9).map(\.name) == ["First snow"])
         try again.rename(activity: hike, to: nil)
         #expect(try again.activity(id: hike)?.name == nil)
+        #expect(try again.hasWays())
+        try again.remove(activity: hike)
+        #expect(try !again.hasWays(), "no map is offered with nothing on it")
+        let bests = try await again.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM effort") }
+        #expect(bests == 0)
     }
 }

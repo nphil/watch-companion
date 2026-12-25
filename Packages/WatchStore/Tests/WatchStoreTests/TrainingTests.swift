@@ -76,6 +76,44 @@ struct TrainingValueTests {
     }
 }
 
+/// "<time> <score> <sleep score or -> <weekly variability or ->"; it also says how much sleep is needed, unless told not to.
+private struct ReadinessReader: WatchReader {
+    var version = 1
+    var saysNeed = true
+
+    func covers(_ longer: [UInt8], _ shorter: [UInt8]) -> Bool { false }
+
+    func read(_ bytes: [UInt8], defaultUTCOffset: Int) -> WatchReport? {
+        let words = String(decoding: bytes, as: UTF8.self).split(separator: " ")
+        guard let time = Double(words[0]).map(Date.init(timeIntervalSince1970:)) else { return nil }
+        var report = WatchReport(key: String(words[0])), metrics = TrainingMetrics()
+        metrics.readiness = [TrainingReadiness(time: time, score: Int(words[1]), sleepScore: Int(words[2]), weeklyHRVAverage: Double(words[3]))]
+        if saysNeed { metrics.sleepNeed = [SleepNeed(time: time, usualMinutes: 480, tonightMinutes: 500)] }
+        report.metrics = metrics
+        return report
+    }
+}
+
+struct ReadinessTests {
+    @Test func aDaysReadingsAddUpInAnyOrder() throws {
+        let files = ["\(at(0, 7)) 60 81 45", "\(at(0, 9)) 70 - 46", "\(at(0, 18)) 40 - -"].map { Array($0.utf8) }
+        for order in [files, files.reversed()] {
+            let scratch = try Scratch(reader: ReadinessReader())
+            _ = try scratch.store.importFiles(order, defaultUTCOffset: 0)
+            #expect(try scratch.store.readiness() == [ReadinessDay(day: firstDay, score: 40, sleepScore: 81, variability: 46)])
+        }
+    }
+
+    @Test func whatANewerReaderNoLongerSaysIsGone() async throws {
+        let scratch = try Scratch(reader: ReadinessReader())
+        try scratch.store.importFile(Array("\(at(0, 7)) 60 81 45".utf8), defaultUTCOffset: 0)
+        #expect(try scratch.store.sleepNeed(from: 0, to: .max)?.tonightMinutes == 500)
+        let store = try scratch.open(ReadinessReader(version: 2, saysNeed: false))
+        try await store.readAgain()
+        #expect(try store.sleepNeed(from: 0, to: .max) == nil && store.readiness().count == 1)
+    }
+}
+
 struct WorkoutHeartRateTests {
     let hour = unixMidnight / 3600 + 10
     let workout = file(["workout \(at(0, 10)) 300 150"], created: at(0, 10))
@@ -116,7 +154,7 @@ struct WorkoutHeartRateTests {
 
         let newer = try scratch.open(TrainingReader(version: 2, workouts: false))
         try await newer.readAgain()
-        #expect(try newer.activities(limit: 10).isEmpty)
+        #expect(try newer.activities(limit: 10).isEmpty && !newer.hasWays())
         #expect(try newer.samples(.heartRate, from: 0, to: .max / 2) == [Point(time: at(0, 10) + 60, value: 100)])
         let chunk = try #require(try newer.chunks(.heartRate, hours: hour...hour).first)
         #expect(chunk.removedAt > sent.last!.number)
@@ -134,7 +172,7 @@ struct UpgradeTests {
         try old.importFile(file(["workout \(at(0, 14)) 120 150", "recovery \(at(0, 15)) 90", "acute \(at(0, 15)) 300",
                                  "vo2 \(at(0, 15)) 47 1"], created: at(0, 14)), defaultUTCOffset: 0)
         // Take away what the first store did not have.
-        try old.database.write { db in
+        try await old.database.write { db in
             try db.execute(sql: """
                 DROP TABLE recovery; DROP TABLE training_load; DROP TABLE vo2_max; DROP TABLE workout_minute;
                 DELETE FROM grdb_migrations WHERE identifier = '2';

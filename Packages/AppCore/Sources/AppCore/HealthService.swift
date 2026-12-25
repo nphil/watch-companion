@@ -93,9 +93,9 @@ public actor HealthService {
                 guard kinds.contains(.workouts), change.number > positions[.workouts, default: 0],
                       case .activity(let id) = change.item else { continue }
                 var plan = HealthPlan(store: store, kinds: kinds, positions: positions)
-                guard let workout = try plan.workout(id, change.number) else { continue }
+                guard let item = try plan.workout(id, change.number) else { continue }
                 do {
-                    try await writer.write([.workout(workout)], from: device)
+                    try await writer.write([item], from: device)
                 } catch {
                     try Task.checkCancellation()
                     kinds.remove(.workouts)

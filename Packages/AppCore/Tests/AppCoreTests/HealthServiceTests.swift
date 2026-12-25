@@ -68,6 +68,9 @@ private actor FakeHealth: HealthWriting {
                 workouts[workout.id] = workout
             case .deletion(.samples(let ids, _)): for id in ids { samples[id] = nil }
             case .deletion(.sleep(let ids)): for id in ids { sleep[id] = nil }
+            case .deletion(.workout(let id)):
+                guard takesWorkouts else { throw Refusal() }
+                workouts[id] = nil
             case .deletion(.span(let quantity, let from, let to)):
                 samples = samples.filter { !($0.value.quantity == quantity && (from..<to).contains($0.value.start)) }
             }
@@ -221,6 +224,7 @@ private final class Fixture: Sendable {
     // A better reader: one heart rate reads differently, one is gone, and the steps were counted too high.
     fixture.pieces["a"] = totals([(midnight + 600, day, 450, 400)], heart: [(midnight + 70, 64)])
     let second = try fixture.store(version: 2)
+    try await second.readAgain()
     try await service.send(from: second)
 
     #expect(await fixture.health.values(.heartRate).map(\.id) == ["heartRate-\(midnight + 70)"])
@@ -327,6 +331,34 @@ private final class Fixture: Sendable {
     #expect(await fixture.health.writes.count == writes)
 }
 
+@Test func aRemovedActivityLeavesHealthAndANewNameArrives() async throws {
+    let fixture = Fixture(), store = try fixture.store()
+    try fixture.add("a", totals([(midnight + 3600, day, 100, 100), (midnight + 5400, day, 3600, 3300)]), to: store)
+    try fixture.add("run", run(at: midnight + 3600, seconds: 1800, metres: 3000, calories: 340), to: store)
+    let service = await fixture.on(.distance, .workouts), id = "act-\(midnight + 3600)"
+    try await service.send(from: store)
+    #expect(await fixture.health.total(.distance) == 300)
+
+    try store.rename(activity: id, to: "Lake loop")
+    try await service.send(from: store)
+    #expect(await fixture.health.workouts[id]?.name == "Lake loop")
+
+    // A locked phone does not take it now, but later.
+    try store.remove(activity: id)
+    await fixture.health.lock(workouts: true)
+    await #expect(throws: Refusal.self) { try await service.send(from: store) }
+    #expect(await fixture.health.workouts.count == 1)
+    await fixture.health.lock(workouts: false)
+    try await service.send(from: store)
+    #expect(await fixture.health.workouts.isEmpty)
+    #expect(await fixture.health.total(.distance) == 3300, "the day has its metres back")
+
+    let writes = await fixture.health.writes.count
+    try store.set(nil, for: "health.at")
+    try await service.send(from: store)
+    #expect(await fixture.health.writes.count == writes)
+}
+
 @Test func sleepSeenAgainReplacesItsStages() async throws {
     let fixture = Fixture(), first = try fixture.store()
     let start = midnight - 7200
@@ -337,7 +369,9 @@ private final class Fixture: Sendable {
     #expect(await fixture.health.sleep.count == 3)
 
     fixture.pieces["a"] = night([(start, start + 1200, .light), (start + 1200, start + 1800, .awake)])
-    try await service.send(from: try fixture.store(version: 2))
+    let second = try fixture.store(version: 2)
+    try await second.readAgain()
+    try await service.send(from: second)
     let stages = await fixture.health.sleep.values.sorted { $0.start < $1.start }
     #expect(stages.map(\.stage) == [.light, .awake])
     #expect(stages.map(\.end) == [start + 1200, start + 1800])

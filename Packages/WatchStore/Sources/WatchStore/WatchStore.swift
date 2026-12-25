@@ -9,7 +9,7 @@ import WatchData
 public final class WatchStore: Sendable {
     /// Raise when the store computes something else from the same reports: `readAgain` then computes everything again
     /// from the kept files, as after a new version of the reader.
-    static let version = 4
+    static let version = 5
 
     let folder: URL
     let reader: any WatchReader

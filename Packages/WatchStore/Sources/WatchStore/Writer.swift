@@ -118,10 +118,9 @@ struct Writer {
             let start = day * 86400 - offset
             try refreshNights(from: start - 86400, to: start + 86400)
         }
-        if let summary {
+        if let summary, try addActivity(summary, file: file) {
             try keepWay(report.activity?.track, of: summary)
             try keepEfforts(report.activity?.track, of: summary)
-            try addActivity(summary, file: file)
         }
     }
 
@@ -530,22 +529,24 @@ struct Writer {
             descent: sum(\.descent))
     }
 
-    /// Enters an activity as the watch tells it, with what the person changed.
-    mutating func addActivity(_ summary: ActivitySummary, file: String) throws {
+    /// Enters an activity as the watch tells it, with what the person changed. False if the person removed it.
+    @discardableResult
+    mutating func addActivity(_ summary: ActivitySummary, file: String) throws -> Bool {
         var summary = summary
         if let edit = try Row.fetchOne(db, sql: "SELECT name, removed FROM edit WHERE activity = ?", arguments: [summary.id]) {
-            guard !(edit[1] as Bool) else { return }
+            guard !(edit[1] as Bool) else { return false }
             try db.execute(sql: "UPDATE edit SET own = ? WHERE activity = ?", arguments: [summary.name, summary.id])
             summary.name = edit[0] ?? summary.name
         }
         if let data = try Data.fetchOne(db, sql: "SELECT record FROM activity WHERE id = ?", arguments: [summary.id]),
            try JSONDecoder().decode(ActivitySummary.self, from: data) == summary {
             try db.execute(sql: "UPDATE activity SET file = ? WHERE id = ?", arguments: [file, summary.id])
-            return
+            return true
         }
         try db.execute(sql: "INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?, ?)",
                        arguments: [summary.id, summary.start, file, try JSONEncoder().encode(summary), next()])
         try db.execute(sql: "DELETE FROM gone WHERE activity = ?", arguments: [summary.id])
+        return true
     }
 
     /// Takes an activity out; that it is gone is a change like any other.

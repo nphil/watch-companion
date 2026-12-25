@@ -169,7 +169,8 @@ struct RereadTests {
 
     /// A new table must be named in `Reread`, or it would keep what an old reader said.
     @Test func everyTableIsThoughtOf() throws {
-        let tables = try Scratch().store.database.read {
+        let scratch = try Scratch()
+        let tables = try scratch.store.database.read {
             try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'grdb_migrations'")
         }
         #expect(Set(tables) == Set(WatchStore.plainTables + WatchStore.numberedTables + WatchStore.ownTables))
@@ -229,7 +230,7 @@ struct WayTests {
         let line = Way.line(of: track, sport: "hiking")
         #expect(ContinuousClock.now - started < .seconds(5))
         #expect(line.count > 50 && line.count <= 300)
-        #expect(line.first == ActivityWay.Position(latitude: 38.57, longitude: -78.29))
+        #expect(line.first == ActivityWay.Position(latitude: track.latitude(at: 0)!, longitude: track.longitude(at: 0)!))
         for second in stride(from: 0, to: track.count, by: 97) {
             let place = ActivityWay.Position(latitude: track.latitude(at: second)!, longitude: track.longitude(at: second)!)
             let nearest = zip(line, line.dropFirst()).map { a, b in
