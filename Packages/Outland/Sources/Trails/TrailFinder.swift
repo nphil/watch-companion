@@ -110,7 +110,9 @@ public final class TrailFinder: TrailSource {
         } take: { for (point, far) in $0 { near[point] = far } }
         found.arrive(near)
         official.arrive(near)
-        heard(TrailSearch(share: 1, trails: found.trails() + official.trails(), isDone: true))
+        let added = official.trails()
+        await wayFinder.learn(added)
+        heard(TrailSearch(share: 1, trails: found.trails() + added, isDone: true))
     }
 
     /// The official trails of the squares that hold the area, those that touch it followed to their ends. Nil outside the

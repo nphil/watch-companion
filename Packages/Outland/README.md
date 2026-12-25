@@ -118,6 +118,8 @@ for try await loops in finder.loops(near: place, metres: 5000...10_000) { … } 
   less than 2 km shows in the area cannot be judged, and is left to a search where it is.
 - **Their names** are written as on a sign: "BEAR CK LOOP TRL #112" reads "Bear Creek Loop Trail", of "road - trail" the
   trail is taken.
+- **In the net:** those that were added can be drawn along, and are parts of loops, once a search has found them: what of them is
+  farther than 30 m from every way of the open map (`AllWays.add`).
 - **What goes to whom:** the map and the heights as for every tile; the Geological Survey learns which square of about
   30 km somebody looks at, and nothing else.
 

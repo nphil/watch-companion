@@ -159,6 +159,8 @@ struct NamedWays: Sendable {
         }
     }
 
+    mutating func add(_ name: String, _ lines: [[Point]]) { ways.append(Way(name: name, kind: .path, lines: lines)) }
+
     /// In letters that everybody here can read, where the map has them.
     private static func name(_ way: VectorTile.Feature) -> String? {
         let names = [way["name"], way["name:latin"], way["name_int"]].compactMap { $0.map(clean) }.filter { !$0.isEmpty }
@@ -247,6 +249,26 @@ struct AllWays: Sendable {
             guard case .places(let points) = place.shape else { continue }
             parking += points.map { corner + $0 }
         }
+    }
+
+    /// Adds a trail that the map lacks: what of it runs on this tile and farther than about 30 m from every way of the map, and a
+    /// step more, so that both meet. Beside a way it is that way, only drawn differently. `line`: with a point every few metres.
+    mutating func add(_ line: [Point], tile: Tile) -> [[Point]] {
+        let corner = Point(Double(tile.x), Double(tile.y)) * OpenMap.edge, whole = Rectangle(z: tile.z, x: 0, y: 0, width: 1, height: 1)
+        let known = Weave((ways + outside).map(\.line))
+        var parts: [[Point]] = []
+        for piece in cut(line.map { $0 - corner }, into: whole, edge: OpenMap.edge).flatMap(\.pieces) {
+            let piece = piece.map { corner + $0 }, isOwn = piece.map { known.near($0, within: 16).isEmpty }
+            var from = 0
+            while let first = isOwn[from...].firstIndex(of: true) {
+                let last = isOwn[first...].firstIndex(of: false) ?? piece.count
+                let part = Array(piece[max(first - 1, 0)...min(last, piece.count - 1)])
+                if part.length > 25 { parts.append(part) }
+                from = last
+            }
+        }
+        ways += parts.map { Way(dislike: 1.2, isRoad: false, line: $0) }
+        return parts
     }
 
     /// Units from a point to the nearest car park or road; a car park is worth 50 more.

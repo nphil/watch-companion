@@ -206,6 +206,23 @@ func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPla
         #expect(web.open.withLock { $0.most } <= 4)
     }
 
+    @Test func oneCanGoAlongAnOfficialTrail() async throws {
+        // It begins beside a path of the map, leaves that after a kilometre, and another path ends 20 m before it.
+        let web = country([way("path", [(-3000, 0), (-1000, 0), (-1000, 1500)]), way("path", [(1000, 1000), (1000, 20)])], at: america,
+                          official: [Agency(name: "MILL CK TR", line: [(-2000, 10), (3000, 10)])])
+        let (finder, folder) = finder(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func leg() async throws -> Leg { try await finder.way(from: place(-2800, 0, at: america), to: place(1000, 900, at: america), avoiding: []) }
+        // Nobody has looked for trails yet.
+        #expect(try await leg().straight.count == 1)
+        #expect(try await search(finder, TrailRegion(around: place(0, 0, at: america), metres: 2500)).map(\.name) == ["Mill Creek Trail"])
+        let leg = try await leg()
+        #expect(abs(leg.metres - 4700) < 60)
+        // Only the steps from one line to the other are nobody's.
+        #expect(!leg.straight.isEmpty && leg.straight.allSatisfy { ($0.distances().last ?? 0) < 50 })
+        #expect(try await finder.nearestWay(to: place(2000, 25, at: america), within: 40) != nil)
+    }
+
     @Test func anOfficialTrailIsTheSameFromEverywhere() async throws {
         // Longer than a square of the service is wide.
         let web = country([], at: america, official: [
