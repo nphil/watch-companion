@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// The routes on this iPhone, newest first.
 struct RoutesView: View {
     var book: Book
+    var find: () -> Void
     var open: (String) -> Void
     @State private var isPicking = false
 
@@ -29,7 +30,10 @@ struct RoutesView: View {
 
     private var adding: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Add route", systemImage: "plus") { isPicking = true }
+            Menu("Add route", systemImage: "plus") {
+                Button("Find trails", systemImage: "signpost.right.and.left", action: find)
+                Button("Open file", systemImage: "folder") { isPicking = true }
+            }
         }
     }
 
@@ -37,8 +41,11 @@ struct RoutesView: View {
     private var content: some View {
         let routes: [SavedRoute] = book.routes.items ?? []
         if routes.isEmpty {
-            Text("No routes").font(.head(20)).foregroundStyle(Color.ink2)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 24) {
+                Text("No routes").font(.head(20)).foregroundStyle(Color.ink2)
+                MainButton(title: "Find trails", action: find).frame(width: 220)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             list(routes)
         }
@@ -91,7 +98,7 @@ private struct RouteRow: View {
             Text(words.distance(route.distance))
             if let ascent: Double = route.ascent {
                 HStack(spacing: 3) {
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Ascent")
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Climb")
                     Text(words.height(ascent))
                 }
             }

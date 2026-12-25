@@ -12,6 +12,7 @@ struct ActivitiesView: View {
     @State private var path = NavigationPath()
     @State private var training: TrainingPage?
     @State private var answer: String?
+    @State private var isFindingTrails = false
     @Namespace private var zoom
 
     private enum Place: Hashable {
@@ -57,6 +58,7 @@ struct ActivitiesView: View {
                     .navigationTransition(.zoom(sourceID: row.id, in: zoom))
             }
         }
+        .fullScreenCover(isPresented: $isFindingTrails) { TrailsView(book: book) }
         .task(id: Wanted(edition: book.edition, limit: limit)) { await load() }
         .task(id: chosen) { await show() }
         .settles("acts", "activity", when: isDrawn)
@@ -68,6 +70,8 @@ struct ActivitiesView: View {
     /// The rows that lead to what is made for the watch.
     @ViewBuilder
     private var shelves: some View {
+        Button { isFindingTrails = true } label: { Row("signpost.right.and.left", "Find trails", "", isLink: true) }
+            .buttonStyle(PressStyle())
         shelfRow(.routes, "point.topleft.down.to.point.bottomright.curvepath", "Routes", book.routes.items?.count ?? 0)
         shelfRow(.workouts, "chart.bar", "Workouts", book.workouts.items?.count ?? 0)
     }
@@ -96,7 +100,7 @@ struct ActivitiesView: View {
     private func destination(_ place: Place) -> some View {
         switch place {
         case .training: TrainingView(book: book)
-        case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
+        case .routes: RoutesView(book: book, find: { isFindingTrails = true }) { path.append(Place.route($0)) }
         case .route(let id): RouteView(book: book, id: id)
         case .workouts: WorkoutsView(book: book) { path.append(Place.workout($0)) }
         case .workout(let id): WorkoutView(book: book, id: id)
@@ -138,6 +142,7 @@ struct ActivitiesView: View {
         switch Show.asked.page {
         case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
+        case let page? where page.hasPrefix("trail") && page != "training": isFindingTrails = true
         default: break
         }
     }

@@ -9,6 +9,7 @@ let watchStore = Target.Dependency.product(name: "WatchStore", package: "WatchSt
 let homeLink = Target.Dependency.product(name: "HomeLink", package: "HomeLink")
 let appSources = Target.Dependency.product(name: "AppSources", package: "AppSources")
 let outland = Target.Dependency.product(name: "Outland", package: "Outland")
+let trails = Target.Dependency.product(name: "Trails", package: "Outland")
 
 let package = Package(
     name: "AppCore",
@@ -16,9 +17,10 @@ let package = Package(
     products: [.library(name: "AppCore", targets: ["AppCore"])],
     dependencies: ["WatchData", "WatchLink", "WatchStore", "HomeLink", "AppSources", "Outland"].map { .package(path: "../\($0)") },
     targets: [
-        .target(name: "AppCore", dependencies: [watchData, watchLink, watchStore, homeLink, appSources, outland]),
+        .target(name: "AppCore", dependencies: [watchData, watchLink, watchStore, homeLink, appSources, outland, trails]),
         .testTarget(name: "AppCoreTests", dependencies: [
-            "AppCore", watchLink, watchStore, homeLink, appSources, .product(name: "PretendData", package: "WatchData"),
+            "AppCore", watchLink, watchStore, homeLink, appSources, outland, trails,
+            .product(name: "PretendData", package: "WatchData"),
         ]),
     ]
 )

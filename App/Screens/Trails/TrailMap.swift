@@ -1,0 +1,317 @@
+import MapKit
+import Outland
+import SwiftUI
+import Trails
+
+/// Apple's map with the trails on it. All trails are one drawing, however many there are, so that it moves smoothly.
+struct TrailMap: UIViewRepresentable {
+    var trails: [Trail]
+    /// The one looked at, as its page has it: its whole line once that is there.
+    var chosen: Trail?
+    var line: [MapPlace]?
+    /// The finger on its heights.
+    var spot: MapPlace?
+    var goal: TrailsModel.Goal?
+    /// What covers the map at its top and bottom.
+    var covered: (top: CGFloat, bottom: CGFloat)
+    var isSatellite: Bool
+    var showsPerson: Bool
+    /// The land in sight, whenever the map comes to rest.
+    var moved: (TrailRegion) -> Void
+    var touched: (Trail) -> Void
+
+    func makeCoordinator() -> TrailMapKeeper { TrailMapKeeper(self) }
+
+    func makeUIView(context: Context) -> TrailMapView {
+        let map = TrailMapView()
+        context.coordinator.furnish(map)
+        return map
+    }
+
+    func updateUIView(_ map: TrailMapView, context: Context) {
+        context.coordinator.show(self, on: map)
+    }
+}
+
+/// Tells once when it has its size: only then land can be fitted into it.
+final class TrailMapView: MKMapView {
+    var whenLaidOut: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !bounds.isEmpty, let whenLaidOut else { return }
+        self.whenLaidOut = nil
+        whenLaidOut()
+    }
+}
+
+/// Keeps what is drawn on the map in step with the page.
+@MainActor
+final class TrailMapKeeper: NSObject {
+    private enum Look { case edge, path, track, chosenEdge, chosen }
+
+    /// Many lines with one look.
+    private final class Lines: MKMultiPolyline {
+        var look = Look.path
+    }
+
+    /// Where the trail begins, or the finger on it.
+    private final class Spot: NSObject, MKAnnotation {
+        @objc dynamic var coordinate: CLLocationCoordinate2D
+        init(_ coordinate: CLLocationCoordinate2D) { self.coordinate = coordinate }
+    }
+
+    private var page: TrailMap
+    private var all: [Lines] = []
+    private var one: [Lines] = []
+    private var dot: Spot?
+    private var goal: UUID?
+    /// What was in sight before a trail was looked at.
+    private var before: MKMapRect?
+    /// For the pictures: the map is not drawn yet.
+    private var isUnfinished = false
+
+    init(_ page: TrailMap) { self.page = page }
+
+    func furnish(_ map: TrailMapView) {
+        map.delegate = self
+        map.preferredConfiguration = Self.style(isSatellite: page.isSatellite)
+        map.tintColor = .systemBlue
+        // Ours sits below the round buttons.
+        map.showsCompass = false
+        let compass = MKCompassButton(mapView: map)
+        compass.compassVisibility = .adaptive
+        compass.translatesAutoresizingMaskIntoConstraints = false
+        map.addSubview(compass)
+        NSLayoutConstraint.activate([
+            compass.trailingAnchor.constraint(equalTo: map.trailingAnchor, constant: -16),
+            compass.topAnchor.constraint(equalTo: map.safeAreaLayoutGuide.topAnchor, constant: 112),
+        ])
+        let touch = UITapGestureRecognizer(target: self, action: #selector(touch(_:)))
+        let twice = UITapGestureRecognizer()
+        twice.numberOfTapsRequired = 2
+        twice.delegate = self
+        touch.delegate = self
+        touch.require(toFail: twice)  // two are the map's own: closer
+        map.addGestureRecognizer(twice)
+        map.addGestureRecognizer(touch)
+        map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: TrailMapView, _: UITraitCollection) in
+            self?.drawAgain(on: map)
+        }
+        isUnfinished = true
+        Show.unfinished += 1
+    }
+
+    // MARK: Following the page
+
+    func show(_ page: TrailMap, on map: TrailMapView) {
+        let last = self.page
+        self.page = page
+        guard !map.bounds.isEmpty else {
+            map.whenLaidOut = { [weak self, weak map] in
+                guard let self, let map else { return }
+                self.start(on: map)
+            }
+            return
+        }
+        if page.isSatellite != last.isSatellite { map.preferredConfiguration = Self.style(isSatellite: page.isSatellite) }
+        if page.covered != last.covered { cover(map) }
+        if page.showsPerson != map.showsUserLocation { map.showsUserLocation = page.showsPerson }
+        if page.trails != last.trails { drawAll(on: map) }
+        if page.chosen != last.chosen || page.line != last.line { drawOne(on: map, isNew: page.chosen != last.chosen) }
+        if page.spot != last.spot { moveDot() }
+        follow(on: map)
+    }
+
+    private func start(on map: TrailMapView) {
+        cover(map)
+        map.showsUserLocation = page.showsPerson
+        drawAll(on: map)
+        drawOne(on: map, isNew: true)
+        moveDot()
+        follow(on: map)
+    }
+
+    private func follow(on map: TrailMapView) {
+        guard let next = page.goal, next.id != goal else { return }
+        let isFirst = goal == nil
+        goal = next.id
+        before = nil
+        show(next.land.rect, on: map, isAnimated: !isFirst)
+    }
+
+    private func cover(_ map: TrailMapView) {
+        map.layoutMargins = UIEdgeInsets(top: page.covered.top, left: 0, bottom: page.covered.bottom, right: 0)
+    }
+
+    private func show(_ rect: MKMapRect, on map: TrailMapView, isAnimated: Bool) {
+        let still = !isAnimated || UIAccessibility.isReduceMotionEnabled
+        map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 28, left: 28, bottom: 28, right: 28), animated: !still)
+    }
+
+    // MARK: Drawing
+
+    private func drawAgain(on map: TrailMapView) {
+        drawAll(on: map)
+        drawOne(on: map, isNew: false)
+        dot.map { map.removeAnnotation($0); map.addAnnotation($0) }
+    }
+
+    private func drawAll(on map: TrailMapView) {
+        map.removeOverlays(all)
+        let paths = page.trails.filter { $0.kind != .track }.map { Self.line($0.line) }
+        let tracks = page.trails.filter { $0.kind == .track }.map { Self.line($0.line) }
+        all = [lines(paths, .edge), lines(tracks, .track), lines(paths, .path)].compactMap(\.self)
+        // Below the one looked at.
+        for (i, lines) in all.enumerated() { map.insertOverlay(lines, at: i, level: .aboveRoads) }
+    }
+
+    private func drawOne(on map: TrailMapView, isNew: Bool) {
+        map.removeOverlays(one)
+        one = []
+        dim(on: map)
+        guard let trail = page.chosen else {
+            dot.map(map.removeAnnotation)
+            dot = nil
+            if let before { show(before, on: map) }
+            return before = nil
+        }
+        let line = Self.line(page.line ?? trail.line)
+        one = [lines([line], .chosenEdge), lines([line], .chosen)].compactMap(\.self)
+        map.addOverlays(one, level: .aboveRoads)
+        guard isNew else { return }
+        if before == nil { before = map.visibleMapRect }
+        dot.map(map.removeAnnotation)
+        let dot = Spot(trail.start.coordinate)
+        map.addAnnotation(dot)
+        self.dot = dot
+        show(trail.box.rect, on: map, isAnimated: true)
+    }
+
+    /// Back to what was in sight: that needs no room at its edges.
+    private func show(_ rect: MKMapRect, on map: TrailMapView) {
+        map.setVisibleMapRect(rect, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    /// The others step back while one is looked at.
+    private func dim(on map: TrailMapView) {
+        for lines in all { map.renderer(for: lines)?.alpha = page.chosen == nil ? 1 : 0.4 }
+    }
+
+    private func moveDot() {
+        guard let start = page.chosen?.start else { return }
+        dot?.coordinate = (page.spot ?? page.line?.first ?? start).coordinate
+    }
+
+    private func lines(_ lines: [MKPolyline], _ look: Look) -> Lines? {
+        guard !lines.isEmpty else { return nil }
+        let made = Lines(lines)
+        made.look = look
+        return made
+    }
+
+    private static func line(_ places: [MapPlace]) -> MKPolyline {
+        MKPolyline(coordinates: places.map(\.coordinate), count: places.count)
+    }
+
+    private static func style(isSatellite: Bool) -> MKMapConfiguration {
+        guard !isSatellite else {
+            let style = MKHybridMapConfiguration(elevationStyle: .realistic)
+            style.pointOfInterestFilter = places
+            return style
+        }
+        let style = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
+        style.pointOfInterestFilter = places
+        return style
+    }
+
+    /// What matters to someone on foot.
+    private static let places = MKPointOfInterestFilter(including: [.parking, .hiking, .campground, .nationalPark, .park])
+
+    // MARK: Touches
+
+    @objc private func touch(_ touch: UITapGestureRecognizer) {
+        guard let map = touch.view as? TrailMapView else { return }
+        let place = touch.location(in: map)
+        let here = map.convert(place, toCoordinateFrom: map)
+        let beside = map.convert(CGPoint(x: place.x + 22, y: place.y), toCoordinateFrom: map)
+        let reach = MKMapPoint(here).distance(to: MKMapPoint(beside))
+        let spot = MapPlace(latitude: here.latitude, longitude: here.longitude)
+        let near = page.trails.map { (trail: $0, off: $0.distance(from: spot)) }.min { $0.off < $1.off }
+        if let near, near.off <= reach { page.touched(near.trail) }
+    }
+}
+
+extension TrailMapKeeper: MKMapViewDelegate {
+    func mapView(_ map: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
+        guard let lines = overlay as? Lines else { return MKOverlayRenderer(overlay: overlay) }
+        let renderer = MKMultiPolylineRenderer(multiPolyline: lines)
+        let (color, width): (Color, CGFloat) = switch lines.look {
+        case .edge: (.routeEdge.opacity(0.75), 6)
+        case .path, .track: (.accent, 3)
+        case .chosenEdge: (.routeEdge, 9)
+        case .chosen: (.route, 5)
+        }
+        // The drawing happens elsewhere, where nobody knows whether it is dark.
+        renderer.strokeColor = UIColor(color).resolvedColor(with: map.traitCollection)
+        renderer.lineWidth = width
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+        if lines.look == .track { renderer.lineDashPattern = [6, 6] }
+        if page.chosen != nil, all.contains(where: { $0 === lines }) { renderer.alpha = 0.4 }
+        return renderer
+    }
+
+    func mapView(_ map: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
+        guard annotation is Spot else { return nil }
+        let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+        view.image = Self.dot(map.traitCollection)
+        view.displayPriority = .required
+        view.collisionMode = .none
+        view.zPriority = .max
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
+        let free = map.bounds.inset(by: map.layoutMargins)
+        guard !free.isEmpty else { return }
+        let land = TrailRegion(map.convert(free, toRegionFrom: map))
+        // Not while SwiftUI is still putting the page together.
+        Task { page.moved(land) }
+    }
+
+    func mapViewDidFinishRenderingMap(_ map: MKMapView, fullyRendered: Bool) {
+        guard isUnfinished, fullyRendered else { return }
+        isUnfinished = false
+        Show.unfinished -= 1
+    }
+
+    /// The same dot as on a route's round map.
+    private static func dot(_ traits: UITraitCollection) -> UIImage {
+        let size = CGSize(width: 23, height: 23)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let whole = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+            UIColor(Color.ground).resolvedColor(with: traits).setFill()
+            context.cgContext.fillEllipse(in: whole)
+            let ink = UIColor(Color.ink).resolvedColor(with: traits)
+            ink.setStroke()
+            context.cgContext.setLineWidth(2)
+            context.cgContext.strokeEllipse(in: whole)
+            ink.setFill()
+            context.cgContext.fillEllipse(in: whole.insetBy(dx: 5, dy: 5))
+        }
+    }
+}
+
+extension TrailMapKeeper: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+}
+
+extension TrailRegion {
+    var rect: MKMapRect {
+        let corner = MKMapPoint(CLLocationCoordinate2D(latitude: north, longitude: west))
+        let other = MKMapPoint(CLLocationCoordinate2D(latitude: south, longitude: east))
+        return MKMapRect(x: corner.x, y: corner.y, width: other.x - corner.x, height: other.y - corner.y)
+    }
+}

@@ -13,6 +13,8 @@ public struct SavedRoute: Shelved {
     public var ascent: Double?
     /// A few points of the line, for its small picture.
     public var line: [Route.Point]
+    /// The trail it was found as, and which way it is walked: `TrailWalk.key`. Nil for one that came otherwise.
+    public var trail: String?
     public var isWanted = false
     public var sentTo: String?
     public var failure: ShelfFailure?
@@ -22,9 +24,9 @@ public struct SavedRoute: Shelved {
 extension Shelf where Item == SavedRoute {
     /// `file` is the watch's own file the route was read from.
     @discardableResult
-    public func add(_ route: Route, file: [UInt8]? = nil) throws -> SavedRoute {
+    public func add(_ route: Route, file: [UInt8]? = nil, trail: String? = nil) throws -> SavedRoute {
         let saved = SavedRoute(id: UUID().uuidString, name: route.name, distance: route.distances().last ?? 0,
-                               ascent: route.ascent(), line: route.points.sampled(most: 80))
+                               ascent: route.ascent(), line: route.points.sampled(most: 80), trail: trail)
         try write(route, saved.id)
         if let file { try Data(file).write(to: original(saved.id), options: .atomic) }
         insert(saved)

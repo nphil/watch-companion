@@ -1,0 +1,337 @@
+import AppCore
+import MapKit
+import ScreenData
+import SwiftUI
+import Trails
+
+/// The panel over the map: a field for a place, the trails found, and the page of the one looked at.
+struct TrailsPanel: View {
+    var book: Book
+    @Binding var stop: PresentationDetent
+
+    @State private var search = PlaceSearch()
+    @State private var text = ""
+    @State private var answer: String?
+    @FocusState private var isTyping: Bool
+
+    private var model: TrailsModel { book.trails }
+
+    var body: some View {
+        // A page keeps its visit until it is out of sight.
+        let opened = Binding<[TrailVisit]>(get: { model.visit.map { [$0] } ?? [] },
+                                           set: { if $0.isEmpty { model.visit = nil } })
+        NavigationStack(path: opened) {
+            VStack(spacing: 0) {
+                field
+                if isTyping { places } else { TrailsList(book: book, open: open) }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .containerBackground(.clear, for: .navigation)
+            .navigationDestination(for: TrailVisit.self) { TrailPage(book: book, visit: $0) }
+        }
+        .modifier(Answer(text: $answer))
+        .onChange(of: isTyping) { if isTyping { stop = .large } }
+        .onChange(of: text) { if isTyping { search.type(text, near: model.seen) } }
+        .onChange(of: model.place, initial: true) { if !isTyping { text = model.place ?? "" } }
+        .settles("trails", "trailsall", "trailslow", when: model.phase == .done)
+        .settles("trailsearching", when: model.phase == .searching(0.45))
+        .settles("trailsoff", "trailsrefused", when: hasFailed)
+        .task(id: model.phase) { showAsked() }
+    }
+
+    private var hasFailed: Bool {
+        if case .failed = model.phase { return true }
+        return false
+    }
+
+    private func open(_ trail: Trail) {
+        stop = .trailsMiddle
+        model.look(at: trail)
+    }
+
+    // MARK: Places
+
+    private var field: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.ink2).accessibilityHidden(true)
+                TextField("Search a place", text: $text)
+                    .foregroundStyle(Color.ink).focused($isTyping).submitLabel(.search).autocorrectionDisabled()
+                    .onSubmit { if let first = search.found.first { choose(first) } }
+                if !text.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill", action: clear).labelStyle(.iconOnly)
+                        .foregroundStyle(Color.ink3).frame(width: 32, height: 44)
+                }
+            }
+            .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: 48)
+            .background(Color.ink.opacity(0.07), in: .capsule)
+            if isTyping {
+                Button("Cancel", action: cancel).foregroundStyle(Color.ink).frame(minHeight: 44)
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+        }
+        .animation(.settle, value: isTyping)
+        .padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 12)
+    }
+
+    private var places: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(search.found, id: \.self) { place in
+                    Button { choose(place) } label: { PlaceRow(title: place.title, detail: place.subtitle) }
+                        .buttonStyle(PressStyle())
+                    Hairline().padding(.leading, 54)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    private func clear() {
+        text = ""
+        search.type("", near: nil)
+    }
+
+    private func cancel() {
+        clear()
+        text = model.place ?? ""
+        isTyping = false
+        stop = .trailsMiddle
+    }
+
+    private func choose(_ place: MKLocalSearchCompletion) {
+        text = place.title
+        isTyping = false
+        stop = .trailsMiddle
+        Task {
+            if let found = await search.place(place) { return model.search(around: found, called: place.title) }
+            answer = "No connection"
+            text = model.place ?? ""
+        }
+    }
+
+    /// For the pictures: the page of one of the made-up trails.
+    private func showAsked() {
+        guard model.phase == .done, model.visit == nil, let page: String = Show.asked.page else { return }
+        if ["trail", "trailheld", "trailsaved"].contains(page), let first = model.rows.first?.trail { open(first) }
+        if page == "trailsall" { stop = .large }
+        if page == "trailslow" { stop = .trailsLow }
+    }
+}
+
+private struct PlaceRow: View {
+    var title: String
+    var detail: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "mappin").font(.system(size: 18)).foregroundStyle(Color.ink2).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Color.ink)
+                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Color.ink2) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10).frame(minHeight: 60).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The trails found, the nearest first, or why there are none.
+private struct TrailsList: View {
+    var book: Book
+    var open: (Trail) -> Void
+    @Environment(\.openURL) private var openURL
+
+    private var model: TrailsModel { book.trails }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                switch model.phase {
+                case .idle: again("Near me", model.searchNearby)
+                case .locating, .searching: ProgressView().padding(.top, 72)
+                case .failed(let failure): failed(failure)
+                case .done where model.list.rows.isEmpty: note("No trails here")
+                case .done: found
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    @ViewBuilder
+    private var found: some View {
+        TrailFilters(model: model, words: book.words).padding(.bottom, 4)
+        if model.rows.isEmpty { note("No results") }
+        ForEach(model.rows) { row in
+            Button { open(row.trail) } label: {
+                TrailRow(row: row, profile: model.profiles[row.trail], isSaved: book.routes.isSaved(row.trail), words: book.words)
+            }
+            .buttonStyle(PressStyle())
+            .task { await model.measure(row.trail) }
+            if row.id != model.rows.last?.id { Hairline().padding(.leading, 66) }
+        }
+        TrailCredits()
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.head(20)).foregroundStyle(Color.ink2).padding(.top, 64)
+    }
+
+    @ViewBuilder
+    private func failed(_ failure: AroundFailure) -> some View {
+        switch failure {
+        case .notAllowed:
+            note(failure.words)
+            again("Settings") {
+                if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+            }
+        case .noData: note("No trails here")
+        case .tooLarge: note("Zoom in")
+        case .noPlace, .noConnection, .stopped, .other:
+            note(failure == .noPlace ? "No location" : failure == .noConnection ? failure.words : "No answer")
+            again("Try again", model.searchAgain)
+        }
+    }
+
+    private func again(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action).fontWeight(.semibold).foregroundStyle(Color.accent).frame(minHeight: 44).padding(.top, 8)
+    }
+}
+
+/// Only what makes a difference among those that were found.
+private struct TrailFilters: View {
+    @Bindable var model: TrailsModel
+    var words: Words
+    @State private var length = TrailLength.any
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Length", selection: $length) {
+                        ForEach(TrailLength.allCases) { Text($0.title(words)).tag($0) }
+                    }
+                } label: {
+                    Chip(title: length == .any ? "Length" : length.title(words), isOn: length != .any, hasMenu: true)
+                }
+                if model.list.hasLoops || model.filter.onlyLoops {
+                    Button { model.filter.onlyLoops.toggle() } label: { Chip(title: "Loops", isOn: model.filter.onlyLoops) }
+                        .accessibilityAddTraits(model.filter.onlyLoops ? .isSelected : [])
+                }
+                if model.list.hasTracks || model.filter.withTracks {
+                    Button { model.filter.withTracks.toggle() } label: { Chip(title: "Dirt roads", isOn: model.filter.withTracks) }
+                        .accessibilityAddTraits(model.filter.withTracks ? .isSelected : [])
+                }
+            }
+            .buttonStyle(PressStyle()).padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden).padding(.horizontal, -16)
+        .onAppear { length = TrailLength.allCases.first { $0.metres(words) == model.filter.length } ?? .any }
+        .onChange(of: length) { model.filter.length = length.metres(words) }
+        .sensoryFeedback(.selection, trigger: model.filter)
+    }
+}
+
+private struct Chip: View {
+    var title: String
+    var isOn: Bool
+    var hasMenu = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title)
+            if hasMenu { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }
+        }
+        .font(.system(.subheadline, weight: .semibold)).foregroundStyle(isOn ? Color.accentInk : Color.ink)
+        .padding(.horizontal, 14).frame(minHeight: 36)
+        .background(isOn ? Color.accent : Color.ink.opacity(0.07), in: .capsule)
+        .padding(.vertical, 4).contentShape(.rect)
+    }
+}
+
+/// One trail: its shape, its name, what it takes, and how far away it begins.
+private struct TrailRow: View {
+    var row: TrailList.Row
+    var profile: TrailProfile?
+    var isSaved: Bool
+    var words: Words
+
+    var body: some View {
+        HStack(spacing: 14) {
+            LinePicture(places: row.trail.line)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.trail.name).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading)
+                figures.font(.subheadline).foregroundStyle(Color.ink2).monospacedDigit()
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 3) {
+                if isSaved {
+                    Image(systemName: "bookmark.fill").font(.system(size: 13)).foregroundStyle(Color.accent)
+                        .accessibilityLabel("Saved")
+                }
+                if let away: Double = row.away {
+                    HStack(spacing: 3) {
+                        Image(systemName: "location.fill").font(.system(size: 10)).accessibilityLabel("Away")
+                        Text(words.distance(away))
+                    }
+                    .font(.footnote).foregroundStyle(Color.ink2).monospacedDigit()
+                }
+            }
+        }
+        .padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// In one line, or with large text how hard it is in a second one.
+    private var figures: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { lengths; grade }
+            VStack(alignment: .leading, spacing: 2) { lengths; grade }
+        }
+        .lineLimit(1).animation(.easeOut(duration: 0.25), value: profile == nil)
+    }
+
+    private var lengths: some View {
+        HStack(spacing: 10) {
+            Text(row.trail.length(words))
+            if let profile {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityLabel("Climb")
+                    Text(words.height(profile.up))
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var grade: some View {
+        if let profile {
+            HStack(spacing: 5) {
+                Circle().fill(profile.grade.effort.color).frame(width: 8, height: 8)
+                Text(profile.grade.title)
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+extension Trail {
+    /// "5.2 mi", or "51.6+ mi" for one that goes on.
+    func length(_ words: Words) -> String {
+        let text = words.distance(metres)
+        return isOpenEnded ? text.replacing(" ", with: "+ ", maxReplacements: 1) : text
+    }
+}
+
+/// Whose data it is: their licences ask for it.
+struct TrailCredits: View {
+    var body: some View {
+        Text("© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap").font(.footnote).foregroundStyle(Color.ink3)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 20)
+    }
+}

@@ -1,0 +1,246 @@
+import AppCore
+import Diagnostics
+import Foundation
+import Observation
+import Outland
+import Trails
+import WatchLink
+
+/// Finding trails: where is looked, what is there, and the one someone looks at.
+@MainActor
+@Observable
+final class TrailsModel {
+    enum Phase: Equatable {
+        case idle, locating
+        case searching(Double)
+        case done
+        case failed(AroundFailure)
+    }
+
+    /// Where the map should go. Each new one moves it, also to land it shows already.
+    struct Goal: Equatable {
+        let id = UUID()
+        var land: TrailRegion
+    }
+
+    private(set) var phase = Phase.idle
+    /// What was found, and of that what the filter leaves. The map shows them while the search goes on.
+    private(set) var list = TrailList()
+    private(set) var rows: [TrailList.Row] = []
+    var filter = TrailFilter() { didSet { rows = list.rows(filter) } }
+    /// The land searched last.
+    private(set) var searched: TrailRegion?
+    /// The land the map shows.
+    var seen: TrailRegion?
+    private(set) var goal: Goal?
+    /// Where this iPhone is, once someone asked for trails near it.
+    private(set) var person: MapPlace?
+    /// The heights of those that were on the screen.
+    private(set) var profiles: [Trail: TrailProfile] = [:]
+    /// The trail someone looks at.
+    var visit: TrailVisit?
+    /// The place that was looked for by its name, while the land around it is the one searched.
+    private(set) var place: String?
+
+    @ObservationIgnored private let source: any TrailSource
+    @ObservationIgnored private let spot: MapAround.Place
+    /// Never a name or a place.
+    @ObservationIgnored private let note: (String, LogLevel) -> Void
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var foundAt: Date?
+
+    /// Metres. Close in, still so much land: whole trails, not pieces. And no more at once: it takes long, and nobody
+    /// finds a trail in it.
+    private static let sides = 10_000.0...45_000
+    /// The page opens with what it showed last, unless that was longer ago.
+    private static let lasts = 1800.0
+
+    init(source: any TrailSource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
+        (self.source, self.spot, self.note) = (source, spot, note)
+    }
+
+    var isSearching: Bool {
+        switch phase {
+        case .locating, .searching: true
+        case .idle, .done, .failed: false
+        }
+    }
+
+    // MARK: Where to look
+
+    /// What can be done with the land the map shows.
+    enum Offer { case nothing, search, tooWide }
+
+    var offer: Offer {
+        // A phone's map is longer than wide: what counts is its middle.
+        guard !isSearching, visit == nil, let middle = seen?.square else { return .nothing }
+        if let searched, middle.share(in: searched) > 0.7 { return .nothing }
+        return middle.size.across > Self.sides.upperBound ? .tooWide : .search
+    }
+
+    /// The page opened.
+    func open() {
+        guard task == nil else { return }
+        if phase == .done, let searched, let foundAt, Date.now.timeIntervalSince(foundAt) < Self.lasts {
+            goal = Goal(land: searched)
+        } else {
+            searchNearby()
+        }
+    }
+
+    func searchNearby() {
+        begin(.locating) {
+            self.searched = nil
+            let place = try await self.spot()
+            try Task.checkCancellation()
+            let person = MapPlace(latitude: place.latitude, longitude: place.longitude)
+            self.person = person
+            try await self.look(in: TrailRegion(around: person), movesMap: true)
+        }
+    }
+
+    /// The land the map shows.
+    func searchHere() {
+        guard let seen else { return }
+        begin(.searching(0)) { try await self.look(in: seen.fit(Self.sides), movesMap: false) }
+    }
+
+    /// The same once more, after a failure.
+    func searchAgain() {
+        guard let searched else { return searchNearby() }
+        let place = place
+        begin(.searching(0)) { try await self.look(in: searched, movesMap: false) }
+        self.place = place
+    }
+
+    func search(around place: MapPlace, called name: String) {
+        begin(.searching(0)) { try await self.look(in: TrailRegion(around: place), movesMap: true) }
+        self.place = name
+    }
+
+    /// What was found so far stays.
+    func stop() {
+        guard isSearching else { return }
+        end()
+        phase = list.rows.isEmpty ? .idle : .done
+    }
+
+    // MARK: One of them
+
+    func look(at trail: Trail) {
+        guard visit?.trail != trail else { return }
+        let visit = TrailVisit(trail)
+        self.visit = visit
+        Task { await visit.load(from: source) }
+    }
+
+    /// The line and the heights of the one looked at, after they could not be had.
+    func loadAgain() async { await visit?.load(from: source) }
+
+    /// The heights of one on the screen. Left out when they cannot be had: the row then says less.
+    func measure(_ trail: Trail) async {
+        guard profiles[trail] == nil else { return }
+        if let profile = try? await source.profile(of: trail) { profiles[trail] = profile }
+    }
+
+    // MARK: Inside
+
+    private func begin(_ phase: Phase, _ work: @escaping () async throws -> Void) {
+        end()
+        let run = run
+        (visit, place) = (nil, nil)
+        self.phase = phase
+        task = Task {
+            var failure: AroundFailure?
+            do { try await work() } catch { failure = AroundFailure(error) }
+            guard run == self.run else { return }
+            task = nil
+            if let failure {
+                self.phase = .failed(failure)
+                note("Trails: \(failure.reason)", .problem)
+            }
+        }
+    }
+
+    private func end() {
+        run += 1
+        task?.cancel()
+        task = nil
+    }
+
+    private func look(in land: TrailRegion, movesMap: Bool) async throws {
+        searched = land
+        if movesMap { goal = Goal(land: land) }
+        phase = .searching(0)
+        let began = ContinuousClock.now
+        for try await step in source.trails(in: land) {
+            try Task.checkCancellation()
+            show(step.trails)
+            phase = .searching(step.share)
+        }
+        try Task.checkCancellation()
+        (phase, foundAt) = (.done, .now)
+        let took = began.duration(to: .now).components
+        note("Trails: \(list.rows.count) found in \(took.seconds) s", .normal)
+    }
+
+    private func show(_ trails: [Trail]) {
+        list = TrailList(trails, near: searched, person: person)
+        rows = list.rows(filter)
+    }
+}
+
+/// The trail someone looks at, which way they would walk it, and where their finger is on it.
+@MainActor
+@Observable
+final class TrailVisit {
+    let trail: Trail
+    /// Changing it changes the figures, the heights and the line that is saved.
+    var walk = TrailWalk() { didSet { if walk != oldValue { reshape() } } }
+    /// Nil until its heights are there.
+    private(set) var shape: RouteShape?
+    private(set) var failure: AroundFailure?
+    /// Metres from the start to the finger.
+    var held: Double?
+
+    @ObservationIgnored private var route: Route?
+
+    init(_ trail: Trail) { self.trail = trail }
+
+    /// What is saved: the whole line, the way it is walked.
+    var walked: Route? { route.map(walk.route) }
+    var key: String { walk.key(trail) }
+    /// How long the way is, as far as it is known.
+    var metres: Double { shape?.metres ?? trail.metres * (walk.isBothWays ? 2 : 1) }
+    /// Where the finger is on the ground.
+    var spot: MapPlace? { held.flatMap { shape?.place(at: $0) } }
+
+    func load(from source: any TrailSource) async {
+        failure = nil
+        do {
+            route = try await source.route(of: trail)
+            reshape()
+        } catch {
+            failure = AroundFailure(error)
+        }
+    }
+
+    private func reshape() {
+        held = nil
+        guard let walked else { return }
+        Task {
+            let walk = walk, shape = await Self.shape(of: walked)
+            if walk == self.walk { self.shape = shape }
+        }
+    }
+
+    @concurrent
+    private static func shape(of route: Route) async -> RouteShape { RouteShape(route) }
+}
+
+/// Every visit is one of its own, also to the same trail.
+extension TrailVisit: Hashable {
+    nonisolated static func == (one: TrailVisit, other: TrailVisit) -> Bool { one === other }
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
