@@ -426,9 +426,11 @@
       if (word === 'none') return;
       if (word === 'moon') return moon(cv, 144, 31, 26, ctx);
       if (word === 'zone' || word === 'seconds') {
-        for (let i = 0; i < 12; i++) cv.line(...polar(144, 31, i % 3 ? 26 : 23, i * 30), ...polar(144, 31, 30, i * 30), i % 3 ? 1 : 3, c);
+        // The window is 62 wide, so its middle lies between two pixels: marks of even size stand exactly around it.
+        for (const [x, y, w, h] of [[142, 4, 4, 6], [142, 52, 4, 6], [117, 29, 6, 4], [165, 29, 6, 4]]) cv.rect(x, y, w, h, c);
+        for (const [x, y] of [[13, 22], [22, 13]]) for (const [i, j] of [[x, y], [-x, y], [x, -y], [-x, -y]]) cv.rect(143 + i, 30 + j, 2, 2, c);
         if (word === 'seconds') {
-          if (ctx.raised && ctx.seconds) { hand(cv, 144, 31, ctx.moment.second * 6, 25, 2, 7, 'line', 0, c); cv.circle(144, 31, 3, c); }
+          if (ctx.raised && ctx.seconds) { hand(cv, 144, 31, ctx.moment.second * 6, 21, 2, 7, 'line', 0, c); cv.circle(144, 31, 3, c); }
           else centred(cv, F.b30, 144, 31, String(ctx.moment.day), c);
           return;
         }
@@ -436,23 +438,25 @@
         if (!z) return;
         const t = mod(ctx.moment.minute - (ctx.data.utcOffset || 0) + z.offset, 1440);
         centred(cv, F.s, 144, 44, fitted(F.s, z.name.slice(0, 3).toUpperCase(), 40), c);
-        hand(cv, 144, 31, t / 2, 15, 4, 3, 'baton', 1, c);
-        hand(cv, 144, 31, (t % 60) * 6, 24, 2, 3, 'line', 1, c);
+        hand(cv, 144, 31, t / 2, 13, 4, 3, 'baton', 1, c);
+        hand(cv, 144, 31, (t % 60) * 6, 21, 2, 3, 'line', 1, c);
         cv.circle(144, 31, 2, c);
         return;
       }
       const [big, small] = value(word, ctx).window;
       // the largest font that fits; b30 has digits and a few signs only. A long word of the house is cut in m
-      const narrow = [...big].every((ch) => F.b30.glyphs[ch]) && textWidth(F.b30, big) <= 54;
-      const font = narrow ? F.b30 : textWidth(F.l, big) <= 56 ? F.l : F.m;
-      centred(cv, font, 144, 26, font === F.m ? fitted(F.m, big, 58) : big, c);
+      const narrow = [...big].every((ch) => F.b30.glyphs[ch]) && textWidth(F.b30, big) <= 44;
+      const font = narrow ? F.b30 : textWidth(F.l, big) <= 54 ? F.l : F.m;
+      // Number and word stand around the middle: a wide number lower, where the window is wider, one without a word alone
+      const y = !small ? 28 : narrow ? 23 : 25, below = narrow ? 43 : 44;
+      centred(cv, font, 144, y, font === F.m ? fitted(F.m, big, 54) : big, c);
       const icon = word === 'pulse' ? 'heart' : ['sun', 'sunrise', 'sunset'].includes(word) ? 'sun' : null;
-      if (word === 'battery') battery(cv, 144, 46, has(ctx.data.battery) ? Math.round(ctx.data.battery) : 0, c);
+      if (word === 'battery') battery(cv, 144, below, has(ctx.data.battery) ? Math.round(ctx.data.battery) : 0, c);
       else if (icon) {
         const w = textWidth(F.s, small) + 10;
-        drawText(cv, F.icons, Math.floor(144 - w / 2 + 3.5) - 4, 47 - 4, String.fromCharCode(97 + ICONS.indexOf(icon)), c);
-        drawText(cv, F.s, Math.floor(144 - w / 2 + 10.5), 46 - Math.floor(F.s.lineHeight / 2), small, c);
-      } else centred(cv, F.s, 144, 46, fitted(F.s, small, 50), c);
+        drawText(cv, F.icons, Math.floor(144 - w / 2 + 3.5) - 4, below - 3, String.fromCharCode(97 + ICONS.indexOf(icon)), c);
+        drawText(cv, F.s, Math.floor(144 - w / 2 + 10.5), below - Math.floor(F.s.lineHeight / 2), small, c);
+      } else centred(cv, F.s, 144, below, fitted(F.s, small, 50), c);
     },
     gauge(cv, e, ctx, c, grow, r) {
       const [x, y] = e.at, word = r.refs[0], v = ctx.data[word];
