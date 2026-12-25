@@ -86,7 +86,7 @@ struct TrailsView: View {
     }
 
     private func draw() {
-        book.trails.drawing.open()
+        book.trails.drawing.open(beside: book.routes)
         book.trails.isDrawing = true
     }
 
@@ -132,7 +132,7 @@ private struct TrailsMapLayer: View {
                      model.look(at: trail)
                      opened()
                  },
-                 placed: { model.drawing.touch($0, reach: $1) })
+                 placed: { model.drawing.touch($0, reach: $1) }, takenBack: model.drawing.undo)
     }
 }
 

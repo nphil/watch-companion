@@ -90,7 +90,7 @@ final class Book {
 
     /// The same, ready for a route somebody draws.
     func drawRoute() {
-        trails.drawing.open()
+        trails.drawing.open(beside: routes)
         trails.isDrawing = true
         isFindingTrails = true
     }

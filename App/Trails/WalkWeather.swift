@@ -15,12 +15,18 @@ final class WalkWeather {
     private(set) var forecast: Forecast?
     /// Whether it was asked for in vain: abroad, or without a connection.
     private(set) var isMissing = false
-    private(set) var days: [WalkDay] = []
-    /// The day looked at.
+    private(set) var days: [Day] = []
+    /// The day looked at, by its number.
     var chosen = 0
-    /// When one would set off on each day: where the weather is best, until the person moves it.
-    private(set) var starts: [Int: Date] = [:]
-    @ObservationIgnored private var moved: Set<Int> = []
+    @ObservationIgnored private var moved: [Int: Date] = [:]
+
+    struct Day: Identifiable, Equatable {
+        /// Days since 1970 there.
+        var id: Int
+        var walk: WalkDay
+        /// When one would set off: where the weather is best, until the person moves it.
+        var start: Date
+    }
 
     @ObservationIgnored private let source: any ForecastSource
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -29,19 +35,19 @@ final class WalkWeather {
     init(source: any ForecastSource, now: @escaping @MainActor () -> Date) { (self.source, self.now) = (source, now) }
 
     var zone: TimeZone { forecast.flatMap { TimeZone(identifier: $0.timeZone) } ?? .current }
-    var day: WalkDay? { days.indices.contains(chosen) ? days[chosen] : nil }
-    var start: Date? { starts[chosen] }
+    var day: Day? { days.first { $0.id == chosen } }
 
     func setOff(at date: Date) {
-        starts[chosen] = date
-        moved.insert(chosen)
+        guard let i = days.firstIndex(where: { $0.id == chosen }) else { return }
+        days[i].start = date
+        moved[chosen] = date
     }
 
     /// `length`: seconds of walking.
     func load(at place: MapPlace, length: Double) async {
         let isNew = place != self.place
         self.place = place
-        if isNew { (forecast, days, starts, moved, chosen, isMissing) = (nil, [], [:], [], 0, false) }
+        if isNew { (forecast, days, moved, isMissing) = (nil, [], [:], false) }
         if forecast == nil {
             let found = try? await source.forecast(latitude: place.latitude, longitude: place.longitude)
             guard !Task.isCancelled, self.place == place else { return }
@@ -59,7 +65,7 @@ final class WalkWeather {
     private func plan(_ length: Double) {
         guard let forecast, let place, let first = forecast.hours.first?.start, let last = forecast.hours.last?.end else { return }
         let now = now(), zone = zone, sun = Place(latitude: place.latitude, longitude: place.longitude)
-        var days: [WalkDay] = []
+        var days: [Day] = []
         // The service has been seen to stand still for days.
         guard last > now else { return isMissing = true }
         for day in Clock.day(of: minute(max(first, now)))...Clock.day(of: minute(last)) {
@@ -68,18 +74,16 @@ final class WalkWeather {
             guard let light = Sun.daylight(day: day, at: sun, offset: offset) else { continue }
             let rise = Date(timeIntervalSince1970: light.rise * 60 - Double(offset))
             let set = Date(timeIntervalSince1970: light.set * 60 - Double(offset))
+            let walk = WalkDay(light: rise...set, hours: forecast.hours, length: length, notBefore: now)
             // Over already, or known in part only.
-            guard set > now, set <= last else { continue }
-            days.append(WalkDay(light: rise...set, hours: forecast.hours, length: length))
+            guard set <= last, !walk.isOver else { continue }
+            // A longer walk may not fit where the person had put the shorter one.
+            let start = moved[day].map(walk.start) ?? walk.best ?? walk.start(near: light.rise < minute(now) ? now : rise)
+            days.append(Day(id: day, walk: walk, start: start))
         }
         let isFirst = self.days.isEmpty
         self.days = days
-        for (i, day) in days.enumerated() {
-            // A longer walk may not fit where the person had put the shorter one.
-            let kept = moved.contains(i) ? starts[i].map(day.start) : nil
-            starts[i] = kept ?? day.best(after: now) ?? day.start(near: max(now, day.light.lowerBound))
-        }
-        if isFirst { chosen = days.firstIndex { $0.best(after: now) != nil } ?? 0 }
+        if isFirst || day == nil { chosen = (days.first { $0.walk.best != nil } ?? days.first)?.id ?? 0 }
     }
 }
 

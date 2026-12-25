@@ -14,8 +14,8 @@ import Testing
     private var way: DrawnWay {
         var way = DrawnWay()
         way.begin(at: at(0, 0))
-        way.add(Leg(line: line((0, 0), (400, 0), (1000, 0))))
-        way.add(Leg(line: line((1000, 0), (1000, 500)), straight: [line((1000, 0), (1000, 500))]))
+        way.add(Leg(line: line((0, 0), (400, 0), (1000, 0))), to: at(1000, 0))
+        way.add(Leg(line: line((1000, 0), (1000, 500)), straight: [line((1000, 0), (1000, 500))]), to: at(1000, 500))
         return way
     }
 
@@ -52,8 +52,9 @@ import Testing
         back.undo()
         #expect(back == way)
         var loop = way
-        loop.add(Leg(line: line((1000, 500), (0, 500), (0, 0))))
-        #expect(loop.isClosed && !loop.isThereAndBack)
+        // The map's own places are never exactly those that were touched.
+        loop.add(Leg(line: line((1000.01, 500), (0, 500), (0.01, 0))), to: at(0, 0))
+        #expect(loop.isClosed && !loop.isThereAndBack && loop.line.last == at(0, 0) && loop.line[3] == at(1000, 500))
         // Without a way there is none back.
         var empty = DrawnWay()
         empty.begin(at: at(0, 0))
@@ -67,7 +68,7 @@ import Testing
         #expect(turned.line == way.line.reversed() && turned.start == at(1000, 500) && turned.end == at(0, 0))
         #expect(turned.straight == [line((1000, 500), (1000, 0))] && turned.metres == way.metres)
         // The next touch goes on from its new end.
-        turned.add(Leg(line: line((0, 0), (0, -100))))
+        turned.add(Leg(line: line((0, 0), (0, -100))), to: at(0, -100))
         #expect(turned.places.count == 4)
         turned.undo()
         turned.reverse()

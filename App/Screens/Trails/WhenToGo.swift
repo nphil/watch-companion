@@ -18,42 +18,41 @@ struct WhenToGo: View {
     /// On this iPhone's clock: not a journey away.
     var isNear: Bool
 
-    @State private var weather: WalkWeather
+    @State private var weather: WalkWeather?
     @State private var isAdding = false
     @State private var warning: Forecast.Warning?
 
-    init(book: Book, name: String, place: MapPlace, length: Double, isNear: Bool) {
-        (self.book, self.name, self.place, self.length, self.isNear) = (book, name, place, length, isNear)
-        _weather = State(initialValue: WalkWeather(source: book.forecasts, now: { book.date }))
-    }
-
     var body: some View {
         VStack(spacing: 0) {
-            if let day = weather.day, let start = weather.start {
+            if let weather, let day = weather.day {
                 VStack(spacing: 14) {
                     SectionTitle("When to go").padding(.bottom, -14)
-                    warnings
-                    days
-                    DayGraph(weather: weather, day: day, start: start, words: book.words)
+                    warnings(weather)
+                    days(weather)
+                    DayGraph(weather: weather, day: day.walk, start: day.start, words: book.words)
                     if !book.isSample { adding }
                     Text("National Weather Service").font(.footnote).foregroundStyle(Color.ink3)
                 }
                 .transition(.opacity)
-            } else if weather.isMissing, isNear, let sunset {
+            } else if weather?.isMissing == true, isNear, let sunset {
                 Card { Row("sunset", "Sunset", sunset) }.padding(.top, 12)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: weather.days.isEmpty)
-        .task(id: Wanted(place: place, length: length)) { await weather.load(at: place, length: length) }
-        .sensoryFeedback(.selection, trigger: weather.chosen)
-        .settles("trailweather", when: !weather.days.isEmpty)
+        .animation(.easeOut(duration: 0.25), value: weather?.day == nil)
+        .task(id: Wanted(place: place, length: length)) {
+            let weather = weather ?? WalkWeather(source: book.forecasts, now: { book.date })
+            self.weather = weather
+            await weather.load(at: place, length: length)
+        }
+        .sensoryFeedback(.selection, trigger: weather?.chosen) { old, new in old != nil && old != 0 && new != 0 }
+        .settles("trailweather", when: weather?.day != nil)
         .sheet(isPresented: $isAdding) {
-            if let start = weather.start {
+            if let weather, let start = weather.day?.start {
                 AddToCalendar(title: name, start: start, end: start + length, zone: weather.zone, place: place) { isAdding = false }
                     .ignoresSafeArea()
             }
         }
-        .sheet(item: $warning) { WarningPage(warning: $0, weather: weather, words: book.words) }
+        .sheet(item: $warning) { WarningPage(warning: $0) }
     }
 
     private struct Wanted: Equatable {
@@ -68,14 +67,15 @@ struct WhenToGo: View {
     }
 
     @ViewBuilder
-    private var warnings: some View {
-        let list: [Forecast.Warning] = Array((weather.forecast?.warnings ?? []).prefix(3))
+    private func warnings(_ weather: WalkWeather) -> some View {
+        // One that was fetched a while ago may be over by now.
+        let list: [Forecast.Warning] = Array((weather.forecast?.warnings ?? []).filter { $0.until > book.date }.prefix(3))
         if !list.isEmpty {
             Card {
                 ForEach(list) { item in
                     Button { warning = item } label: {
                         Row(symbol: Image(systemName: "exclamationmark.triangle.fill"), title: item.title, isLink: true) {
-                            Text("Until \(until(item))").foregroundStyle(Color.ink2)
+                            Text("Until \(until(item, weather))").foregroundStyle(Color.ink2)
                         }
                         .symbolRenderingMode(.monochrome).tint(item.isSevere ? .bad : .hard)
                     }
@@ -85,7 +85,7 @@ struct WhenToGo: View {
         }
     }
 
-    private func until(_ warning: Forecast.Warning) -> String {
+    private func until(_ warning: Forecast.Warning, _ weather: WalkWeather) -> String {
         let minute: Double = weather.minute(warning.until), day: Int = Clock.day(of: minute)
         let hour: String = book.words.time(minute)
         return day == Clock.day(of: weather.minute(book.date)) ? hour : "\(book.words.shortWeekday(day)) \(hour)"
@@ -93,12 +93,14 @@ struct WhenToGo: View {
 
     // MARK: Days
 
-    private var days: some View {
-        ScrollView(.horizontal) {
+    private func days(_ weather: WalkWeather) -> some View {
+        let today: Int = Clock.day(of: weather.minute(book.date))
+        return ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(weather.days.indices, id: \.self) { i in
-                    Button { weather.chosen = i } label: { chip(i) }.buttonStyle(PressStyle())
-                        .accessibilityAddTraits(i == weather.chosen ? .isSelected : [])
+                ForEach(weather.days) { day in
+                    let isOn: Bool = day.id == weather.chosen
+                    Button { weather.chosen = day.id } label: { chip(day, isOn: isOn, isToday: day.id == today) }
+                        .buttonStyle(PressStyle()).accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -106,13 +108,10 @@ struct WhenToGo: View {
         .scrollIndicators(.hidden).padding(.horizontal, -16)
     }
 
-    private func chip(_ i: Int) -> some View {
-        let day: WalkDay = weather.days[i], isOn: Bool = i == weather.chosen
-        let there: WalkDay.Weather? = weather.starts[i].flatMap(day.weather)
-        let number: Int = Clock.day(of: weather.minute(day.light.lowerBound))
-        let isToday: Bool = number == Clock.day(of: weather.minute(book.date))
+    private func chip(_ day: WalkWeather.Day, isOn: Bool, isToday: Bool) -> some View {
+        let there: WalkDay.Weather? = day.walk.weather(from: day.start)
         return VStack(spacing: 5) {
-            Text(isToday ? "Today" : book.words.shortWeekday(number)).font(.system(.footnote, weight: .semibold))
+            Text(isToday ? "Today" : book.words.shortWeekday(day.id)).font(.system(.footnote, weight: .semibold))
                 .foregroundStyle(isOn ? Color.ink : Color.ink2)
             SkySign(sky: there?.sky ?? .cloudy).font(.system(size: 20)).frame(height: 24)
             Text(there.map { book.words.temperature($0.celsius.upperBound) } ?? " ")
@@ -372,8 +371,6 @@ struct SkySign: View {
 /// A warning in the weather service's own words.
 private struct WarningPage: View {
     var warning: Forecast.Warning
-    var weather: WalkWeather
-    var words: Words
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

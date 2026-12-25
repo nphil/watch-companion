@@ -30,10 +30,13 @@ public struct DrawnWay: Equatable, Sendable {
 
     public mutating func begin(at place: MapPlace) { (start, legs) = (place, []) }
 
-    /// `leg` begins where the way ends.
-    public mutating func add(_ leg: Leg) {
-        precondition(leg.line.first == end, "a leg goes on from the end")
-        legs.append(leg)
+    /// The way to the next place. It counts as beginning at the end and as ending at that place, to the point, or a
+    /// loop would miss its start by a centimetre and never close.
+    public mutating func add(_ leg: Leg, to place: MapPlace) {
+        guard let end else { return }
+        var line = leg.line
+        (line[0], line[line.count - 1]) = (end, place)
+        legs.append(Leg(line: line, straight: leg.straight, repeated: leg.repeated))
     }
 
     /// Takes the last touch back.

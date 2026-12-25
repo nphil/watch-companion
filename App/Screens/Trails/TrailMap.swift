@@ -23,6 +23,8 @@ struct TrailMap: UIViewRepresentable {
     var touched: (Trail) -> Void
     /// A touch for the drawing, and the metres that a finger is wide there.
     var placed: (MapPlace, Double) -> Void
+    /// The touch before was the first half of a double tap, which is the map's own.
+    var takenBack: () -> Void
 
     struct Drawn: Equatable {
         var line: [MapPlace]
@@ -88,6 +90,10 @@ final class TrailMapKeeper: NSObject {
     private var way: [Lines] = []
     /// The places of the drawing, in order.
     private var pins: [Spot] = []
+    private let placing = UITapGestureRecognizer()
+    private weak var touching: UITapGestureRecognizer?
+    /// When and where the drawing was touched last.
+    private var placed: (time: TimeInterval, at: CGPoint)?
     private var goal: UUID?
     /// Where the map was before a trail was looked at.
     private var before: MKMapCamera?
@@ -118,8 +124,11 @@ final class TrailMapKeeper: NSObject {
         twice.delegate = self
         touch.delegate = self
         touch.require(toFail: twice)  // two are the map's own: closer
-        map.addGestureRecognizer(twice)
-        map.addGestureRecognizer(touch)
+        // A drawing answers at once, without waiting for a second tap.
+        placing.addTarget(self, action: #selector(place(_:)))
+        placing.delegate = self
+        self.touching = touch
+        for tap in [twice, touch, placing] { map.addGestureRecognizer(tap) }
         map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: TrailMapView, _: UITraitCollection) in
             self?.drawAgain(on: map)
         }
@@ -246,6 +255,8 @@ final class TrailMapKeeper: NSObject {
 
     private func drawWay(on map: TrailMapView, last: TrailMap.Drawn?) {
         let old = way, drawn = page.drawn
+        placing.isEnabled = drawn != nil
+        touching?.isEnabled = drawn == nil
         way = []
         if let drawn, drawn.line.count > 1 {
             let line = Self.line(drawn.line)
@@ -266,7 +277,7 @@ final class TrailMapKeeper: NSObject {
             }
         }
         pin((drawn?.places ?? []) + (drawn?.ahead ?? []), on: map)
-        if let drawn, drawn.view != nil, drawn.view != last?.view {
+        if let drawn, drawn.line.count > 1, drawn.view != nil, drawn.view != last?.view {
             show(Self.line(drawn.line).boundingMapRect, on: map, air: UIEdgeInsets(top: 50, left: 36, bottom: 32, right: 36),
                  isAnimated: true)
         }
@@ -317,14 +328,29 @@ final class TrailMapKeeper: NSObject {
 
     @objc private func touch(_ touch: UITapGestureRecognizer) {
         guard let map = touch.view as? TrailMapView else { return }
-        let place = touch.location(in: map)
+        let (spot, reach) = spot(touch.location(in: map), on: map)
+        let near = page.trails.map { (trail: $0, off: $0.distance(from: spot)) }.min { $0.off < $1.off }
+        if let near, near.off <= reach { page.touched(near.trail) }
+    }
+
+    @objc private func place(_ touch: UITapGestureRecognizer) {
+        guard let map = touch.view as? TrailMapView else { return }
+        let at = touch.location(in: map), now = ProcessInfo.processInfo.systemUptime
+        if let placed, now - placed.time < 0.35, hypot(at.x - placed.at.x, at.y - placed.at.y) < 40 {
+            self.placed = nil
+            return page.takenBack()
+        }
+        placed = (now, at)
+        let (spot, reach) = spot(at, on: map)
+        page.placed(spot, reach)
+    }
+
+    /// A place on the screen as one on the ground, and the metres that a finger covers there.
+    private func spot(_ place: CGPoint, on map: TrailMapView) -> (MapPlace, reach: Double) {
         let here = map.convert(place, toCoordinateFrom: map)
         let beside = map.convert(CGPoint(x: place.x + 22, y: place.y), toCoordinateFrom: map)
         let reach = MKMapPoint(here).distance(to: MKMapPoint(beside))
-        let spot = MapPlace(latitude: here.latitude, longitude: here.longitude)
-        if page.drawn != nil { return page.placed(spot, reach) }
-        let near = page.trails.map { (trail: $0, off: $0.distance(from: spot)) }.min { $0.off < $1.off }
-        if let near, near.off <= reach { page.touched(near.trail) }
+        return (MapPlace(latitude: here.latitude, longitude: here.longitude), reach)
     }
 }
 
