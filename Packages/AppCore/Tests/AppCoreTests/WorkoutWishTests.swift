@@ -37,13 +37,15 @@ struct WorkoutWishTests {
     @Test func pacesAndZones() throws {
         let workout = try #require(Workout("20 min at 8:00 /mi, 30 minutes zone 2"))
         guard case .step(let first) = workout.parts[0], case .pace(let slow, let fast) = first.target else {
-            return Issue.record("no pace")
+            Issue.record("no pace")
+            return
         }
         #expect(first.length == Self.min(20) && abs(1609.344 / slow - 490) < 0.1 && abs(1609.344 / fast - 470) < 0.1)
         #expect(workout.parts[1] == .step(Step(.go, Self.min(30), .zone(2))))
         let range = try #require(Workout("3 km 4:50-5:10 per km"))
         guard case .step(let step) = range.parts[0], case .pace(let low, let high) = step.target else {
-            return Issue.record("no pace")
+            Issue.record("no pace")
+            return
         }
         #expect(abs(1000 / low - 310) < 0.1 && abs(1000 / high - 290) < 0.1 && step.length == .distance(metres: 3000))
     }
