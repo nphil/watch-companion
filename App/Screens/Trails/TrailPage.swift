@@ -31,6 +31,8 @@ struct TrailPage: View {
                     if !trail.isLoop { SwitchRow(symbol: "arrow.left.and.right", title: "There and back", isOn: $visit.walk.isBothWays) }
                     Button(action: showWay) { Row("car", "Directions", away.map(book.words.distance) ?? "", isLink: true) }
                         .buttonStyle(PressStyle())
+                    // One that only an office has on its map: nobody has mapped it on foot lately.
+                    if let publisher = trail.publisher { Row("building.columns", "Official trail", publisher) }
                 }
                 .padding(.top, 18)
                 if let shape = visit.shape, let start = shape.line.first, let seconds: Double = shape.profile?.seconds {
