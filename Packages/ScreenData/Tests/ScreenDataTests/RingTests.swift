@@ -113,6 +113,13 @@ struct ClockTests {
         #expect(ClockOffsets([], otherwise: 7200).offset(at: 5) == 7200)
     }
 
+    @Test func writesDegreesAsThePhoneIsSet() {
+        let us = Words(locale: Locale(identifier: "en_US")), british = Words(locale: Locale(identifier: "en_GB"))
+        #expect(us.temperature(7.8) == "46°" && british.temperature(7.8) == "8°")
+        #expect(us.temperature(-17.9) == "0°" && british.temperature(-0.3) == "0°" && british.temperature(-6.2) == "-6°")
+        #expect(us.temperatures(3.3...7.8) == "38° to 46°" && british.temperatures(7.6...8.3) == "8°")
+    }
+
     @Test func writesTimesAsThePhoneIsSet() {
         let us = Words(locale: Locale(identifier: "en_US")), german = Words(locale: Locale(identifier: "de_DE"))
         #expect(us.clock(16 * 60 + 12) == ("4:12", "PM"))
@@ -125,6 +132,7 @@ struct ClockTests {
         #expect(german.distance(17864) == "17,9 km")
         #expect(us.ago(130) == "2 hours ago")
         #expect(us.pace(1609.344 / 600) == "10:00 /mi")
+        #expect(us.wind(5.36) == "12 mph" && german.wind(5.36) == "19 km/h")
         #expect(us.dated(20809, today: 20809) == "Today, Dec 22")
         #expect(us.dated(20806, today: 20809) == "Saturday, Dec 19")
         #expect(us.day(20793, today: 20809) == "Dec 6")

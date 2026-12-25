@@ -74,7 +74,7 @@ struct ActivitiesView: View {
     }
 
     private var trails: some View {
-        Button { book.isFindingTrails = true } label: {
+        Button { book.findTrails() } label: {
             HStack(spacing: 7) {
                 Image(systemName: "signpost.right.and.left").font(.system(size: 15, weight: .semibold))
                 Text("Trails").lineLimit(1)
@@ -116,7 +116,7 @@ struct ActivitiesView: View {
     private func destination(_ place: Place) -> some View {
         switch place {
         case .training: TrainingView(book: book)
-        case .routes: RoutesView(book: book, find: { book.isFindingTrails = true }) { path.append(Place.route($0)) }
+        case .routes: RoutesView(book: book) { path.append(Place.route($0)) }
         case .route(let id): RouteView(book: book, id: id)
         case .workouts: WorkoutsView(book: book) { path.append(Place.workout($0)) }
         case .workout(let id): WorkoutView(book: book, id: id)

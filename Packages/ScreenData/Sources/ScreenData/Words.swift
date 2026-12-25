@@ -115,6 +115,26 @@ public struct Words: Sendable {
         "\(number(speed * (isImperial ? 2.236936 : 3.6), places: 1)) \(isImperial ? "mph" : "km/h")"
     }
 
+    /// The same for the wind, which nobody needs so exactly: "12 mph".
+    public func wind(_ speed: Double) -> String {
+        "\(number(speed * (isImperial ? 2.236936 : 3.6))) \(isImperial ? "mph" : "km/h")"
+    }
+
+    /// "46°", in the degrees the iPhone is set to. The United Kingdom has miles and Celsius.
+    public func temperature(_ celsius: Double) -> String { "\(number(degrees(celsius)))°" }
+
+    /// "38° to 46°", or "46°" for as good as one.
+    public func temperatures(_ celsius: ClosedRange<Double>) -> String {
+        let low = temperature(celsius.lowerBound), high = temperature(celsius.upperBound)
+        return low == high ? high : "\(low) to \(high)"
+    }
+
+    private func degrees(_ celsius: Double) -> Double {
+        // Never "-0".
+        let value = (locale.measurementSystem == .us ? celsius * 1.8 + 32 : celsius).rounded()
+        return value == 0 ? 0 : value
+    }
+
     /// "10:00 /mi".
     public func pace(_ speed: Double) -> String {
         "\(minutes(paceSeconds(speed))) /\(isImperial ? "mi" : "km")"

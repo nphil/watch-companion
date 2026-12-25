@@ -9,8 +9,10 @@ struct TrailsPanel: View {
     var book: Book
     @Binding var stop: PresentationDetent
 
-    /// The visit whose page is open. A page keeps its own until it is out of sight.
-    @State private var pages: [TrailVisit] = []
+    private enum Page: Hashable { case trail(TrailVisit), drawing }
+
+    /// The page that is open. That of a trail keeps its own visit until it is out of sight.
+    @State private var pages: [Page] = []
     @State private var search = PlaceSearch()
     @State private var text = ""
     @State private var answer: String?
@@ -27,11 +29,16 @@ struct TrailsPanel: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .containerBackground(.clear, for: .navigation)
-            .navigationDestination(for: TrailVisit.self) { TrailPage(book: book, visit: $0) }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .trail(let visit): TrailPage(book: book, visit: visit)
+                case .drawing: DrawPage(book: book, drawing: model.drawing)
+                }
+            }
         }
         .modifier(Answer(text: $answer))
-        .onChange(of: model.visit) { follow() }
-        .onChange(of: pages) { if pages.isEmpty { model.visit = nil } }
+        .onChange(of: wanted) { follow() }
+        .onChange(of: pages) { if pages.isEmpty { (model.visit, model.isDrawing) = (nil, false) } }
         // A page that is asked for while the panel still comes up would be lost.
         .task {
             try? await Task.sleep(for: .milliseconds(600))
@@ -47,10 +54,12 @@ struct TrailsPanel: View {
         .task(id: model.phase) { showAsked() }
     }
 
-    /// To the page of the trail looked at, or back to the list.
+    private var wanted: Page? { model.isDrawing ? .drawing : model.visit.map(Page.trail) }
+
+    /// To the page of the trail looked at or of the drawing, or back to the list.
     private func follow() {
-        guard isUp, pages.last != model.visit else { return }
-        pages = model.visit.map { [$0] } ?? []
+        guard isUp, pages.last != wanted else { return }
+        pages = wanted.map { [$0] } ?? []
     }
 
     private var hasFailed: Bool {
@@ -128,7 +137,8 @@ struct TrailsPanel: View {
     /// For the pictures: the page of one of the made-up trails.
     private func showAsked() {
         guard model.phase == .done, model.visit == nil, let page: String = Show.asked.page else { return }
-        if ["trail", "trailheld", "trailsaved"].contains(page), let first = model.rows.first?.trail { open(first) }
+        if ["trail", "trailheld", "trailsaved", "trailweather"].contains(page), let first = model.rows.first?.trail { open(first) }
+        if page == "trailweather" { stop = .large }
         if page == "trailsall" { stop = .large }
         if page == "trailslow" { stop = .trailsLow }
     }
