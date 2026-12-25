@@ -90,7 +90,17 @@ Rows separated by hairlines, always about the day shown on the ring: name at the
 - The value is announced when the ring rests, not while it turns.
 
 ## Sleep
-The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score. The night as a curve (see The night as a line) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length, the last seven nights as bars from bedtime to waking (tap one to see it), and that night's vitals as rows. Everything on the page follows the chosen night.
+The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score (with the day, when it is not today). The page follows one chosen day and answers, in this order:
+
+1. **The night** as a curve (see The night as a line) with start, middle and end time; a finger along it shows the stage and time in the title's place. Then the four stages with their length and a thin tick for the usual length (none without stages), and the day's naps as rows ("Nap, 1:10 PM to 1:40 PM", length).
+2. **Last 7 nights** as bars from bedtime to waking, a nap as a small piece (tap a day to see it). A swipe pages back week by week, the title then naming the days; the month beside it opens a calendar to pick any night.
+3. **Sleep need**: "7 h 12 m of 8 h 10 m" (night and naps) on a bar with a mark at the need; rows Sleep debt (what is missing over the last seven nights, only with five of them known), Need tonight (newest day) and Usual need (when it differs).
+4. **Score**: the parts the watch gives (Duration, Deep, REM, Light, Awake, Restlessness, Recovery, Quality), each a full-width bar with its value.
+5. **Through the night**: a strip each for heart rate, breathing, blood oxygen, stress and energy, with its highest and lowest written at the right; its value for the whole night ("Lowest 48 bpm", "95%, lowest 91%", "+54"), under a finger the value at that moment. One finger is at one moment in the curve and all strips; the time stands beside the section title. Then rows Awakenings, Restless moments, Skin temperature (away from normal).
+6. **HRV**: last night's value with the watch's word (Balanced, Unbalanced, Low, Poor), the 7-day average, and 28 nights as a line on the balanced band; a finger moves along the nights.
+7. **Regularity**: usual Bedtime and Wake-up time (the middle one of 14 nights) with how far they wander, and fourteen thin bars on a clock axis; a finger moves along them. Needs five nights.
+
+What the watch does not give is left out with its title. A night with only start and end has the length, the times and a level line.
 
 ### The night as a line
 One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row on Today. No blocks, lanes, axis or key. `NightCurve` in `Packages/ScreenData` works it out once for a night and a size, `NightGraph` draws it; `mock/js/night.js` holds the same figures.
@@ -454,7 +464,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Readiness or Recovery, intensity min |
 | Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
-| Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
+| Sleep | Score 86, Score; Deep, REM, Light, Awake, usual; Nap; Last 7 nights, Dec 1 to Dec 7; Sleep need, Sleep debt, Need tonight, Usual need, With naps; Duration, Restlessness, Recovery, Quality; Through the night, Heart rate, Breathing, Blood oxygen, Stress, Energy, Lowest, Awakenings, Restless moments, Skin temperature; HRV, Balanced, Unbalanced, Low, Poor, 7-day average; Regularity, Bedtime, Wake-up |
 | Activities | Trails, Recovery, Records, Routes, Workouts, Earlier, All activities, No activities |
 | All activities | Search, Time, Distance, Climb, Hike, Run, Ride, Walk, Swim, Strength, Other, Delete, No results |
 | Records | Farthest, Longest distance, Longest time, Most climb, Highest point, 1 mile, 5 km, 10 km, Half marathon, Marathon, Days, Most steps, Step goal streak, Best sleep score, Lowest resting heart rate, New, No records |

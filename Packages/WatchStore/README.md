@@ -59,7 +59,8 @@ try store.fileURLs()                                // the raw files, for sharin
   Days are the watch's local days, taken from each file's own time zone; a total stamped midnight stays in the
   day it closes. The `utcOffset` metric records the zone beside the totals.
 - Day records, nights and naps (averages computed from the samples, so they fill in when the monitoring file
-  comes after the sleep file), activities (the summary; the recording is read from the file when asked).
+  comes after the sleep file; any stretch with a start and an end is a night, with or without stages or score),
+  activities (the summary; the recording is read from the file when asked).
 - **Heart rate during a workout**: the average of each minute of the recording, stamped at the minute's start,
   joins the `heartRate` series unless the all-day data has a sample in that minute; all-day data that comes later
   takes its place. These samples travel by the change numbers like any other and go when their activity goes (the
@@ -80,9 +81,12 @@ try store.fileURLs()                                // the raw files, for sharin
     that day's usual band. The day's last score counts; what only an earlier one of the day said is kept. Its
     recovery time also feeds `recovery()`.
   - `loadRatio()`, `raceTimes()`, `fitnessAge()`: the newest of each the watch gave.
+  - `sleepNeed(from:to:)`: the last need of sleep (usual and tonight's, in minutes) the watch said in that stretch.
   - `stepStreak(through:)`: counted from the day records; a day still under way does not end the run.
+- **Nights** keep the parts of the score. `nightMarks()` gives day, times and minutes asleep of every night and nap
+  in one go, for calendars.
 - Not stored: the other training values of the kept files (training status, endurance and hill scores,
-  acclimatization, sleep need, thresholds).
+  acclimatization, thresholds).
 
 ## Who has what
 
