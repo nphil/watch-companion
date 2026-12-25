@@ -3,7 +3,7 @@ import Outland
 
 /// Which trails someone wants to see.
 public struct TrailFilter: Equatable, Sendable {
-    /// Metres, one way. Nil: any.
+    /// Metres, the way people walk it. Nil: any.
     public var length: Range<Double>?
     public var onlyLoops = false
     /// Dirt roads with a name, too.
@@ -12,7 +12,7 @@ public struct TrailFilter: Equatable, Sendable {
     public init() {}
 
     func takes(_ trail: Trail) -> Bool {
-        (trail.kind != .track || withTracks) && (trail.isLoop || !onlyLoops) && length?.contains(trail.metres) != false
+        (trail.kind != .track || withTracks) && (trail.isLoop || !onlyLoops) && length?.contains(trail.usualMetres) != false
     }
 }
 

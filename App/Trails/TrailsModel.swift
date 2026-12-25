@@ -144,7 +144,7 @@ final class TrailsModel {
         if let profile = try? await source.profile(of: trail) { profiles[trail] = profile }
     }
 
-    /// What it takes the way people walk it.
+    /// What it takes, the way people walk it.
     func usual(_ trail: Trail) -> TrailProfile? {
         profiles[trail].map { trail.usualWalk($0).profile($0) }
     }
@@ -213,7 +213,7 @@ final class TrailVisit {
 
     init(_ trail: Trail, _ profile: TrailProfile?) {
         self.trail = trail
-        if let profile { walk = trail.usualWalk(profile) }
+        walk = trail.usualWalk(profile)
     }
 
     /// What is saved: the whole line, the way it is walked.
@@ -228,8 +228,8 @@ final class TrailVisit {
         failure = nil
         do {
             let profile = try await source.profile(of: trail), route = try await source.route(of: trail)
-            // Nobody has turned it round meanwhile.
-            if self.route == nil, walk == TrailWalk() { walk = trail.usualWalk(profile) }
+            // Which end is the lower one is only known now; nobody has turned it round meanwhile.
+            if self.route == nil, walk == trail.usualWalk(nil) { walk = trail.usualWalk(profile) }
             self.route = route
             reshape()
         } catch {

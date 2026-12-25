@@ -46,9 +46,10 @@ import WatchLink
         #expect(Set(list.rows(filter).map(\.id)) == ["path", "loop"])
         filter.withTracks = true
         #expect(list.rows(filter).count == 3)
-        filter.length = 4000..<8000
+        // There and back it is ten kilometres.
+        filter.length = 9500..<10_500
         #expect(list.rows(filter).map(\.id) == ["road"])
-        filter.length = 4000..<Double.infinity
+        filter.length = 4500..<Double.infinity
         filter.onlyLoops = true
         #expect(list.rows(filter).map(\.id) == ["loop"])
     }
@@ -115,14 +116,28 @@ import WatchLink
     }
 
     @Test func aTrailBeginsAtItsLowerEndWhereItCan() {
-        func walk(_ start: Double, _ end: Double, canStartAtEnd: Bool = true, isLoop: Bool = false) -> TrailWalk {
-            Trail(id: "a", name: "A", way: [place(0, 0), place(1000, 0)], isLoop: isLoop, canStartAtEnd: canStartAtEnd)
+        func walk(_ start: Double, _ end: Double, canStartAtEnd: Bool = true) -> TrailWalk {
+            Trail(id: "a", name: "A", way: [place(0, 0), place(1000, 0)], canStartAtEnd: canStartAtEnd)
                 .usualWalk(TrailProfile([.init(at: 0, metres: start), .init(at: 1000, metres: end)]))
         }
-        #expect(walk(900, 300) == TrailWalk(isReversed: true) && walk(300, 900) == TrailWalk())
-        // Nearly level, no road at the other end, or a ring: as the engine has it.
-        #expect(walk(310, 300) == TrailWalk() && walk(900, 300, canStartAtEnd: false) == TrailWalk())
-        #expect(walk(900, 300, isLoop: true) == TrailWalk())
+        #expect(walk(900, 300).isReversed && !walk(300, 900).isReversed)
+        // Nearly level, or no road at the other end: as the engine has it.
+        #expect(!walk(310, 300).isReversed && !walk(900, 300, canStartAtEnd: false).isReversed)
+    }
+
+    @Test func whatIsNoLoopIsWalkedThereAndBack() {
+        func trail(_ metres: Double, isLoop: Bool = false, isOpenEnded: Bool = false) -> Trail {
+            Trail(id: "a", name: "A", way: [place(0, 0), place(metres, 0)], isLoop: isLoop, isOpenEnded: isOpenEnded)
+        }
+        // Down from a ridge road to where no road is: the climb is the way back.
+        let down = trail(4500), profile = TrailProfile([.init(at: 0, metres: 900), .init(at: 4500, metres: 200)])
+        let walked = down.usualWalk(profile).profile(profile)
+        #expect(down.usualWalk(nil) == TrailWalk(isBothWays: true))
+        #expect(walked.up == 700 && walked.down == 700 && abs(walked.metres - down.usualMetres) < 5)
+        // A loop once, and one way what is too long for a day there and back.
+        #expect(trail(4500, isLoop: true).usualWalk(profile) == TrailWalk() && trail(17_000).usualWalk(nil) == TrailWalk())
+        #expect(trail(9000, isOpenEnded: true).usualWalk(nil) == TrailWalk())
+        #expect(abs(trail(17_000).usualMetres - 17_000) < 20)
     }
 
     @Test func steepnessIsToldPartByPart() {

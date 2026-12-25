@@ -220,7 +220,9 @@ private struct TrailFilters: View {
                     Chip(title: length == .any ? "Length" : length.title(words), isOn: length != .any, hasMenu: true)
                 }
                 if model.list.hasLoops || model.filter.onlyLoops {
-                    Button { model.filter.onlyLoops.toggle() } label: { Chip(title: "Loops", isOn: model.filter.onlyLoops) }
+                    Button { model.filter.onlyLoops.toggle() } label: {
+                        Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops)
+                    }
                         .accessibilityAddTraits(model.filter.onlyLoops ? .isSelected : [])
                 }
                 if model.list.hasTracks || model.filter.withTracks {
@@ -239,11 +241,13 @@ private struct TrailFilters: View {
 
 private struct Chip: View {
     var title: String
+    var symbol: String?
     var isOn: Bool
     var hasMenu = false
 
     var body: some View {
         HStack(spacing: 5) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .bold)) }
             Text(title)
             if hasMenu { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }
         }
@@ -304,7 +308,12 @@ private struct TrailRow: View {
         .lineLimit(1).minimumScaleFactor(0.8).animation(.easeOut(duration: 0.25), value: profile == nil)
     }
 
-    private var length: some View { Text(row.trail.length(words)) }
+    private var length: some View {
+        HStack(spacing: 4) {
+            Image(systemName: row.trail.sign).font(.system(size: 11, weight: .semibold)).accessibilityLabel(row.trail.way)
+            Text(row.trail.length(words))
+        }
+    }
 
     @ViewBuilder
     private var climb: some View {
@@ -332,9 +341,13 @@ private struct TrailRow: View {
 extension Trail {
     /// "5.2 mi", or "51.6+ mi" for one that goes on.
     func length(_ words: Words) -> String {
-        let text = words.distance(metres)
+        let text = words.distance(usualMetres)
         return isOpenEnded ? text.replacing(" ", with: "+ ", maxReplacements: 1) : text
     }
+
+    /// How its length is counted.
+    var way: String { isLoop ? "Loop" : isUsuallyBothWays ? "There and back" : "One way" }
+    var sign: String { isLoop ? "arrow.trianglehead.clockwise" : isUsuallyBothWays ? "arrow.left.and.right" : "arrow.right" }
 }
 
 /// Whose data it is: their licences ask for it. That of the heights is a long list, a touch away.

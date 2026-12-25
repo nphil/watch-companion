@@ -33,12 +33,25 @@ public struct TrailWalk: Hashable, Sendable {
 }
 
 extension Trail {
-    /// How people walk it: from its lower end, where one can begin at both. Else a trail that begins on a ridge road
-    /// would seem to have no climb at all. `profile` goes from its start to its end.
-    public func usualWalk(_ profile: TrailProfile) -> TrailWalk {
-        guard canStartAtEnd, !isLoop, let start = profile.heights.first, let end = profile.heights.last else { return TrailWalk() }
-        // A few metres do not make one of them the lower one.
-        return TrailWalk(isReversed: start.metres > end.metres + 15)
+    /// Farther than this one way nobody walks there and back in a day.
+    private static let halfADay = 16_000.0
+
+    /// How people walk it: a trail that is no loop to its end and back to the car, as every guide counts it. One way
+    /// alone, a trail down from a ridge road would seem to have no climb at all.
+    public var isUsuallyBothWays: Bool { !isLoop && !isOpenEnded && metres <= Self.halfADay }
+
+    /// How far one walks then.
+    public var usualMetres: Double { isUsuallyBothWays ? 2 * metres : metres }
+
+    /// From the lower end, where one can begin at both. `profile` goes from its start to its end; without one it begins
+    /// at its start.
+    public func usualWalk(_ profile: TrailProfile?) -> TrailWalk {
+        var walk = TrailWalk(isBothWays: isUsuallyBothWays)
+        if canStartAtEnd, let start = profile?.heights.first, let end = profile?.heights.last {
+            // A few metres do not make one of them the lower one.
+            walk.isReversed = start.metres > end.metres + 15
+        }
+        return walk
     }
 }
 
