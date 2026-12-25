@@ -71,6 +71,16 @@ struct NoticeBoardTests {
         #expect(board.apps.map(\.id) == ["a", "b", "c"] && board.apps[0].name == "A")
     }
 
+    @Test func somethingUrgentOfNoClearKindGetsThrough() {
+        var board = NoticeBoard()
+        var urgent = notice("a", "Pump", "Stopped")
+        urgent.isUrgent = true
+        #expect(take(&board, urgent, .other).verdict == .shown)
+        #expect(take(&board, notice("a", "Tip", "Try this"), .other).verdict == .kindIsOff)
+        urgent.title = "Sale"
+        #expect(take(&board, urgent, .offer).verdict == .kindIsOff, "an advertisement stays one")
+    }
+
     @Test func anAppsOwnRuleGoesFirst() {
         var board = NoticeBoard()
         board.set(.always, for: "shop")

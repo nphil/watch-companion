@@ -106,7 +106,7 @@ public struct NoticeBoard: Codable, Equatable, Sendable {
         case _ where isAgain: .again
         case .always: .shown
         case .never: .appIsOff
-        case .byKind: kind.map(kinds.contains) ?? true ? .shown : .kindIsOff
+        case .byKind: passes(kind, isUrgent: notice.isUrgent) ? .shown : .kindIsOff
         }
         if verdict == .shown, isInUse, waitsWhileInUse { verdict = .inUse }
         let goesOn = verdict == .shown && !notice.title.isEmpty && same?.verdict == .shown
@@ -120,6 +120,12 @@ public struct NoticeBoard: Codable, Equatable, Sendable {
         entries.removeLast(max(0, entries.count - Self.mostEntries))
         count(isShown: verdict == .shown, now, calendar)
         return entry
+    }
+
+    /// What nobody can tell gets through, as may anything its app calls time sensitive and that is of no clear kind.
+    private func passes(_ kind: NoticeKind?, isUrgent: Bool) -> Bool {
+        guard let kind else { return true }
+        return kinds.contains(kind) || (isUrgent && kind == .other)
     }
 
     /// No watch took it.

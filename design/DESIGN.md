@@ -346,7 +346,7 @@ Nothing is lost and nothing has to be pressed: while home does not answer, the p
 Which notifications of the iPhone's apps the watch shows: one choice on top, **All**, **What matters**, **None**. All and None only move the watch's own switch for apps ("Waiting for watch" while it is away). Everything else on the page belongs to What matters and leaves with it.
 - **Before the first notification** a card with three steps stands there: Add to Shortcuts (hands over the ready-made shortcut), Pick apps, Turn on Automation, and under them a turning wheel with "Waiting for a notification". It goes by itself.
 - **Today**: "7 shown, 31 held back", opens the list of the last two days: All, Shown, Held back. Each one stands with its app, time, title and two lines of its text; the sign of its kind has the accent colour when the watch got it, and is grey with the reason under it when not. A touch says what it really is, which teaches the sorting, or gives its app a rule.
-- **Gets through**: a switch for each kind. On at first: Messages, Codes, Alarms, Deliveries, Calendar and travel, Money. Off: News, Social, Offers, Other. What nobody can tell gets through: nothing that matters may be lost.
+- **Gets through**: a switch for each kind. On at first: Messages, Codes, Alarms, Deliveries, Calendar and travel, Money. Off: News, Social, Offers, Other. What nobody can tell gets through, as does Other when its app calls it time sensitive: nothing that matters may be lost.
 - **When**: While iPhone is in use, on at first.
 - **Apps**: those that have sent something, each By kind, Always or Never, and Choose apps, which opens the shortcut.
 - **On the watch**: Calls and texts, the watch's own page. Those come from iOS by the watch's own switches and are never sorted.

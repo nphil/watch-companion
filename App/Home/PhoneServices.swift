@@ -36,6 +36,7 @@ private final class BackgroundTime {
 /// What a command of Home Assistant does on this phone.
 struct PhoneHands: CommandHands {
     func notify(id: String, title: String?, body: String) async -> Bool {
+        await LinkModel.shared.notices.tell(title: title ?? "Home Assistant", body)
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return false }

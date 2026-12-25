@@ -136,6 +136,16 @@ final class NoticesModel {
         note("Notices: \(kind) (\(finding?.way ?? "app rule"), \(time) ms), \(entry.verdict.rawValue)", .normal)
     }
 
+    /// A message of the app's own that iOS shows on this iPhone. With the watch's switch for apps on it gets there by itself.
+    func tell(title: String, _ text: String) async {
+        guard mode != .all, let link else { return }
+        let id = UInt32(clamping: Int(Date.now.timeIntervalSince1970))
+        let source = Bundle.main.bundleIdentifier ?? "app"
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? title
+        let notice = WatchNotice(id: id, kind: .text, source: source, sourceName: name, title: title, text: text, time: .now)
+        _ = await link.show(notice)
+    }
+
     private func save() {
         guard let file, let data = try? JSONEncoder().encode(saved) else { return }
         try? data.write(to: file, options: .atomic)
