@@ -185,8 +185,8 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - The menu in the bar: **Save as route** and **GPX file** (with times and heart rate) for an activity with a route, **Picture** (1080 x 1350: name, date, ring with map and figures, the app's name small; light or dark as the iPhone is) and **Delete activity**, which asks first and goes back.
 
 **Training** answers "how am I today, and am I on track?". One big thing, the rest quiet; every card is there only with its values, in this order:
-- **Readiness**, only with the watch's own score: today's number large (of an earlier day with its date), its course as a line with a dot, and under it what went into it as name, value and a quiet bar: **Sleep** (score), **Recovery** (the bar is full when none is left of the watch's four days; "Done" then), **HRV** (dot in the usual band, as among the vitals). Level words are not shown: what the watch's codes mean is not known.
-- **Recovery**: how far along it is and when it ends.
+- **Readiness**, only with the watch's own score: today's number large (of an earlier day with its date), its course as a line with a dot, and under it what went into it as name, value and a quiet bar: **Sleep** (score), **Recovery** (the bar is full when none is left of the watch's four days; "Done" then; today "34 h, until Thu 2 AM"), **HRV** (dot in the usual band, as among the vitals). Level words are not shown: what the watch's codes mean is not known.
+- **Recovery**: how far along it is and when it ends. Not when today's readiness says it already.
 - Without a score, **Sleep** and **HRV** (with the usual range) stand side by side instead, without a total.
 - **Training load**: eight weeks against the pale optimal band, and below it Long term and Ratio where the watch gives them.
 - **Intensity minutes**: the week against its goal ("96 of 150"; 150 where the watch holds none), seven days as bars, and below them eight weeks with a line at the goal. Choosing a week shows its days.

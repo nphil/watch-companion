@@ -1,5 +1,6 @@
 import Foundation
 import Outland
+import ScreenData
 import Trails
 import WatchLink
 
@@ -91,6 +92,16 @@ struct SampleTrails: TrailSource, WaySource, LoopSource {
             }
             continuation.yield(all.filter { metres.contains($0.metres) })
             continuation.finish()
+        }
+    }
+
+    /// The newest activities, as if they had gone along some of these trails: two of them whole, one in part.
+    static func walks(like walks: [WaysPage.Walk]) -> [WaysPage.Walk] {
+        zip(walks, [(3, 1.0), (4, 1.0), (1, 0.5)]).map { walk, went in
+            let line = around[went.0].line
+            return WaysPage.Walk(row: walk.row, line: line.prefix(Int(Double(line.count) * went.1)).map {
+                Place(latitude: $0.latitude, longitude: $0.longitude)
+            })
         }
     }
 

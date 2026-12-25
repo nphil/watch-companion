@@ -34,9 +34,12 @@ struct TrainingView: View {
         let ranges: Binding<CourseRange>? = first <= today - 92 ? $range : nil
         if !page.readiness.isEmpty {
             let shown = range.slice(page.readiness, today: today) { $0.day }
-            ReadinessCards(readings: Array(shown), ranges: ranges, today: today, words: words)
+            ReadinessCards(readings: Array(shown), ranges: ranges, recovery: page.recovery, today: today, words: words)
         }
-        if let recovery = page.recovery { RecoveryCard(recovery: recovery, words: words) }
+        // Said once: among the parts of today's readiness, or by itself.
+        if let recovery = page.recovery, page.readiness.last?.day != today || page.readiness.last?.recovery == nil {
+            RecoveryCard(recovery: recovery, words: words)
+        }
         if let parts = page.parts { PartsRow(parts: parts, words: words) }
         if let load = page.load { LoadCard(load: load, words: words) }
         if let intensity = page.intensity { IntensityCard(intensity: intensity, today: today, words: words) }
@@ -77,6 +80,7 @@ extension TrainingPage {
 private struct ReadinessCards: View {
     var readings: [TrainingPage.Reading]
     var ranges: Binding<CourseRange>?
+    var recovery: TrainingPage.Recovery?
     var today: Int
     var words: Words
     @State private var held: Int?
@@ -112,7 +116,8 @@ private struct ReadinessCards: View {
                 }
                 if let minutes = reading.recovery {
                     // The watch's longest recovery is four days: a full bar means none is left.
-                    Part(title: "Recovery", value: minutes > 0 ? words.left(Double(minutes)) : "Done") {
+                    let end: String = reading.day == today ? recovery.map { ", until \($0.until(words))" } ?? "" : ""
+                    Part(title: "Recovery", value: minutes > 0 ? words.left(Double(minutes)) + end : "Done") {
                         Meter(share: 1 - Double(minutes) / 5760)
                     }
                 }
@@ -188,6 +193,13 @@ private struct Usual: View {
 
 // MARK: Recovery, parts
 
+extension TrainingPage.Recovery {
+    /// "Thu 2 AM".
+    fileprivate func until(_ words: Words) -> String {
+        "\(words.shortWeekday(Clock.day(of: end))) \(words.hour(Int(Clock.ofDay(end) / 60)))"
+    }
+}
+
 private struct RecoveryCard: View {
     var recovery: TrainingPage.Recovery
     var words: Words
@@ -203,7 +215,7 @@ private struct RecoveryCard: View {
                 .clipShape(.rect(cornerRadius: 4))
             }
             .frame(height: 12).accessibilityHidden(true)
-            Ends("Now", "\(words.shortWeekday(Clock.day(of: recovery.end))) \(words.hour(Int(Clock.ofDay(recovery.end) / 60)))")
+            Ends("Now", recovery.until(words))
         }
         .padding(18).panel()
         .accessibilityElement(children: .combine)

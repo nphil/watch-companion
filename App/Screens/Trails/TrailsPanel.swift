@@ -57,7 +57,7 @@ struct TrailsPanel: View {
         // Which of them were walked, once they are all there, and again after new activities.
         .task(id: model.phase == .done ? Optional(book.edition) : nil) {
             guard model.phase == .done, let walks = await book.read({ try $0.walks() }) else { return }
-            await model.match(walks)
+            await model.match(book.isSample ? walks + SampleTrails.walks(like: walks) : walks)
         }
     }
 
