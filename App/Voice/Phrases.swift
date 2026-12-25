@@ -34,5 +34,10 @@ struct Phrases: AppShortcutsProvider {
             phrases: ["Plan a hike with \(.applicationName)", "Plan a hike in \(.applicationName)",
                       "Find a hike with \(.applicationName)"],
             shortTitle: "Plan a hike", systemImageName: "figure.hiking")
+        AppShortcut(
+            intent: PlanWorkout(),
+            phrases: ["Plan a workout with \(.applicationName)", "Plan a workout in \(.applicationName)",
+                      "New workout in \(.applicationName)"],
+            shortTitle: "Plan a workout", systemImageName: "figure.run")
     }
 }

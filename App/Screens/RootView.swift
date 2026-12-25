@@ -106,6 +106,7 @@ struct RootView: View {
         case let page? where page.hasPrefix("draw"): book.drawRoute()
         case "route", "routemap", "routeheld": book.routes.request = book.routes.items?.first.map { .item($0.id) }
         case "workouts": book.workouts.request = .list
+        case "workoutwords": book.planWorkout("10 min warm up, 6 x 800 m hard, 2 min easy, 10 min cool down")
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
         case "watch", "battery", "home", "health", "history", "test", "logs", "notices", "notifications", "notificationsnew",

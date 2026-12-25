@@ -98,6 +98,14 @@ final class Book {
         isFindingTrails = true
     }
 
+    /// What somebody said they want to train, for the page Workouts to read.
+    var workoutWords = ""
+
+    func planWorkout(_ words: String) {
+        workoutWords = words
+        workouts.request = .list
+    }
+
     /// The same, ready for a route somebody draws.
     func drawRoute() {
         trails.drawing.open(beside: routes)

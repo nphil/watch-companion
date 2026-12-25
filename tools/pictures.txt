@@ -108,6 +108,8 @@ real-trail -sample normal -page trail -map real wait=120
 real-draw -sample normal -page draw -map real wait=120
 real-drawloop -sample normal -page drawloop -map real wait=120
 workouts-dark -sample normal -page workouts
+workouts-words -sample normal -page workoutwords
+workouts-wordslarge -sample normal -page workoutwords look=light text=accessibility-large
 workout-dark -sample normal -page workout
 workout-light -sample normal -page workout look=light
 workout-sending -sample normal -page workout.60
