@@ -154,7 +154,7 @@ public struct Words: Sendable {
             return spoken ? "\(number(isImperial ? value / 0.3048 : value)) \(isImperial ? "feet" : "meters")" : height(value)
         default: break
         }
-        let amount = number(value, places: measure == .breathing ? 1 : 0)
+        let amount = number(value, places: measure == .breathing || measure == .vo2Max ? 1 : 0)
         let unit: String = switch measure {
         case .restingHeart: spoken ? "beats per minute" : "bpm"
         case .hrv: spoken ? "milliseconds" : "ms"

@@ -59,6 +59,12 @@ struct TrendHistoryTests {
         #expect(history.months.last?.days.upperBound == SampleTests.day)
         #expect(history.months.indices.contains { !history.changed[$0].isEmpty })
         print(history.changed.map(\.count))
+        for day in [history.days.lowerBound, 20_100, SampleTests.day - 40, SampleTests.day] {
+            #expect(abs(history.day(at: history.place(of: Double(day))) - Double(day)) < 0.001)
+        }
+        let lines = TrendLines(try #require(history.courses.first), in: history)
+        #expect(lines.stops(.day, from: 20_600.5, to: 20_610.5).map(\.days.lowerBound) == Array(20_601...20_610))
+        #expect(lines.stops(.day, from: 0, to: 1).isEmpty)
         start = .now
         for course in history.courses {
             for step in [TrendStep.day, .week, .month] {
@@ -88,6 +94,9 @@ struct TrendHistoryTests {
     @Test func words() {
         let us = Words(locale: Locale(identifier: "en_US")), metric = Words(locale: Locale(identifier: "de_DE"))
         #expect(us.difference(-27.4, of: .sleep) == "−27\u{A0}min" && us.difference(3.2, of: .restingHeart) == "+3")
+        let mark = TrendMark(value: 52, change: -4.2, reach: 2)
+        #expect(us.spoken(mark, of: .restingHeart) == "4 below usual" && mark.usual == 54.2...58.2)
+        #expect(us.spoken(mark, of: .sleep) == "4 minutes below usual")
         #expect(us.figures(432, of: .sleep).map(\.number) == ["7", "12"])
         #expect(us.ticks(0...12_500, of: .steps, count: 4).map(\.text) == ["0", "5k", "10k"])
         #expect(us.ticks(400...500, of: .sleep, count: 4).map(\.text) == ["7 h", "7:30", "8 h"])

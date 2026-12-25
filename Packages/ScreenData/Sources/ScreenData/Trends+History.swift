@@ -34,10 +34,16 @@ public struct TrendMark: Equatable, Sendable {
     public var lowest: Double?
     /// The value minus the usual one; nil while less than four weeks are known before the month.
     public var change: Double?
-    /// The same in steps of what chance alone brings: beyond 1 the difference is real.
-    public var place: Double?
+    /// How far from the usual chance alone brings it.
+    public var reach: Double?
 
+    /// The change in steps of that: beyond 1 it is real.
+    public var place: Double? { if let change, let reach { change / reach } else { nil } }
     public var isReal: Bool { abs(place ?? 0) > 1 }
+    /// Where the value counts as usual.
+    public var usual: ClosedRange<Double>? {
+        if let change, let reach { value - change - reach...value - change + reach } else { nil }
+    }
 }
 
 /// One point of a line, for one or more days.
@@ -155,8 +161,7 @@ public struct TrendCourse: Sendable, Identifiable {
             let recent = values[month.days.lowerBound - first...month.days.upperBound - first].filter { !$0.isNaN }
             guard before.count >= 28, !recent.isEmpty else { return mark }
             let change = Change(recent: recent, before: before, floor: measure.floor)
-            mark.change = value - change.usual
-            mark.place = (value - change.usual) / change.reach
+            (mark.change, mark.reach) = (value - change.usual, change.reach)
             return mark
         }
     }
@@ -263,6 +268,19 @@ public struct TrendHistory: Sendable {
         }
     }
 
+    /// The moment a place among the months stands for, in days since 1970 with a day's middle at its whole number: 2.5 is
+    /// halfway through the third month.
+    public func day(at place: Double) -> Double {
+        let index = min(max(Int(place), 0), months.count - 1), days = months[index].days
+        return Double(days.lowerBound) - 0.5 + min(max(place - Double(index), 0), 1) * Double(days.count)
+    }
+
+    /// The other way round.
+    public func place(of day: Double) -> Double {
+        let index = months.lastIndex { Double($0.days.lowerBound) - 0.5 <= day } ?? 0, days = months[index].days
+        return Double(index) + min(max((day - Double(days.lowerBound) + 0.5) / Double(days.count), 0), 1)
+    }
+
     /// A stretch of `count` months from `start`, the one before it and the same a year before, as far as the history
     /// goes; of the whole history its years, the newest first.
     public func periods(of course: TrendCourse, from start: Int, count: Int) -> [TrendPeriod] {
@@ -279,6 +297,46 @@ public struct TrendHistory: Sendable {
         let end = start + count - 1
         return [period(.shown, start, end), period(.before, start - count, end - count),
                 count < 12 ? period(.yearBefore, start - 12, end - 12) : nil].compactMap(\.self)
+    }
+}
+
+/// A measure's lines by day, week and month, for one page to look at.
+public struct TrendLines: Sendable {
+    public let course: TrendCourse
+    private let days: [TrendStop], weeks: [TrendStop], months: [TrendStop]
+
+    public init(_ course: TrendCourse, in history: TrendHistory) {
+        self.course = course
+        days = course.stops(.day, months: history.months)
+        weeks = history.isShort ? [] : course.stops(.week, months: history.months)
+        months = history.isShort ? [] : course.stops(.month, months: history.months)
+    }
+
+    public subscript(step: TrendStep) -> [TrendStop] {
+        switch step {
+        case .day: days
+        case .week: weeks
+        case .month: months
+        }
+    }
+
+    /// The points between two moments, and `more` beyond each end.
+    public func stops(_ step: TrendStep, from: Double, to: Double, more: Int = 0) -> ArraySlice<TrendStop> {
+        let all = self[step]
+        let first = all.partition { $0.middle >= from }, end = all.partition { $0.middle > to }
+        return all[max(first - more, 0)..<min(max(end, first) + more, all.count)]
+    }
+}
+
+extension [TrendStop] {
+    /// The index of the first one for which it holds, in a list where it holds for all after that.
+    fileprivate func partition(_ holds: (TrendStop) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if holds(self[middle]) { high = middle } else { low = middle + 1 }
+        }
+        return low
     }
 }
 
@@ -375,6 +433,15 @@ extension Words {
         let parts = figures(abs(change), of: measure), isTime = measure == .sleep || measure == .activityTime
         let text = parts.map { isTime ? "\($0.number)\u{A0}\($0.unit)" : $0.number }.joined(separator: "\u{A0}")
         return "\(change < 0 ? "−" : "+")\(text)"
+    }
+
+    /// The same against the usual, for the ear: "4 below usual", "27 minutes above usual".
+    public func spoken(_ mark: TrendMark, of measure: TrendMeasure) -> String? {
+        guard let change = mark.change else { return nil }
+        guard mark.isReal else { return "usual" }
+        let isTime = measure == .sleep || measure == .activityTime
+        let size = isTime ? value(abs(change), of: measure, spoken: true) : figures(abs(change), of: measure)[0].number
+        return "\(size) \(change < 0 ? "below" : "above") usual"
     }
 
     /// Round values for the scale of a graph, at most `count` of them, in the unit the iPhone is set to.
