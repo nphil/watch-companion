@@ -1,7 +1,7 @@
 /// The heights of a piece of land on a grid, put together from tiles, and the contour lines in it.
-struct Terrain {
+package struct Terrain {
     /// Points along a tile's edge.
-    static let side = 256
+    package static let side = 256
 
     private let width: Int, height: Int
     /// Metres, row by row. A border of one point repeats the outermost ones, so that lines reach the edge.
@@ -13,7 +13,7 @@ struct Terrain {
     }
 
     /// The heights of one tile, from a picture of the open "terrarium" kind. Nil when it is something else.
-    static func heights(in picture: [UInt8]) -> [Float]? {
+    package static func heights(in picture: [UInt8]) -> [Float]? {
         guard let colours = colours(of: picture) else { return nil }
         return stride(from: 0, to: colours.count, by: 3).map { at in
             Float(Int(colours[at]) << 8 + Int(colours[at + 1]) - 32768) + Float(colours[at + 2]) / 256

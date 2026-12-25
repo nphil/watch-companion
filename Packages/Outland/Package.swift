@@ -16,7 +16,6 @@ let package = Package(
         .target(name: "Trails", dependencies: ["Outland", watchLink, appSources]),
         // Not part of the app: answers the watch simulator with the same code.
         .executableTarget(name: "PretendPhone", dependencies: ["Outland", appSources, watchLink]),
-        .testTarget(name: "OutlandTests", dependencies: ["Outland", watchLink, appSources], resources: [.copy("Files/tiny.outmap"), .copy("Files/tiny.geojson")]),
-        .testTarget(name: "TrailsTests", dependencies: ["Trails", "Outland", watchLink, appSources]),
+        .testTarget(name: "OutlandTests", dependencies: ["Outland", "Trails", watchLink, appSources], resources: [.copy("Files/tiny.outmap"), .copy("Files/tiny.geojson")]),
     ]
 )

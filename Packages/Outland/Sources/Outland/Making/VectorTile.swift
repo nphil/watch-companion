@@ -1,18 +1,18 @@
 /// One tile of a vector map (version 2 of the open specification, github.com/mapbox/vector-tile-spec), as far as someone
 /// wants to know: a whole one holds every name in sixty languages.
-struct VectorTile {
-    struct Feature {
-        enum Shape {
+package struct VectorTile {
+    package struct Feature {
+        package enum Shape {
             case places([Point])
             /// Areas come as their outlines, closed, with those of the holes in them.
             case lines([[Point]])
         }
 
         fileprivate(set) var values: [String: Value] = [:]
-        var shape: Shape
+        package var shape: Shape
 
         /// The value as text; nil when there is none.
-        subscript(key: String) -> String? {
+        package subscript(key: String) -> String? {
             switch values[key] {
             case .text(let text)?: text.isEmpty ? nil : text
             case .number(let number)?: Int(exactly: number).map { "\($0)" } ?? "\(number)"
@@ -35,10 +35,10 @@ struct VectorTile {
 
     private var layers: [String: [Feature]] = [:]
 
-    subscript(layer: String) -> [Feature] { layers[layer] ?? [] }
+    package subscript(layer: String) -> [Feature] { layers[layer] ?? [] }
 
     /// `wanted`: the values of each layer. Places come in units of `edge` per tile. Nil when the bytes are damaged.
-    init?(_ bytes: [UInt8], wanted: [String: Set<String>], edge: Double) {
+    package init?(_ bytes: [UInt8], wanted: [String: Set<String>], edge: Double) {
         var reader = Reader(bytes: bytes, at: 0, end: bytes.count)
         while !reader.isAtEnd {
             guard let field = reader.field() else { return nil }

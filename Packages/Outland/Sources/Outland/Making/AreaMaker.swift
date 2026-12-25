@@ -40,19 +40,19 @@ public enum AreaError: Error, Equatable, Sendable {
 }
 
 /// Where the open maps are. They are free for any app, need no account, and learn which tiles somebody wants, nothing else.
-enum OpenSources {
+package enum OpenSources {
     /// Says where the tiles of this week are.
     static let map = "https://tiles.openfreemap.org/planet"
-    static let heights = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+    package static let heights = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
     /// What https://openfreemap.org/tos allows an app for one download that somebody asked for (19 December 2026). It also
     /// wants to know which app it is.
-    static let mostTiles = 3000, mostBytes = 50_000_000, atOnce = 4
+    package static let mostTiles = 3000, mostBytes = 50_000_000, atOnce = 4
 
     static let mapCredits = [
         "© OpenStreetMap contributors, Open Database License",
         "© OpenMapTiles, OpenFreeMap",
     ]
-    static let credits = mapCredits + [
+    package static let credits = mapCredits + [
         """
         Heights: Mapzen Terrain Tiles, with data of the U.S. Geological Survey (3DEP, SRTM, GMTED2010), NOAA (ETOPO1), \
         Copernicus and the European Union (EU-DEM), DigitalGlobe and the National Science Foundation (ArcticDEM), \
@@ -62,7 +62,7 @@ enum OpenSources {
         """,
     ]
 
-    static let web: any Web = {
+    package static let web: any Web = {
         let app = Bundle.main.infoDictionary ?? [:]
         let name = app["CFBundleName"] as? String ?? "Outland", version = app["CFBundleShortVersionString"] as? String ?? "0"
         let settings = URLSessionConfiguration.ephemeral
@@ -205,11 +205,13 @@ extension Rectangle {
 }
 
 /// One download from the map services, within what they allow.
-private struct Download: Sendable {
+package struct Download: Sendable {
     let web: any Web
 
+    package init(web: any Web) { self.web = web }
+
     /// Where the tiles of the open map are; not even that is asked for when `count` of them are more than one download gets.
-    func address(for count: Int) async throws -> String {
+    package func address(for count: Int) async throws -> String {
         guard count <= OpenSources.mostTiles else { throw AreaError.tooLarge }
         struct Index: Decodable { var tiles: [String] }
         let answer = Data(try await get(OpenSources.map))
@@ -262,7 +264,7 @@ private struct Download: Sendable {
     }
 
     /// Tries three times.
-    private func get(_ address: String, _ tile: Tile? = nil) async throws -> [UInt8] {
+    package func get(_ address: String, _ tile: Tile? = nil) async throws -> [UInt8] {
         let text = tile.map {
             address.replacingOccurrences(of: "{z}", with: "\($0.z)").replacingOccurrences(of: "{x}", with: "\($0.x)")
                 .replacingOccurrences(of: "{y}", with: "\($0.y)")
