@@ -354,13 +354,14 @@ private struct FindButton: View {
     var isAway: Bool
     var ringingUntil: Date?
     var act: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let rings = ringingUntil != nil
         Button(action: act) {
             HStack(spacing: 10) {
                 if !rings { Image(systemName: "bell").foregroundStyle(Color.accent) }
-                Text(rings ? "Stop" : "Find watch").foregroundStyle(rings ? Color(0xFFFFFF, 0x17131F) : .ink)
+                Text(rings ? "Stop" : "Find watch").foregroundStyle(rings ? Look.shared.theme(scheme).ink(on: .sun) : .ink)
             }
             .font(.system(.body, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 50)

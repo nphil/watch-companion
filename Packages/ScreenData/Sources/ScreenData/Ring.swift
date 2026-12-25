@@ -48,27 +48,6 @@ public struct Stretch<Kind: Equatable & Sendable>: Equatable, Sendable {
     public var length: Double { end - start }
     public var middle: Double { (start + end) / 2 }
     func contains(_ minute: Double) -> Bool { minute >= start && minute < end }
-
-    /// The part between two moments, counted from the first of them.
-    func part(from: Double, to: Double) -> Stretch? {
-        let a = max(start, from), b = min(end, to)
-        return b > a ? Stretch(kind, a - from, b - from) : nil
-    }
-
-    /// All of it, counted from `from`, if any of it lies between two moments.
-    func whole(from: Double, to: Double) -> Stretch? {
-        start < to && end > from ? Stretch(kind, start - from, end - from) : nil
-    }
-}
-
-/// One sixteenth of the ring, ready to draw. Times are minutes from its start.
-public struct RingPiece: Equatable, Sendable {
-    /// Nine bars of ten minutes, 0 to 1; nil where the watch said nothing.
-    public var bars: [Float?]
-    /// Nights and activities that reach into it, whole: they may begin before it and end after it.
-    public var nights: [RingNight]
-    public var doing: [Stretch<Doing>]
-    public var daylight: [Stretch<Bool>]
 }
 
 /// The night that ended on a day.
@@ -207,8 +186,6 @@ public struct Ring: Equatable, Sendable {
 
     public func doing(at minute: Double) -> Doing? { slot(minute)?.week.doing.first { $0.contains(minute) }?.kind }
 
-    public func isLight(at minute: Double) -> Bool { slot(minute)?.week.daylight.contains { $0.contains(minute) } ?? false }
-
     /// Whether the sun came up or went down within five minutes.
     public func sunEdge(at minute: Double) -> (isRise: Bool, minute: Double)? {
         guard let days = slot(minute)?.week.daylight else { return nil }
@@ -217,37 +194,6 @@ public struct Ring: Equatable, Sendable {
             if abs(day.end - minute) < 5 { return (false, day.end) }
         }
         return nil
-    }
-
-    public func piece(_ piece: Int, day: Int, measure: Measure) -> RingPiece {
-        var result = RingPiece(bars: Array(repeating: nil, count: 9), nights: [], doing: [], daylight: [])
-        guard let week = weeks[Self.week(day)] else { return result }
-        let from = Double(day * 1440 + piece * RingLayout.pieceLength), to = from + Double(RingLayout.pieceLength)
-        let first = (day - week.first) * RingWeek.perDay + piece * RingLayout.pieceLength / RingWeek.step
-        let values = week.values(measure)
-        for bar in 0..<9 {
-            let pair = [values[first + bar * 2], values[first + bar * 2 + 1]].filter { !$0.isNaN }
-            guard !pair.isEmpty else { continue }
-            result.bars[bar] = measure.height(pair.reduce(0, +) / Float(pair.count))
-        }
-        result.nights = week.arcs.filter { $0.start < to && $0.end > from }.map { $0.moved(to: from) }
-        result.doing = week.doing.compactMap { $0.whole(from: from, to: to) }
-        result.daylight = week.daylight.compactMap { $0.part(from: from, to: to) }
-        return result
-    }
-
-    /// What gets a sign on the ring: nights, and activities of at least an hour and a half.
-    public func signs(near minute: Double) -> [Stretch<Doing?>] {
-        let day = Clock.day(of: minute)
-        var found: [Stretch<Doing?>] = []
-        for key in Set([Self.week(day - 1), Self.week(day), Self.week(day + 1)]) {
-            guard let week = weeks[key] else { continue }
-            found += week.sleep.map { Stretch(nil, $0.start, $0.end) }
-            found += week.doing.filter { $0.length >= 90 }.map { Stretch($0.kind, $0.start, $0.end) }
-        }
-        return found.filter { abs($0.middle - minute) < 1500 }
-            .reduce(into: []) { list, sign in if !list.contains(sign) { list.append(sign) } }
-            .sorted { $0.start < $1.start }
     }
 
     public func night(of day: Int) -> NightOfDay {

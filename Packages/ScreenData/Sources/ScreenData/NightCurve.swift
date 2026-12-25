@@ -103,7 +103,7 @@ extension NightOfDay.Slept {
     }
 }
 
-/// A night as the ring shows it: an arc whose colour alone tells the stages.
+/// A night as the clock shows it: an arc whose colour alone tells the stages.
 public struct RingNight: Equatable, Sendable {
     public var start: Double
     public var end: Double
@@ -112,14 +112,5 @@ public struct RingNight: Equatable, Sendable {
     /// Being awake shows from a quarter of an hour: less would be a speck among the bars.
     init(_ night: NightOfDay.Slept) {
         (start, end, tints) = (night.start, night.end, night.tints(softness: 14, leastAwake: 15))
-    }
-
-    /// Counted from another moment.
-    func moved(to zero: Double) -> RingNight {
-        var night = self
-        night.start -= zero
-        night.end -= zero
-        for i in tints.indices { night.tints[i].minute -= zero }
-        return night
     }
 }

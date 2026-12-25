@@ -62,7 +62,9 @@ struct MotifDrawing {
         func fill(_ path: Path) { context.fill(path, with: .color(ink)) }
         func stroke(_ path: Path) { context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: width, lineCap: .round)) }
         func line(_ points: [CGPoint]) { stroke(Path { $0.addLines(points) }) }
-        func disc(_ x: Double, _ y: Double, _ r: Double) { fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))) }
+        func disc(_ x: Double, _ y: Double, _ r: Double) {
+            fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)))
+        }
         func ring(_ x: Double, _ y: Double, _ r: Double, _ from: Double = 0, _ to: Double = 2 * .pi) {
             stroke(Path { $0.addArc(center: CGPoint(x: x, y: y), radius: r, startAngle: .radians(from), endAngle: .radians(to),
                                     clockwise: false) })
@@ -83,7 +85,10 @@ struct MotifDrawing {
         switch theme.motif {
         case .none: break
         case .embers: embers(pen)
-        case .sonar: for i in 0..<22 { pen.fainter(max(0.12, 1.5 - Double(i) * 0.07)).width(1.2).ring(c.x, c.y, r + 14 + Double(i) * 20) }
+        case .sonar:
+            for i in 0..<22 {
+                pen.fainter(max(0.12, 1.5 - Double(i) * 0.07)).width(1.2).ring(c.x, c.y, r + 14 + Double(i) * 20)
+            }
         case .aurora: aurora(pen)
         case .grid: grid(pen)
         case .steam: steam(pen)
@@ -95,12 +100,15 @@ struct MotifDrawing {
         case .contour: contour(pen.width(1.1))
         case .fern: fern(pen.width(1.6))
         case .deco: deco(pen.width(1.1))
-        case .peaks: for (o, tall, s) in [(0.02, 46.0, 2.2), (0.3, 40, 5.1), (0.62, 34, 0.7)] { ridge(pen, c.y + r * (0.55 + o), tall, s, false) }
-        case .dunes: for (o, tall, s) in [(0.0, 26.0, 1.2), (0.28, 24, 3.4), (0.56, 20, 5.9)] { ridge(pen, c.y + r * (0.62 + o), tall, s, true) }
+        case .peaks:
+            for (o, tall, s) in [(0.57, 46.0, 2.2), (0.85, 40, 5.1), (1.17, 34, 0.7)] { ridge(pen, c.y + r * o, tall, s, false) }
+        case .dunes:
+            for (o, tall, s) in [(0.62, 26.0, 1.2), (0.9, 24, 3.4), (1.18, 20, 5.9)] { ridge(pen, c.y + r * o, tall, s, true) }
         case .grooves: grooves(pen)
         case .bubbles: bubbles(pen.width(1.4))
         case .sunset: sunset(pen)
-        case .confetti: strew(pen.opacity(theme.isDark ? 0.42 : 0.5), 71, [.bar, .dot, .arc, .corner], [.accent, .energy, .sun, .heart])
+        case .confetti:
+            strew(pen.opacity(theme.isDark ? 0.42 : 0.5), 71, [.bar, .dot, .arc, .corner], [.accent, .energy, .sun, .heart])
         case .chips: strew(pen.opacity(0.62), 9, [.chip, .corner, .chip], [.spark])
         case .gingham:
             for x in stride(from: 0.0, to: w, by: 44) { pen.fill(Path(CGRect(x: x, y: 0, width: 22, height: h))) }
@@ -154,7 +162,8 @@ struct MotifDrawing {
             for y in stride(from: h, through: 0, by: -8) {
                 band.append(CGPoint(x: from + w * 0.16 + 34 * sin(y / 88 + k * 1.4), y: y))
             }
-            let light = Gradient(stops: [.init(color: color.opacity(0), location: 0), .init(color: color.opacity(0.47), location: 0.35),
+            let light = Gradient(stops: [.init(color: color.opacity(0), location: 0),
+                                         .init(color: color.opacity(0.47), location: 0.35),
                                          .init(color: color.opacity(0), location: 1)])
             pen.opacity(0.34).context.fill(Path { $0.addLines(band) }, with: .linearGradient(light, startPoint: .zero,
                                                                                              endPoint: CGPoint(x: 0, y: h)))
@@ -175,7 +184,8 @@ struct MotifDrawing {
 
     private func steam(_ pen: Pen) {
         for (x, side) in [(0.09, 1.0), (0.2, -1), (0.83, 1), (0.94, -1)] {
-            pen.width(9).line(stride(from: h * 0.06, to: h * 0.98, by: 6).map { CGPoint(x: w * x + side * 13 * sin($0 / 46), y: $0) })
+            let wisp = stride(from: h * 0.06, to: h * 0.98, by: 6).map { CGPoint(x: w * x + side * 13 * sin($0 / 46), y: $0) }
+            pen.width(9).line(wisp)
         }
     }
 
@@ -343,8 +353,11 @@ struct MotifDrawing {
             case .dot: pen.disc(0, 0, s * 0.42)
             case .arc: pen.ring(0, 0, s, 0, .pi)
             case .corner:
-                pen.fill(Path { $0.addLines([CGPoint(x: 0, y: -s * 0.8), CGPoint(x: s * 0.75, y: s * 0.55), CGPoint(x: -s * 0.75, y: s * 0.55)]) })
-            case .chip: pen.fill(Path(roundedRect: CGRect(x: -s * 0.6, y: -s * 0.4, width: s * 1.2, height: s * 0.8), cornerRadius: 2))
+                pen.fill(Path {
+                    $0.addLines([CGPoint(x: 0, y: -s * 0.8), CGPoint(x: s * 0.75, y: s * 0.55), CGPoint(x: -s * 0.75, y: s * 0.55)])
+                })
+            case .chip:
+                pen.fill(Path(roundedRect: CGRect(x: -s * 0.6, y: -s * 0.4, width: s * 1.2, height: s * 0.8), cornerRadius: 2))
             }
         }
     }
@@ -369,7 +382,8 @@ struct MotifDrawing {
                 pen.stroke(Path { path in
                     path.move(to: CGPoint(x: x - size, y: h))
                     path.addLine(to: CGPoint(x: x - size, y: h - 74))
-                    path.addArc(center: CGPoint(x: x, y: h - 74), radius: size, startAngle: .radians(.pi), endAngle: .zero, clockwise: false)
+                    path.addArc(center: CGPoint(x: x, y: h - 74), radius: size, startAngle: .radians(.pi), endAngle: .zero,
+                                clockwise: false)
                     path.addLine(to: CGPoint(x: x + size, y: h))
                 })
             }

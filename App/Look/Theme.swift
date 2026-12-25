@@ -26,10 +26,10 @@ struct Theme: Identifiable, Sendable {
     var edge: Color { color(.line, isDark ? 0.09 : 0.1) }
     var shade: Color { isDark ? .black.opacity(0.34) : color(.ink, 0.14) }
 
-    /// Words on its loudest colour.
-    var sparkInk: Color {
+    /// For words on one of its colours.
+    func ink(on role: Role) -> Color {
         func light(_ shift: UInt32) -> Double {
-            let value = Double(hex(.spark) >> shift & 255) / 255
+            let value = Double(hex(role) >> shift & 255) / 255
             return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * light(16) + 0.7152 * light(8) + 0.0722 * light(0) > 0.21 ? .black.opacity(0.88) : .white

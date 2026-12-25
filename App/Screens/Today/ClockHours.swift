@@ -49,7 +49,8 @@ struct ClockHours {
     /// Bars of the same strength are one path: some ten strokes for the whole ring instead of 144.
     private func bars(_ context: GraphicsContext, _ radius: Double) {
         let foot = Self.inner * radius, deep = (Self.outer - Self.inner) * radius
-        let width = max(isSmall ? 1 : 2, 2 * .pi * foot / Double(dial.bars) * face.barWidth), cap = face.hasRoundBars ? width / 2 : 0
+        let width = max(isSmall ? 1 : 2, 2 * .pi * foot / Double(dial.bars) * face.barWidth)
+        let cap = face.hasRoundBars ? width / 2 : 0
         var strokes: [Int: Path] = [:], dots = Path(), unlit = Path()
         func add(_ minute: Double, _ from: Double, _ to: Double, _ strength: Double) {
             let key = Int((strength * 24).rounded())
@@ -68,7 +69,11 @@ struct ClockHours {
                 let one = deep / Double(lights), lit = max(1, Int((tall * Double(lights) + 0.15).rounded(.up)))
                 for i in 0..<lights {
                     let from = foot + Double(i) * one, to = from + one - 2.2
-                    if i < lit { add(minute, from, to, bar.strength) } else { unlit.addLines([point(from, minute), point(to, minute)]) }
+                    if i < lit {
+                        add(minute, from, to, bar.strength)
+                    } else {
+                        unlit.addLines([point(from, minute), point(to, minute)])
+                    }
                 }
             } else {
                 add(minute, foot + cap, foot + cap + max(0.5, tall * (deep - cap * 2)), bar.strength)
@@ -88,7 +93,8 @@ struct ClockHours {
         let from = dial.angle(of: part.lowerBound, shown: shown) - .pi / 2
         let long = (part.upperBound - part.lowerBound) / dial.span * 2 * .pi
         let arc = Path { path in
-            path.addArc(center: .zero, radius: Self.band * radius, startAngle: .radians(from), endAngle: .radians(from + long), clockwise: false)
+            path.addArc(center: .zero, radius: Self.band * radius, startAngle: .radians(from), endAngle: .radians(from + long),
+                        clockwise: false)
         }
         context.stroke(arc, with: shading, style: StrokeStyle(lineWidth: width, lineCap: .round))
     }
@@ -111,7 +117,8 @@ struct ClockHours {
         picture.shading = .color(theme.color(.ink))
         let scale = 13 / max(picture.size.width, picture.size.height, 1)
         let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
-        context.draw(picture, in: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height))
+        context.draw(picture, in: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2,
+                                         width: size.width, height: size.height))
     }
 }
 

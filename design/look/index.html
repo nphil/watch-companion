@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Clock and themes</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="phone"><div class="glow"></div><canvas id="motif"></canvas>
+  <header><span id="day"></span><button id="now" tabindex="-1">Now</button></header>
+  <button id="value" aria-label="Next measure"><b></b><span></span></button>
+  <div id="dial" role="slider" aria-label="Clock"></div>
+  <div id="measures" role="tablist"></div>
+  <section id="sheet"><i class="grab"></i>
+    <div class="row"><h2>Sleep</h2><b>7 h 32 m</b></div><canvas id="night"></canvas>
+    <div class="row line"><h2>Steps</h2><b>24,310</b></div><canvas id="steps"></canvas>
+  </section>
+  <nav id="tabs"></nav>
+</main>
+<aside id="tray"><div id="bar"><div id="seg" role="tablist"><button data-k="clock">Clocks</button><button data-k="light">Light</button><button data-k="dark">Dark</button></div></div><div id="list"></div></aside>
+<script type="module" src="main.js"></script>
+</body>
+</html>

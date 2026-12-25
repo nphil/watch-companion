@@ -105,25 +105,14 @@ struct NightCurveTests {
 }
 
 struct RingNightTests {
-    @Test func everyPieceSeesTheWholeNight() throws {
+    @Test func aNightIsFoundFromBothItsDays() throws {
         var ring = Ring(), week = RingWeek(first: 0)
         week.sleep = [night(usual, from: 1360)]
         week.doing = [Stretch(.walking, 1750, 1790)]
         ring.weeks[0] = week
-        let last = ring.piece(15, day: 0, measure: .heart), next = ring.piece(0, day: 1, measure: .heart)
-        let a = try #require(last.nights.first), b = try #require(next.nights.first)
-        #expect(a.start == 10 && b.start == -80 && a.end - a.start == b.end - b.start)
-        #expect(zip(a.tints, b.tints).allSatisfy { $0.stage == $1.stage && $0.minute == $1.minute + 90 })
-        #expect(!a.tints.contains { $0.stage == .awake }, "nine minutes are no speck on the ring")
-        #expect(ring.piece(6, day: 1, measure: .heart).nights.isEmpty)
-        #expect(ring.piece(3, day: 1, measure: .heart).doing == [Stretch(.walking, 40, 80)])
-    }
-
-    /// The round ends of two that follow each other stay apart.
-    @Test(arguments: [320.0, 378]) func endsStayInsideTheirTime(size: Double) {
-        let layout = RingLayout(size: size), line = layout.line(from: 100, to: 500)
-        let cap = (line.lowerBound - 100) / 1440 * 2 * .pi * layout.band
-        #expect(abs(cap - RingLayout.bandWidth / 2) < 1e-9 && line.upperBound == 600 - line.lowerBound)
-        #expect(layout.line(from: 100, to: 104) == 102...102, "a dot")
+        let night = try #require(ring.nights(from: 1300, to: 1400).first)
+        #expect(night.start == 1360 && ring.nights(from: 1500, to: 1600) == [night])
+        #expect(!night.tints.contains { $0.stage == .awake }, "nine minutes are no speck on the clock")
+        #expect(ring.nights(from: 0, to: 1360).isEmpty && ring.doing(from: 1700, to: 1760) == [Stretch(.walking, 1750, 1790)])
     }
 }

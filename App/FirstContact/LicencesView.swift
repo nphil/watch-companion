@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The terms of what others made and this app carries. The texts are files in the app.
 struct LicencesView: View {
-    private static let files = [("GRDB", "GRDB-LICENSE"), ("Manrope", "Manrope-LICENSE"), ("Roboto", "Roboto-LICENSE")]
+    private static let files = [("GRDB", "GRDB-LICENSE"), ("Manrope", "Manrope-LICENSE"), ("Clock numerals", "Numerals-LICENSE"),
+                                ("Roboto", "Roboto-LICENSE")]
 
     var body: some View {
         List(Self.files, id: \.0) { name, file in

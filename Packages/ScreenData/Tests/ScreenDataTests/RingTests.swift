@@ -29,54 +29,6 @@ func heart(_ from: Int, _ to: Int, value: Int, every: Int = 60) -> [Sample<Int>]
     stride(from: from, to: to, by: every).map { Sample(time: Date(timeIntervalSince1970: Double($0)), value: value) }
 }
 
-struct RingLayoutTests {
-    @Test func aDayIsOnceRound() {
-        #expect(RingLayout.angle(of: 0) == 0)
-        #expect(abs(RingLayout.angle(of: 360) - .pi / 2) < 1e-9)
-        #expect(abs(RingLayout.angle(of: -360) - .pi * 1.5) < 1e-9)
-        #expect(abs(RingLayout.angle(of: 1440 * 20_000 + 720) - .pi) < 1e-6)
-    }
-
-    /// With 4 PM under the mark: the last hours are today's, what is more than three hours ahead is yesterday's.
-    @Test func piecesTurnOverBehindTheWindow() {
-        let shown = 1440.0 * 10 + 16 * 60
-        #expect(RingLayout.day(ofPiece: 10, shown: shown) == 10)
-        #expect(RingLayout.day(ofPiece: 12, shown: shown) == 10)
-        #expect(RingLayout.day(ofPiece: 13, shown: shown) == 9)
-        #expect(RingLayout.day(ofPiece: 0, shown: shown) == 10)
-        // Just after midnight the ring is yesterday's but for the first hours.
-        #expect(RingLayout.day(ofPiece: 0, shown: 1440 * 10 + 5) == 10)
-        #expect(RingLayout.day(ofPiece: 5, shown: 1440 * 10 + 5) == 9)
-        for t in stride(from: 0.0, to: 1440, by: 7) {
-            let a = shown + t, same = RingLayout.step(shown: a) == RingLayout.step(shown: a + 7)
-            let days = { (s: Double) in (0..<16).map { RingLayout.day(ofPiece: $0, shown: s) } }
-            #expect(!same || days(a) == days(a + 7))
-        }
-    }
-
-    @Test func aTouchFindsItsMoment() throws {
-        let ring = RingLayout(size: 378)
-        let shown = 1440.0 * 10 + 960
-        for back in [-150.0, 0, 200, 700, 1200] {
-            let turn = RingLayout.turn(of: shown - back, shown: shown)
-            let found = try #require(ring.moment(x: sin(turn) * ring.band, y: -cos(turn) * ring.band, shown: shown))
-            #expect(abs(found - (shown - back)) < 1e-6)
-        }
-        #expect(ring.moment(x: 10, y: 10, shown: shown) == nil)
-    }
-
-    @Test func namesStayInsideAndClearOfTheMark() {
-        let ring = RingLayout(size: 378)
-        for i in 0..<48 {
-            let place = ring.namePlace(turn: Double(i) / 48 * 2 * .pi, width: 36, height: 16)
-            #expect(hypot(abs(place.x) + 18, abs(place.y) + 8) < ring.names + 0.5)
-        }
-        #expect(!ring.showsName(x: 0, y: -120, width: 36, height: 16))
-        #expect(ring.showsName(x: 0, y: 120, width: 36, height: 16))
-        #expect(!ring.showsName(x: 100, y: -110, width: 36, height: 16))
-    }
-}
-
 struct MotionTests {
     let range = 1000.0...5000.0
 
@@ -162,9 +114,9 @@ struct RingReaderTests {
         #expect(!ring.isWorn(at: m + 20))
         #expect(ring.range?.lowerBound == m + 60)
         #expect(ring.range?.upperBound == m + 239)
-        let piece = ring.piece(1, day: day, measure: .heart)  // 1:30 to 3:00
-        #expect(piece.bars.map { $0 != nil } == [true, true, true, false, false, false, false, false, false])
-        #expect(ring.piece(0, day: day - 400, measure: .heart).bars.allSatisfy { $0 == nil })
+        let bars = stride(from: m + 90, to: m + 180, by: 10).map { ring.height(.heart, from: $0, to: $0 + 10) }  // 1:30 to 3:00
+        #expect(bars.map { $0 != nil } == [true, true, true, false, false, false, false, false, false])
+        #expect(ring.height(.heart, from: m - 400 * 1440, to: m - 400 * 1440 + 10) == nil)
     }
 
     @Test func nothingYetIsNothing() throws {

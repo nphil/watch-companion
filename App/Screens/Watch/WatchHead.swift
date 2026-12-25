@@ -47,12 +47,15 @@ struct WatchHead: View {
 
 /// A dark watch stands in a soft light, or it would drown in a dark page. On a light one it throws a shadow.
 private struct Stand: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
-        let light = Color(0x6B5794, 0xA79BF5, 0.12, 0.24), none = Color(0x6B5794, 0xA79BF5, 0, 0)
+        let isDark = scheme == .dark
         content
-            .shadow(color: Color(0x261C30, 0x000000, 0.28, 0), radius: 14, y: 13)
+            .shadow(color: isDark ? .clear : .ink.opacity(0.28), radius: 14, y: 13)
             .background {
-                RadialGradient(colors: [light, none], center: .center, startRadius: 0, endRadius: 190)
+                RadialGradient(colors: [.accent.opacity(isDark ? 0.24 : 0.12), .accent.opacity(0)], center: .center, startRadius: 0,
+                               endRadius: 190)
                     .frame(width: 380, height: 380)
             }
     }
@@ -131,7 +134,7 @@ private struct ChargeLine: View {
         .animation(.settle, value: percent)
     }
 
-    private var color: Color { percent <= 10 ? .bad : percent <= 20 ? Color(0xBD7415, 0xF6C177) : .energy }
+    private var color: Color { percent <= 10 ? .bad : percent <= 20 ? .sun : .energy }
 }
 
 private extension BatteryPage {

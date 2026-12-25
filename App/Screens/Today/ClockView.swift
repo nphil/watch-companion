@@ -18,6 +18,8 @@ struct ClockView: View {
 
     @State private var grown = 1.0
     @State private var fold = 0.0
+    /// 1: the clock tells the time, as every clock does. 0: it shows what is in hand, from the newest reading on.
+    @State private var lead = 1.0
     @State private var finger: Finger?
     /// Held long enough to open the look: the rest of this touch does nothing.
     @State private var isSpent = false
@@ -25,6 +27,11 @@ struct ClockView: View {
     @GestureState private var isTouched = false
     @Environment(\.accessibilityReduceMotion) private var isStill
     @Environment(\.colorScheme) private var scheme
+
+    private struct Pose: Equatable {
+        var isTurning: Bool
+        var tellsTime: Bool
+    }
 
     private struct Finger {
         var angle: Double
@@ -37,42 +44,39 @@ struct ClockView: View {
 
     var body: some View {
         let time = model.time, face = face, theme = Look.shared.theme(scheme)
-        // On the newest reading the clock goes on to now, and what is not read yet stays empty.
-        let shown = time.isLive && !time.isTurning ? max(now, time.shown) : time.shown
+        // What is not read yet stays empty.
+        let moment = Moment(minute: time.shown, ahead: max(now - time.shown, 0), lead: lead)
         ZStack {
             Color.clear
-            Canvas { context, size in
-                context.translateBy(x: size.width / 2, y: size.height / 2)
-                context.scaleBy(x: size.width / 200, y: size.height / 200)
-                face.draw(&context, theme)
-            }
-            HoursCanvas(ring: model.ring, measure: model.measure, face: face, theme: theme, shown: shown, grown: grown)
-            if face == .wheel { WheelNames(shown: shown, size: size, is12Hour: words.hasHalves) }
+            DialCanvas(face: face, theme: theme).equatable().id(face).transition(.opacity)
+            HoursCanvas(ring: model.ring, measure: model.measure, face: face, theme: theme, moment: moment, grown: grown)
+            if face == .wheel { WheelNames(moment: moment, size: size, is12Hour: words.hasHalves) }
             Fact(text: fact, ground: theme).offset(y: size * 0.135).opacity(face == .wheel ? 0 : 1 - fold)
             if let hands = face.hands(theme) {
-                HandsView(hands: hands, minute: shown, isRunning: isRunning && time.isLive, fold: fold, size: size)
+                HandsView(hands: hands, moment: moment, isRunning: isRunning && time.isLive, fold: fold, size: size)
                     .shadow(color: theme.shade, radius: 1.5, y: 1.5)
             }
             Middle(time: words.clock(time.told), fact: fact, isPlain: face == .wheel, fold: face == .wheel ? 1 : fold, size: size)
-            MarkView(kind: face.mark, theme: theme, size: size)
-                .rotationEffect(.radians(face == .wheel ? 0 : face.dial.angle(of: shown, shown: shown)))
+            MarkView(kind: face.mark, theme: theme, size: size, moment: moment, isFixed: face == .wheel)
         }
         .frame(width: size, height: size)
-        .opacity(time.told == 0 ? 0 : 1)
         .accessibilityHidden(true)  // the page says all of it in one piece (`RingSpeech`)
         .contentShape(.circle.inset(by: -10))
         .gesture(turning)
         .fixedPlaceSize()
         .onChange(of: model.measure) { grow() }
+        .animation(isStill ? nil : .easeOut(duration: 0.25), value: face)
         .onChange(of: face) {
             // The new clock comes with its hands folded and swings them out.
             fold = face == .wheel ? 0 : 1
             withAnimation(isStill ? nil : .spring(response: 0.62, dampingFraction: 0.6)) { fold = 0 }
             grow()
         }
-        .onChange(of: time.isTurning) { _, isTurning in
-            let motion = isTurning ? Animation.spring(response: 0.3, dampingFraction: 1) : .spring(response: 0.52, dampingFraction: 0.62)
-            withAnimation(isStill ? nil : motion) { fold = isTurning ? 1 : 0 }
+        .onChange(of: model.ring.range == nil) { grow() }
+        .onChange(of: Pose(isTurning: time.isTurning, tellsTime: time.isLive && !time.isTurning)) { _, pose in
+            let motion = pose.isTurning ? Animation.spring(response: 0.3, dampingFraction: 1)
+                : .spring(response: 0.52, dampingFraction: 0.62)
+            withAnimation(isStill ? nil : motion) { (fold, lead) = (pose.isTurning ? 1 : 0, pose.tellsTime ? 1 : 0) }
         }
         .onChange(of: isStill, initial: true) { time.isStill = isStill }
         .onChange(of: isTouched) {
@@ -89,6 +93,7 @@ struct ClockView: View {
             held()
         }
         .sensoryFeedback(.selection, trigger: model.measure)
+        .sensoryFeedback(.impact(weight: .medium), trigger: isSpent) { $1 }
     }
 
     private var fact: String { model.fact ?? news ?? "" }
@@ -148,22 +153,47 @@ struct ClockView: View {
     }
 }
 
+/// What the clock shows: the minute in hand and, as far as `lead` goes, on from there to now.
+private struct Moment {
+    var minute: Double
+    var ahead: Double
+    var lead: Double
+
+    var shown: Double { minute + ahead * lead }
+    /// Counted from the start of a week, so that an hour that ends turns on and not back.
+    var hourHand: Angle { .degrees(shown.truncatingRemainder(dividingBy: 10_080) / 2) }
+}
+
+/// What of a clock stands still: drawn once.
+private struct DialCanvas: View, Equatable {
+    var face: ClockFace
+    var theme: Theme
+
+    var body: some View {
+        Canvas { context, size in
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            context.scaleBy(x: size.width / 200, y: size.height / 200)
+            face.draw(&context, theme)
+        }
+    }
+}
+
 /// Drawn again for every frame while it turns, and not at rest.
 private struct HoursCanvas: View, Animatable {
     var ring: Ring
     var measure: Measure
     var face: ClockFace
     var theme: Theme
-    var shown: Double
+    var moment: Moment
     var grown: Double
 
-    nonisolated var animatableData: Double {
-        get { grown }
-        set { grown = newValue }
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(grown, moment.lead) }
+        set { (grown, moment.lead) = (newValue.first, newValue.second) }
     }
 
     var body: some View {
-        let hours = ClockHours(ring: ring, measure: measure, face: face, theme: theme, shown: shown, grown: grown)
+        let hours = ClockHours(ring: ring, measure: measure, face: face, theme: theme, shown: moment.shown, grown: grown)
         // The bars of a clock may stand out of its frame a little, its signs do.
         Canvas { context, size in
             context.translateBy(x: size.width / 2, y: size.height / 2)
@@ -196,31 +226,32 @@ private struct Hand: View {
 /// The hands. Folding, they draw into the middle; coming out they turn the last bit into place.
 private struct HandsView: View, Animatable {
     var hands: ClockFace.Hands
-    var minute: Double
+    var moment: Moment
     var isRunning: Bool
     var fold: Double
     var size: Double
 
-    nonisolated var animatableData: Double {
-        get { fold }
-        set { fold = newValue }
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(fold, moment.lead) }
+        set { (fold, moment.lead) = (newValue.first, newValue.second) }
     }
 
     var body: some View {
-        // Counted from the start of a week, so that an hour that ends turns on and not back.
-        let minute = minute.rounded(.down).truncatingRemainder(dividingBy: 10_080), out = max(1 - fold, 0), swing = -26 * fold
+        // Nothing can be drawn at a length of nothing.
+        let hour = moment.hourHand, out = max(1 - fold, 0.001), swing = Angle.degrees(-26 * fold)
         ZStack {
-            Hand(parts: hands.hour, size: size).scaleEffect(x: 1, y: out).rotationEffect(.degrees(minute / 2 + swing))
-            Hand(parts: hands.minute, size: size).scaleEffect(x: 1, y: out).rotationEffect(.degrees(minute * 6 + swing * 1.7))
+            Hand(parts: hands.hour, size: size).scaleEffect(x: 1, y: out).rotationEffect(hour + swing)
+            Hand(parts: hands.minute, size: size).scaleEffect(x: 1, y: out).rotationEffect(hour * 12 + swing * 1.7)
             if isRunning {
                 TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in
                     let second = context.date.timeIntervalSinceReferenceDate.rounded(.down).truncatingRemainder(dividingBy: 60)
                     Hand(parts: hands.second, size: size).rotationEffect(.degrees(second * 6))
                 }
-                .scaleEffect(out)
+                .scaleEffect(out).transition(.opacity)
             }
             Hand(parts: hands.hub, size: size).opacity(out > 0.02 ? 1 : 0)
         }
+        .animation(.easeOut(duration: 0.15), value: isRunning)
     }
 }
 
@@ -250,7 +281,8 @@ private struct Middle: View, Animatable {
                         Text(half).font(.system(size: figure * 0.42, weight: .bold)).foregroundStyle(Color.ink2)
                     }
                 }
-                Text(fact.isEmpty ? " " : fact).font(.system(size: max(12, size * 0.037), weight: .medium)).foregroundStyle(Color.ink2)
+                Text(fact.isEmpty ? " " : fact)
+                    .font(.system(size: max(12, size * 0.037), weight: .medium)).foregroundStyle(Color.ink2)
             }
             .fixedSize().opacity(clear)
         }
@@ -272,8 +304,25 @@ private struct Fact: View {
     }
 }
 
-/// Points at the moment shown, across the bars.
-private struct MarkView: View {
+/// Points at the moment shown, across the bars. On the wheel it stands at the top.
+private struct MarkView: View, Animatable {
+    var kind: ClockFace.Mark
+    var theme: Theme
+    var size: Double
+    var moment: Moment
+    var isFixed: Bool
+
+    nonisolated var animatableData: Double {
+        get { moment.lead }
+        set { moment.lead = newValue }
+    }
+
+    var body: some View {
+        MarkCanvas(kind: kind, theme: theme, size: size).equatable().rotationEffect(isFixed ? .zero : moment.hourHand)
+    }
+}
+
+private struct MarkCanvas: View, Equatable {
     var kind: ClockFace.Mark
     var theme: Theme
     var size: Double
@@ -305,20 +354,28 @@ private struct MarkView: View {
 }
 
 /// The hours of the wheel turn with it and stay upright. The sun stands at noon, the moon at midnight.
-private struct WheelNames: View {
-    var shown: Double
+private struct WheelNames: View, Animatable {
+    var moment: Moment
     var size: Double
     var is12Hour: Bool
 
+    nonisolated var animatableData: Double {
+        get { moment.lead }
+        set { moment.lead = newValue }
+    }
+
     var body: some View {
-        let dial = Dial(isWheel: true, bars: 144)
+        let dial = Dial(isWheel: true, bars: 144), shown = moment.shown
         ZStack {
             ForEach(0..<8, id: \.self) { i in
                 let place = ClockFace.at(dial.angle(of: Double(i) * 180, shown: shown) / (2 * .pi), size * 0.33)
                 VStack(spacing: 1) {
-                    if i == 0 { Image(systemName: "moon").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink3) }
-                    if i == 4 { Image(systemName: "sun.max").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink3) }
-                    Text(String(!is12Hour ? i * 3 : i % 4 == 0 ? 12 : i * 3 % 12)).font(.figure(17, .semibold)).foregroundStyle(Color.ink)
+                    if i == 0 || i == 4 {
+                        Image(systemName: i == 0 ? "moon" : "sun.max")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink3)
+                    }
+                    Text(String(!is12Hour ? i * 3 : i % 4 == 0 ? 12 : i * 3 % 12))
+                        .font(.figure(17, .semibold)).foregroundStyle(Color.ink)
                 }
                 .offset(x: place.x, y: place.y)
             }

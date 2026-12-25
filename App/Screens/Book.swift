@@ -117,7 +117,12 @@ final class Book {
     var faceHint: String? { faceApp.map { link.kind.faceHint($0.name) } }
     /// Only for a watch that shows them, or can get what shows them.
     var takesFaces: Bool { takesApps && (faceApp?.button != nil || faceApp?.onWatch != nil || faces.status.asked != nil) }
-    var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : link.dataVersion) }
+    var edition: Edition { Edition(isSample: isSample, version: isSample ? sampleVersion : heldVersion ?? link.dataVersion) }
+    /// In the background the watch goes on sending, but no page reads or draws what nobody sees: the edition stands still.
+    var isInFront = true {
+        didSet { if isInFront != oldValue { heldVersion = isInFront ? nil : link.dataVersion } }
+    }
+    private var heldVersion: Int?
 
     /// Now, on the watch's clock.
     var now: Double {

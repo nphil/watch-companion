@@ -9,9 +9,6 @@ struct TodayView: View {
     @State private var model = TodayModel(clock: DisplayClock())
     @State private var lift = SheetLift()
     @State private var opened: DayPage?
-    /// While a look is chosen the page shows the theme that was touched, light or dark.
-    @State private var scheme: ColorScheme?
-    @Environment(\.colorScheme) private var current
 
     var body: some View {
         NavigationStack {
@@ -29,10 +26,8 @@ struct TodayView: View {
                 }
             }
         }
-        .environment(\.colorScheme, scheme ?? current)
-        .sheet(isPresented: Bindable(book).isChoosingLook, onDismiss: { withAnimation { scheme = nil } }) {
-            LookSheet(scheme: $scheme)
-                .environment(\.colorScheme, scheme ?? current)
+        .sheet(isPresented: Bindable(book).isChoosingLook) {
+            LookSheet()
                 .presentationDetents([.height(238)])
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
@@ -68,8 +63,8 @@ struct TodayView: View {
             TodayHeader(book: book, model: model).padding(.leading, 16).padding(.trailing, place.window * 2 + 28).offset(y: top)
             ZStack(alignment: .top) {
                 TimelineView(.everyMinute) { _ in
-                    ClockView(model: model, size: place.size, words: book.words, now: book.now, isRunning: !book.isSample, news: news,
-                              held: { book.isChoosingLook = true })
+                    ClockView(model: model, size: place.size, words: book.words, now: book.now, isRunning: !book.isSample,
+                              news: news, held: { book.isChoosingLook = true })
                 }
                 .overlay { RingSpeech(book: book, model: model, news: news).allowsHitTesting(false) }
                 .position(x: place.x, y: place.y)
@@ -143,7 +138,7 @@ private struct TodayHeader: View {
             if model.ring.range != nil && !time.isLive {
                 Button { time.go(to: time.range.upperBound) } label: {
                     Text(watch.isConnected ? "Now" : "Latest").font(.system(.subheadline, weight: .semibold))
-                        .foregroundStyle(Look.shared.theme(scheme).sparkInk).padding(.horizontal, 16).frame(minHeight: 36)
+                        .foregroundStyle(Look.shared.theme(scheme).ink(on: .spark)).padding(.horizontal, 16).frame(minHeight: 36)
                         .background(Color.spark, in: .capsule).padding(.vertical, 4).contentShape(.rect)
                 }
                 .buttonStyle(PressStyle())

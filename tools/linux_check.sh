@@ -27,14 +27,14 @@ for map in "$build"/checkouts/*/Sources/C*/include/module.modulemap \
 done
 # What the screens show, and each brand's modules.
 modules=$*
-source() { name=$1; dir=$2; shift 2; module "$name" -swift-version 6 $modules "$@" $(find "$root/Packages/$dir/Sources/$name" -name '*.swift'); }
-source Diagnostics Diagnostics
-source ScreenData ScreenData
-source Glance Glance
-source Faces Faces
-source GarminLink Garmin -package-name garmin
-source GarminFiles Garmin -package-name garmin
-source GarminHistory Garmin -package-name garmin
+own() { name=$1; dir=$2; shift 2; module "$name" -swift-version 6 $modules "$@" $(find "$root/Packages/$dir/Sources/$name" -name '*.swift'); }
+own Diagnostics Diagnostics
+own ScreenData ScreenData
+own Glance Glance
+own Faces Faces
+own GarminLink Garmin -package-name garmin
+own GarminFiles Garmin -package-name garmin
+own GarminHistory Garmin -package-name garmin
 echo 'import Foundation
 extension URL { static var applicationSupportDirectory: URL { URL(filePath: "/tmp") }
     static var cachesDirectory: URL { URL(filePath: "/tmp") }

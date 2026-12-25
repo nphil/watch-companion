@@ -4,10 +4,9 @@ import WidgetKit
 
 /// Clock and colours, over Today, which shows every choice at once. Any clock goes with any theme.
 struct LookSheet: View {
-    /// What the page behind shows meanwhile: a light theme also on an iPhone that is dark now.
-    @Binding var scheme: ColorScheme?
-    @State private var shelf = Shelf.clocks
-    @Environment(\.colorScheme) private var current
+    /// The pictures ask for one of them: `-page look.1`.
+    @State private var shelf = Show.asked.page == "look" ? Shelf.allCases[Int(Show.asked.value ?? 0)] : .clocks
+    @Environment(\.colorScheme) private var scheme
 
     enum Shelf: String, CaseIterable, Identifiable {
         case clocks, light, dark
@@ -16,7 +15,7 @@ struct LookSheet: View {
     }
 
     var body: some View {
-        let choice = Look.shared.choice, theme = Look.shared.theme(scheme ?? current)
+        let choice = Look.shared.choice, theme = Look.shared.theme(scheme)
         VStack(spacing: 14) {
             Picker("Look", selection: $shelf) {
                 ForEach(Shelf.allCases) { Text($0.title).tag($0) }
@@ -47,10 +46,24 @@ struct LookSheet: View {
         }
         .padding(.top, 26)
         .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: shelf) {
-            withAnimation(.easeInOut(duration: 0.3)) { if shelf != .clocks { scheme = shelf == .dark ? .dark : .light } }
-        }
+        .onChange(of: shelf, initial: true) { if shelf != .clocks { Self.fade(to: shelf == .dark ? .dark : .light) } }
+        .onDisappear { Self.fade(to: .unspecified) }
         .sensoryFeedback(.selection, trigger: choice)
+        .settles("look", after: .seconds(2))
+    }
+
+    /// The whole app goes softly from one look to the other: a canvas cannot do that by itself. Light or dark, it shows
+    /// what is being chosen, whatever the iPhone is set to.
+    private static func fade(to style: UIUserInterfaceStyle? = nil, _ change: () -> Void = {}) {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let window = (scene as? UIWindowScene)?.keyWindow else { continue }
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.3
+            window.layer.add(fade, forKey: "look")
+            if let style { window.overrideUserInterfaceStyle = style }
+        }
+        change()
     }
 
     private func chosen(_ choice: Look.Choice, _ theme: Theme) -> String { shelf == .clocks ? choice.clock : theme.id }
@@ -60,7 +73,7 @@ struct LookSheet: View {
         Button {
             var choice = Look.shared.choice
             change(&choice)
-            withAnimation(.easeInOut(duration: 0.3)) { Look.shared.use(choice) }
+            if shelf == .clocks { Look.shared.use(choice) } else { Self.fade { Look.shared.use(choice) } }
             WidgetCenter.shared.reloadAllTimelines()
         } label: {
             VStack(spacing: 7) {
@@ -98,7 +111,8 @@ struct ClockPicture: View {
                     var page = context
                     page.scaleBy(x: scale, y: scale)
                     let clock = CGRect(x: middle.x - 173, y: middle.y - 173, width: 346, height: 346)
-                    MotifDrawing(theme: theme, size: CGSize(width: box.width / scale, height: box.height / scale), clock: clock).draw(&page)
+                    let whole = CGSize(width: box.width / scale, height: box.height / scale)
+                    MotifDrawing(theme: theme, size: whole, clock: clock).draw(&page)
                     context.translateBy(x: box.width / 2, y: box.height / 2)
                     ClockHours(ring: Self.day, measure: .heart, face: face, theme: theme, shown: Self.minute, isSmall: true)
                         .draw(&context, radius: radius)

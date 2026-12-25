@@ -182,7 +182,7 @@ later. Every map shows `OpenSources.credits`.
 It throws an `AreaError` (`unreachable`, `tooLarge`, `nothingThere`, `notKept`) or, stopped, a `CancellationError`. One map
 is made at a time: asking for another place stops the one before, asking for the same one joins it.
 
-To look at a map without a watch: `echo "-make 35.33 -83.59" | WEB=/tmp/web PretendPhone FOLDER`, then
+To look at a map without a watch: `echo "-make 38.57 -78.31" | WEB=/tmp/web PretendPhone FOLDER`, then
 `maps/tools/draw_map.py FOLDER/*.outmap picture.png` of the notes repository.
 
 ```sh

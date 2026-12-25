@@ -16,11 +16,11 @@ This is the specification for the SwiftUI screens. The clickable mock-up in `moc
 ## The app in one view
 Four places at the bottom, three when no watch takes apps, always in this order: **Today** (clock), **Activities** (route), **Apps** (grid, a gold dot while an update waits), **Watch** (watch). Each keeps its own pages and scroll position. Touching the place you are in goes one page back, or to the top; on Today it goes to now.
 
-One idea runs through it: **the ring**. A day is a ring, an activity is a ring, a widget's battery is a ring; on its own page the watch is the round thing. Settings and lists are plain rows. Back always goes to the parent page.
+One idea runs through it: **the ring**. A day lies around a clock, an activity is a ring, a widget's battery is a ring; on its own page the watch is the round thing. Settings and lists are plain rows. Back always goes to the parent page.
 
 | Page | What a person comes to do |
 |---|---|
-| Today | See how the day is; turn the ring to see an earlier moment |
+| Today | See how the day is; turn the clock to see an earlier moment |
 | Sleep | See how the night was |
 | Activities | Open what he just did |
 | One activity | See where he went, how far and how hard |
@@ -36,59 +36,63 @@ Each takes one obvious tap from its place in the tab bar.
 
 ## Today
 Nothing on Today scrolls, and nothing is added to it. From top to bottom:
-1. **Header**, 52 high: the day shown ("Today, Dec 22"), a small status glyph only while it applies, and **Now** at the right, only when turned back.
-2. **The ring**, 60 below the safe area, centred.
-3. **Heart, Energy, Stress**: three buttons, 18 below the ring. They choose what the bars show. A watch without one of them gets Steps instead (see What the watch can do).
+1. **Header**, 52 high: the day shown ("Today, Dec 22"), a small status glyph only while it applies, and beside it **Now**, only when turned back. The right side belongs to the round window.
+2. **The clock**, with the last hours around it.
+3. **Heart, Energy, Stress**: three buttons, 14 below the clock. They choose what the bars show. A watch without one of them gets Steps instead (see What the watch can do).
 4. **The rest of the day**, a sheet that rests 16 below the buttons, behind the tab bar.
 
-### The ring's shape
-Size `S = min(width - 24, 0.48 x height)`, so 378 at 402x874 and 320 at 375x667. `R = S/2`. From the outside in:
+`look/` is this page as a sample, with every clock and theme: `node design/check/serve.mjs`, then `/look/`. For the clock it is the reference, not `mock/`, which still shows the ring that came before.
 
-| Part | Radius | Meaning |
+### The clock
+A real clock: twelve hours, an hour hand, a minute hand and, at this moment, a second hand that ticks. The dial never moves. Its size is `min(width - 56, 0.41 x height, 352)`; lengths below are shares of its radius.
+
+| Part | Where | Meaning |
 |---|---|---|
-| Bars | from `R - 4` inward, `0.21 R` deep | One bar per 10 minutes, 144 in all, round ends, width 0.52 of a step (at least 2.6). They grow **outward** from the inner edge: heart (40 to 165 bpm), energy or stress (0 to 100), or steps in those minutes (root scale, full at about 100 a minute). |
-| Dots | same inner edge, 1.5 long, line colour | No reading: later than the last data, before the first, or watch not worn. |
-| Band, 9 wide | inner edge of the bars `- 12` | Sleep as one line whose colour runs softly from stage to stage (over 14 minutes to each side of a change), or an activity in the accent colour. Both have the same width and round ends that stay inside their own time, so that two in a row never touch. The line keeps to its circle, it does not dip: beside the round bars and the daylight a wave looked like a dent. Awake shows from 15 minutes; less would be a speck. In its middle rides a small sign, 22 across, always upright: the moon on a night, the activity's own icon on anything over 90 minutes. It hides at the mark and the round window. |
-| Daylight, 2 wide | band `- 8` | From sunrise to sunset. |
-| Hour names | outer corner on daylight `- 6` | Every 3 hours, 12 pt (11 on small phones), always upright. |
-| Time | centre | 39 medium (32 on small phones), AM or PM small beside it, one line under it at 17 (15), empty unless there is a fact to say. |
-| Mark | top, from 6 above the ring, 23 % of its height | 3 wide. It never moves. What is under it is the moment shown. |
-| Round window | upper right, 35 % of `S` across, 6 outside the ring's corner, with a 9 wide gap in the background colour | The value under the mark, with its name under it: bpm, energy, stress or steps; for steps the day's total up to that moment, in smaller figures. It belongs to the app, not to one watch: it hides the seam of the ring, so it stays whatever the watch's screen looks like. |
+| Bars | from 0.815 to 0.985 | The last **eleven hours**, each at its own place on the clock: at 4 the bar stands for 4 o'clock. 96 or 144 a turn, as the clock has it. They grow outward: heart (40 to 165 bpm), energy or stress (0 to 100), or steps in those minutes. The older, the paler; the last ones shrink and go where the gap sweeps over them. |
+| **The hour after the mark** | always empty dots | What has not been yet. Nothing ever stands in the future. |
+| Dots | same inner edge | No reading: later than the last data, before the first, or watch not worn. |
+| Band | 0.785, at least 5 wide | Sleep as one line whose colour runs softly from stage to stage, or an activity in the accent colour, with round ends that stay inside their own time. A small moon on a night over 90 minutes, the activity's own sign on one over an hour. |
+| Mark | across the bars, where the hour hand points | The moment shown, in the theme's loudest colour (`spark`). |
+| Fact | under the middle | "Hiking", "Deep sleep", "Not worn", "2 hours ago", "Syncing", "Sunrise" at its minute. Otherwise empty. |
+| Round window | at the clock's right shoulder, 8 clear of it, 84 across (74 on a narrow phone) | The value at the mark with its unit; for steps the day's total up to then. A tap shows the next measure. |
 
-**Air around the time.** At least 10 pt stay free between any hour name and the time or its words, all day long, at every text size. A name disappears (150 ms) when it would touch the mark or the round window. **The line under the time** says only what is known: "Hiking", "Deep sleep", "Not worn", "2 hours ago", "Syncing", "Sunrise" and "Sunset" at their minute. Otherwise it is empty. It stays under about 95 pt wide.
+**Turned, the hands get out of the way.** At the first movement they fold into the middle (spring, 0.3 s), which opens to a plate with the time in figures, AM or PM, and the fact under it. At rest they swing out again (0.52 s, a little over and back) to the moment chosen. With the watch out of reach for a while the hands still tell the time; at the first movement the mark runs back to the newest reading and follows the finger from there. When the clock moves by itself, because a reading arrived, the hands stay out and simply move.
 
-### How a day lies on the ring
-- One full turn is 24 hours of **clock time**: 15 degrees an hour, clockwise is later. The angle from the mark is `(time - shown time) / 24 h x 360`.
-- The ring shows 21 hours back and 3 hours ahead. The two ends meet at 45 degrees, **behind the round window**, so the place where yesterday meets tomorrow is never seen.
-- **Midnight is not an event.** Bars, sleep and daylight run straight through it. Only the date in the header changes, at the moment midnight passes the mark.
-- Turning back past midnight goes on into the day before, for as long as there is data. A full turn is one day.
-- The day the clocks change: the missing hour is dots; in the doubled hour the ring shows the second one. Days in another time zone keep the clock time of that place.
+**Nine clocks**, each with its own numerals, hands, ticks and shape of bar: Atelier (the usual one), Studio, Field, Roma, Deco, Diver, Pop, Disco, and Wheel: twenty-four hours without hands, turning under a mark at the top, twenty-one hours back. Numerals are outlines of real type (`tools/make_numerals.py`), only the digits a clock needs; all lengths are in hundredths of the radius (`App/Look/ClockFace.swift`, the sample's `faces.js`).
 
 ### What each touch does
 | Touch | Result |
 |---|---|
-| Drag anywhere on the ring | The ring follows the finger's angle one to one. Dragging clockwise goes back in time. |
+| Drag anywhere on the clock | The mark follows the finger's angle one to one, as an hour hand does: clockwise goes on in time. On the Wheel it is the other way round, the day itself turns. |
 | Let go while moving | It keeps turning and slows down with a 325 ms time constant, coming to rest on a 5 minute step. |
 | Past now, or past the first data | Rubber band of an hour and a half at the most, then back, also when a call or a swipe takes the finger away. Within 25 minutes of now it settles on now. |
 | Touch while it turns | It stops under the finger. |
-| Tap a bar or a band | That moment glides to the mark, and the line under the time says what it is. This is how the ring explains itself: there is no legend. |
-| Tap the gold line | The same, and the line says "Daylight" for 2 seconds. |
+| Tap a bar | That moment glides to the mark, and the fact says what it is. In the empty hour, or in the middle: back to now. |
+| Hold for half a second | **Look** opens. |
 | Tap the round window, or a button below | Next measure. The bars grow into their new shape (0.38 s spring). |
 | Now | Glides back to the last data, 0.38 s, or 0.56 s from far away. |
-| Pull the sheet up | It stops 56 below the safe area; the ring fades and shrinks to 92 %. A pull down, or a tap on the header of the sheet, closes it. |
+| Pull the sheet up | It stops 56 below the safe area; the clock fades and shrinks to 92 %. A pull down, or a tap on the header of the sheet, closes it. |
 
-Haptics: the ring clicks like a good dial, tight and strong enough to feel every step (a light tick an hour was too little). A short dry click for every bar that passes the mark, a heavier one for every hour, a dull stop on arriving at now and at the first data. Turned faster it clicks at half hours, then hours, never more than about 24 times a second: more is a buzz. It is quiet when it moves on by itself. A selection tick on changing the measure. The same clicks lead a finger along the night: every five minutes, harder where the stage changes, a stop at both ends (`Clicks`, `Clicker`).
+**Midnight and noon are no events.** Bars and nights run straight through them. Only the date in the header changes, at the moment midnight passes the mark, and it goes on for as long as there is data. The day the clocks change: the missing hour is dots; in the doubled hour the clock shows the second one. Days in another time zone keep the clock time of that place.
 
-Performance: turning must only rotate. In the mock-up the ring is 16 pieces of an hour and a half on one disc; a piece is drawn again only at the moment it is behind the round window. Do the same in SwiftUI (pieces in a `drawingGroup`, one `rotationEffect`), and set the hour names by offset only.
+Haptics: turning clicks like a good dial, tight and strong enough to feel every step (a light tick an hour was too little). A short dry click for every bar that passes the mark, a heavier one for every hour, a dull stop on arriving at now and at the first data. Turned faster it clicks at half hours, then hours, never more than about 24 times a second: more is a buzz. It is quiet when it moves on by itself. A selection tick on changing the measure. The same clicks lead a finger along the night: every five minutes, harder where the stage changes, a stop at both ends (`Clicks`, `Clicker`).
+
+Performance: all hours are drawn into one canvas for the moment shown, so nothing of another moment can be left over; bars of one strength are one stroke, some ten for the whole ring. Dial, mark and motif are drawn once and only turned or left alone. In the background nothing is read or drawn.
+
+### Look
+Held clock, or Watch > Look: a sheet of 238 over the lower part of Today, which stays usable and shows every choice at once. Three shelves, **Clocks**, **Light**, **Dark**; each a row of small pictures of a clock in its theme, the chosen one framed. A touch on Light or Dark shows Today in that theme, whatever the iPhone is set to; closing the sheet brings back what iOS says. One light and one dark theme are chosen; iOS decides which one shows. Any clock goes with any theme.
+
+### Themes
+Twenty light and twenty dark ones. A theme is a whole mood: ground, card and well, three inks, the accent, a loudest colour for hands and marks, all measures and sleep stages, two soft lights in the corners of every page, and on Today a motif drawn behind the clock (embers, sonar, fern, grooves, terrazzo and so on; two have none). `look/themes.mjs` is their only source. It lifts a colour until it can be read, checks every pair and writes `App/Look/Themes.swift`: ink 7:1, second and third ink and every coloured word 4.5:1, marks 3:1, on ground, card, raised and under both lights; heart, energy and stress stay apart. Rosé Dawn and Rosé Pine are the usual two, with the exact colours of before.
 
 ### The rest of the day
-Rows separated by hairlines, always about the day shown on the ring: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown, today also the intensity minutes so far. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and the row that opens Training (see there for what it says). While the sheet is up, the ring and the buttons behind it cannot be reached.
+Rows separated by hairlines, always about the day shown on the clock: name at the left, value at the right. **Sleep** with the night drawn small (opens Sleep), **Steps** with one bar per hour, floors and calories, up to the moment shown, today also the intensity minutes so far. Today only: **Vitals**, four measures each with a pale band for the usual range and a dot for now, and the row that opens Training (see there for what it says). While the sheet is up, the clock and the buttons behind it cannot be reached.
 
 ### VoiceOver
-- The ring is one adjustable element, "Your day". Its value reads day, time, state, measure: *"Today, Dec 22, 9:00 AM, hiking, heart 132"*. Without a reading: *"Today, Dec 22, 4:30 AM, not worn"*. Watch out of reach: *"Today, Dec 22, 4:12 PM, 2 hours ago, heart 67"*.
+- The clock is one adjustable element, "Your day". Its value reads day, time, state, measure: *"Today, Dec 22, 9:00 AM, hiking, heart 132"*. Without a reading: *"Today, Dec 22, 4:30 AM, not worn"*. Watch out of reach: *"Today, Dec 22, 4:12 PM, 2 hours ago, heart 67"*.
 - Swipe up or down: 30 minutes later or earlier. Actions: "Back to now", "Day before", "Day after".
-- The round window is a button: *"Showing heart. Show energy"*. Bars, hour names and centre are hidden from VoiceOver.
-- The value is announced when the ring rests, not while it turns.
+- The round window is a button: *"Showing heart. Show energy"*. Bars, numerals and hands are hidden from VoiceOver.
+- The value is announced when the clock rests, not while it turns.
 
 ## Sleep
 The bar says Sleep; the big title is the length of the night, under it the watch's own sleep score (with the day, when it is not today). The page follows one chosen day and answers, in this order:
@@ -299,7 +303,7 @@ One page, no segments: what you check first, then what you do now, then everythi
 3. **Find watch**, one button over the full width. It turns into **Stop** while the watch rings, for up to 30 seconds.
 4. **Sync**: Home Assistant, then Apple Health, each with the time it last got something, or "Not connected" with a gold clock. Then **History**.
 5. **Settings**: the watch's own first settings page (here Sounds, Backlight, System; Alarms, Watch face, Glances and Data screens as the watch lists them) under the names the watch gives them, then **iPhone notifications** with its choice, and **Calendar**, a switch that is off at first: the watch shows the iPhone's events. Under it stands "Not allowed" while iOS refuses. The last row, **Find iPhone**, rings the iPhone for six seconds the way the watch does, on silent too: Test, and Stop while it rings. A row shows its current value at the right, below the name when both do not fit, and follows a change at once. **Notifications** says what comes through, in the watch's words: "Calls, Texts, Apps", or "Off". No row leads to a page with nothing to set. The rows are kept from last time; without the watch they are dimmed like Find watch.
-6. Software, Add watch.
+6. Software. Then **Look** with the name of the chosen clock (opens Look over Today), Test, Add watch.
 
 A change is made at once on the phone and sent by itself. If the watch refuses or does not answer, the row goes back, and the watch's own words are shown when it sends any.
 
@@ -381,7 +385,7 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 | Choosing parts of a face | The page shows the faces only. |
 | Messages, home actions | Their rows leave; without both, so does Receive. |
 
-**The switch under the ring** takes the first three the watch knows, in the order Heart, Energy, Stress, Steps. Heart and Steps always exist, so there are never fewer than two. The round window shows the chosen one.
+**The switch under the clock** takes the first three the watch knows, in the order Heart, Energy, Stress, Steps. Heart and Steps always exist, so there are never fewer than two. The round window shows the chosen one.
 
 **With more than one watch**, Today, Activities, Home Assistant and Apple Health show whatever any of them can do. The Watch place asks only the chosen watch.
 
@@ -390,9 +394,9 @@ The app is not made for one watch. Each watch comes with a list of what it can d
 
 | Row or button | Comes from | Without it |
 |---|---|---|
-| Today: heart rate, energy, stress, steps, floors, calories | watch file; the newest value live | dots on the ring; the button or figure leaves |
-| Today: hours, daylight, sunrise, sunset | computed from date and place | no gold line, no sun words |
-| Today: Sleep; sleep stages on the ring | watch file | "Sleep, Not worn", or no row at all in the first hours |
+| Today: heart rate, energy, stress, steps, floors, calories | watch file; the newest value live | dots on the clock; the button or figure leaves |
+| Today: sunrise, sunset | computed from date and place | no sun words |
+| Today: Sleep; sleep stages on the clock | watch file | "Sleep, Not worn", or no row at all in the first hours |
 | Vitals, their value | watch file | the row leaves; with none left, Vitals leaves |
 | Vitals, the pale usual range | HRV: watch file; the others computed after three weeks | only the value |
 | Recovery on Today, Activities, Training | watch file | the card leaves; the rows name the next value of Training, or leave |
@@ -477,16 +481,16 @@ A value that does not exist is left out together with its label. No empty chart,
 | State | What is shown |
 |---|---|
 | **Before pairing** `new` | Full screen, no tab bar, no way past it. The mark, "Connect your watch", one button **Connect**. Then: "Searching", "Connecting", "Connected" with Done, Today. A cross goes back to the start. After 20 s of searching two lines of help appear (see Adding a watch). The same steps, with a cross that closes them, add another watch (see Adding a watch). |
-| **First hours** `fresh` | The ring has bars only since pairing; the rest is dots with hours and daylight, so it reads as a day that has begun. Turning back stops at the first data. The sheet shows Steps; sleep, vitals and recovery are not there until they have a value. Activities: "No activities". Apps: Store and the sources. Watch: the battery ring alone with its percentage, no days, no Battery page. |
+| **First hours** `fresh` | The clock has bars only since pairing; the rest is dots, so it reads as a day that has begun. Turning back stops at the first data. The sheet shows Steps; sleep, vitals and recovery are not there until they have a value. Activities: "No activities". Apps: Store and the sources. Watch: the battery ring alone with its percentage, no days, no Battery page. |
 | **No sleep recorded** `nosleep` | A stretch of dots while the watch was off, no sleep band. Turned there, the words say "Not worn" and the round window shows a crossed-out watch, no number. The sheet says "Sleep, Not worn"; the Sleep page adds from when to when; the seven nights leave that one empty. Vitals are left out for the day. |
-| **Watch out of reach** `away` | The ring rests on the last data: its time, and "2 hours ago" under it. A quiet crossed-out watch stands beside the date. Turned back, the button says **Latest** instead of Now. On Watch: "Not connected"; Find watch and the watch's settings rows are dimmed and answer "Watch not connected". Under 15 minutes nothing is shown. |
-| **Syncing** `syncing` | The last data stays, with "Syncing" and the small turning glyph beside the date. When the rest has arrived the ring turns itself up to now, once. If a finger is on it, or it was turned back, it stays where it is. |
+| **Watch out of reach** `away` | The clock shows now; the bars end at the last data, with dots after it, and "2 hours ago" stands under the middle. A quiet crossed-out watch stands beside the date. Turned back, the button says **Latest** instead of Now. On Watch: "Not connected"; Find watch and the watch's settings rows are dimmed and answer "Watch not connected". Under 15 minutes nothing is shown. |
+| **Syncing** `syncing` | The last data stays, with "Syncing" and the small turning glyph beside the date. When the rest has arrived its bars appear. If a finger is on the clock, or it was turned back, it stays where it is. |
 | **Home not answering** `nohome` | Today is unchanged. Only Watch and the Home Assistant page say "Not connected". |
 
 Opening the app starts a sync. Pulling down on Activities, Apps or Watch asks for one: the glyph fills with the pull, turns, and answers once with "Up to date" or "Watch not connected". Apps reads the sources as well, and says "No connection" when one does not answer. While an app is on its way to the watch, the sync follows it. One that is not done after 30 s goes on by itself, and the pull ends without an answer: "Up to date" is said only when it is true.
 
 ## Shared rules
-**Colour.** `mock/css/tokens.css` is the only source, for both themes. Heart is rose, energy and battery teal, stress peach, sun gold, the accent is for the one main button and for selection, `s0` to `s3` are awake, light, REM, deep: peach, periwinkle, lilac, blue, the same on the graph, the ring, the dots and the bars, with a stronger set for increased contrast; the depth of the line tells the stage without colour. `quiet`, `steady` and `hard` are how hard an effort was; `quiet` is also what stands beside a chosen bar. Text keeps 4.5:1 and marks 3:1 on background and card.
+**Colour.** All colours come from the two themes in use (see Themes); what follows names them for the usual two, Rosé Dawn and Rosé Pine. Heart is rose, energy and battery teal, stress peach, sun gold, the accent is for the one main button and for selection, `s0` to `s3` are awake, light, REM, deep: peach, periwinkle, lilac, blue, the same on the graph, the ring, the dots and the bars, with a stronger set for increased contrast; the depth of the line tells the stage without colour. `quiet`, `steady` and `hard` are how hard an effort was; `quiet` is also what stands beside a chosen bar. Text keeps 4.5:1 and marks 3:1 on background and card.
 
 **Type.** SF for all interface text (Inter stands in on the web), Manrope for titles and big figures, tabular digits.
 | Use | Size and weight |
@@ -499,7 +503,7 @@ Opening the app starts a sync. Pulling down on Activities, Apps or Watch asks fo
 | Button | 17 semibold |
 | Tab name, hour name | 11 to 12 |
 
-Everything grows with Dynamic Type. Above about 1.4x, rows put their value on a line of its own, and the ring shows every second hour name. Titles stop growing at 1.35x, the ring's centre and hour names at about 1.1x, because they would touch: give the ring a large content viewer. Changing figures sit in fixed frames, so nothing jumps.
+Everything grows with Dynamic Type. Above about 1.4x, rows put their value on a line of its own. Titles stop growing at 1.35x, the figures in the clock's middle at 1.1x, because they would touch: give the clock a large content viewer. Changing figures sit in fixed frames, so nothing jumps.
 
 **Space.** Steps of 4, 8, 12, 16, 20, 24, 32. Page edge and card inset 16 to 18, between cards 12, above a section title 30. Radii: sheet 36, Today's pull-up 32, card 24, tile 20, control 14, buttons fully round. Rows at least 60 high, buttons 50, nothing to touch under 44.
 
@@ -512,9 +516,9 @@ Everything grows with Dynamic Type. Above about 1.4x, rows put their value on a 
 | Small control, page, sheet | critically damped springs, response 0.26, 0.38, 0.42 s |
 | Changing place in the tab bar | cross-fade 120 ms, the lens glides 0.30 s |
 | Swipe back | from anywhere that does not itself move sideways; done past 42 % of the width or with speed |
-| Reduce Motion | cross-fades only, 100 ms; the ring jumps instead of gliding |
+| Reduce Motion | cross-fades only, 100 ms; the clock jumps instead of gliding |
 
-Nothing moves at rest. A frame must fit 120 Hz.
+Nothing moves at rest but the second hand. A frame must fit 120 Hz.
 
 ## Words
 Titles, names, values, units and buttons. Nothing explains, greets, praises or advises. A line of help stands only where a person would be stuck (which button to hold while connecting) or would lose something (before deleting), and stays under eight words. No second line under a row unless it is a value. Words are the ones the iPhone's own apps use. What only a screen reader needs is spoken, not shown.
@@ -523,7 +527,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 |---|---|
 | Places | Today, Activities, Apps, Watch |
 | Today | Now, Latest; Heart, Energy, Stress, Steps; bpm; Sleep, Steps, floors, cal, Vitals, Readiness or Recovery, intensity min |
-| Under the time | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Daylight, Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
+| On the clock | Hiking, Running, Walking, Strength; Awake, REM sleep, Light sleep, Deep sleep; Sunrise, Sunset; Not worn, 2 hours ago, Syncing |
+| Look | Clocks, Light, Dark; the names of clocks and themes |
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86, Score; Deep, REM, Light, Awake, usual; Nap; Last 7 nights, Dec 1 to Dec 7; Sleep need, Sleep debt, Need tonight, Usual need, With naps; Duration, Restlessness, Recovery, Quality; Through the night, Heart rate, Breathing, Blood oxygen, Stress, Energy, Lowest, Awakenings, Restless moments, Skin temperature; HRV, Balanced, Unbalanced, Low, Poor, 7-day average; Regularity, Bedtime, Wake-up |
 | Activities | Trails, Recovery, Records, Routes, Workouts, Earlier, All activities, No activities |
@@ -566,7 +571,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Tab bar | system `TabView`, four or three tabs, badge on Apps |
 | Pages | `NavigationStack`, large titles; an activity opens with a zoom transition from its ring |
 | Watch face | `Image` without interpolation from `FacePainter`; lazy grid, zoom transition to one face; the values in a system sheet at half height that lets touches through to the picture |
-| Ring | own view as described; one observable time value that Today's parts read |
+| Clock | own view as described; one observable time value that Today's parts read |
+| Themes | `Look`: every colour asks it, so whatever shows one is drawn again when the theme changes; `Ground` is what every page lies on |
 | Activity ring | the same drawing code; the touch area is the outer ring only |
 | The rest of the day | own sheet over Today with two stops; a system sheet would cover the tab bar |
 | Map | MapKit with own route line; the mock-up's relief shows the wanted calm, not a source |
@@ -578,7 +584,7 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Buttons outside | `ControlWidget` with App Intents that run in the app |
 | On its way | ActivityKit, updated by the app |
 | New event | EventKitUI's own page: it needs no permission |
-| Haptics | `Clicker` (Core Haptics) for the ring, the night, the heights of a way and the time to go, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
+| Haptics | `Clicker` (Core Haptics) for the clock, the night, the heights of a way and the time to go, with the strengths in `Clicks`; `.sensoryFeedback` for a changed measure and for an app that is on the watch |
 
 ## Icon
 `icon/`: a disc with a round bite holding a small lit disc: the ring and its round window, and a planet with its moon. Flat layers for Icon Composer (`background`, `background-dark`, `layer-*`) and three 1024 pictures. iOS adds shape, edge light and shadow. Inside the app the mark appears only on the connecting pages and as the small sync glyph. `node icon/render.mjs` draws the pictures again.

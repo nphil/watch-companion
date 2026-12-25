@@ -1,7 +1,7 @@
 import Observation
 import ScreenData
 
-/// What Today shows. It reads again when data came, and further back when the ring is turned there.
+/// What Today shows. It reads again when data came, and further back when the clock is turned there.
 @MainActor
 @Observable
 final class TodayModel {
@@ -24,6 +24,8 @@ final class TodayModel {
     func load(_ book: Book) async {
         let edition = book.edition, today = book.today, now = book.now
         guard edition != self.edition, !isReading else { return }
+        // A clock tells the time before anything is read.
+        if time.told == 0 { time.set(now...now, jumps: true) }
         isReading = true
         let old = edition.isSample == self.edition?.isSample ? ring : Ring()
         let around = old.range == nil || time.isLive ? nil : time.told
@@ -36,8 +38,6 @@ final class TodayModel {
             vitals = found.1
             training = found.2
         }
-        // Before the first data the ring is empty and stands at this minute.
-        if ring.range == nil { time.set(book.now...book.now, jumps: true) }
         self.edition = edition
         isRead = true
         if book.edition != edition { await load(book) }

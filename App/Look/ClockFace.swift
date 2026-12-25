@@ -77,8 +77,8 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
         fine.opacity = 0.34
         let leaf = Path(ellipseIn: CGRect(x: -9, y: -38, width: 18, height: 38))
         for i in 0..<24 {
-            fine.stroke(leaf.applying(CGAffineTransform(rotationAngle: Double(i) / 24 * 2 * .pi)), with: .color(theme.color(.accent)),
-                        lineWidth: 0.4)
+            let turned = leaf.applying(CGAffineTransform(rotationAngle: Double(i) / 24 * 2 * .pi))
+            fine.stroke(turned, with: .color(theme.color(.accent)), lineWidth: 0.4)
         }
         context.stroke(Self.circle(40), with: .color(theme.color(.accent)), lineWidth: 0.4)
     }
@@ -88,7 +88,8 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
         for r in [74.0, 72] { context.stroke(Self.circle(r), with: .color(accent), lineWidth: 0.6) }
         for i in 0..<60 {
             let k = abs((Double(i) + 7.5).truncatingRemainder(dividingBy: 15) - 7.5)
-            context.stroke(Self.spoke(Double(i) / 60, 14 + k * 1.2, 37 - k * 1.6), with: .color(accent.opacity(0.55)), lineWidth: 0.5)
+            let ray = Self.spoke(Double(i) / 60, 14 + k * 1.2, 37 - k * 1.6)
+            context.stroke(ray, with: .color(accent.opacity(0.55)), lineWidth: 0.5)
         }
         for i in 0..<12 where i % 3 != 0 {
             for (off, r) in [(-0.0083, 63.0), (0, 56), (0.0083, 63)] {
@@ -137,11 +138,13 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
 
     /// What shines in the dark.
     private func lume(_ theme: Theme) -> Color {
-        theme.isDark ? Color.white.mix(with: theme.color(.energy), by: 0.42) : theme.color(.accent).mix(with: theme.color(.energy), by: 0.12)
+        theme.isDark ? Color.white.mix(with: theme.color(.energy), by: 0.42)
+            : theme.color(.accent).mix(with: theme.color(.energy), by: 0.12)
     }
 
     private func plate(_ context: GraphicsContext, _ theme: Theme) {
-        let panel = theme.color(.panel), bright = theme.isDark ? panel.mix(with: theme.color(.ink), by: 0.045) : panel.mix(with: .white, by: 0.5)
+        let panel = theme.color(.panel)
+        let bright = theme.isDark ? panel.mix(with: theme.color(.ink), by: 0.045) : panel.mix(with: .white, by: 0.5)
         context.fill(Self.circle(76), with: .radialGradient(Gradient(colors: [bright, panel]), center: CGPoint(x: -26, y: -34),
                                                            startRadius: 6, endRadius: 95))
     }
@@ -153,7 +156,8 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
         context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: self == .field ? .butt : .round))
     }
 
-    private func numerals(_ context: GraphicsContext, _ size: Double, _ radius: Double, isUpright: Bool = true, color: (Int) -> Color) {
+    private func numerals(_ context: GraphicsContext, _ size: Double, _ radius: Double, isUpright: Bool = true,
+                          color: (Int) -> Color) {
         for (hour, path) in Numerals.of(self) {
             let place = Self.at(Double(hour) / 12, radius)
             var move = CGAffineTransform(translationX: place.x, y: place.y)
@@ -178,7 +182,9 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
     func hands(_ theme: Theme) -> Hands? {
         let ink = theme.color(.ink), spark = theme.color(.spark)
         func parts(_ list: (Path, Color)...) -> [Part] { list.enumerated().map { Part(id: $0, path: $1.0, color: $1.1) } }
-        func hub(_ r: Double, _ color: Color, _ inner: Double, _ dot: Color) -> [Part] { parts((Self.circle(r), color), (Self.circle(inner), dot)) }
+        func hub(_ r: Double, _ color: Color, _ inner: Double, _ dot: Color) -> [Part] {
+            parts((Self.circle(r), color), (Self.circle(inner), dot))
+        }
         switch self {
         case .wheel: return nil
         case .atelier:
@@ -196,7 +202,7 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
                          second: parts((rod(0.6, 66, 17), spark), (Self.circle(2.6, CGPoint(x: 0, y: 13)), spark)),
                          hub: hub(3.2, ink, 1.1, theme.color(.ground)))
         case .deco:
-            let diamond = { (r: Double) in Path { $0.addLines([CGPoint(x: 0, y: -r), CGPoint(x: r, y: 0), CGPoint(x: 0, y: r), CGPoint(x: -r, y: 0)]) } }
+            let diamond = { (r: Double) in polygon([(0, -r), (r, 0), (0, r), (-r, 0)]) }
             return Hands(hour: parts((kite(41, 5.2, 0.5), ink)), minute: parts((kite(66, 4.2, 0.4), ink)),
                          second: parts((rod(0.7, 66, 14), spark)), hub: parts((diamond(5), ink), (diamond(2), spark)))
         case .diver:
@@ -210,16 +216,19 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
                 hub: hub(5, ink, 1.7, spark))
         case .pop:
             return Hands(hour: parts((rod(11, 35, 5), ink)), minute: parts((rod(7.6, 58, 4), ink)),
-                         second: parts((Self.circle(3.4, CGPoint(x: 0, y: -70)), spark)), hub: hub(7.6, spark, 2.8, theme.color(.ground)))
+                         second: parts((Self.circle(3.4, CGPoint(x: 0, y: -70)), spark)),
+                         hub: hub(7.6, spark, 2.8, theme.color(.ground)))
         case .disco:
             func trio(_ long: Double, _ apart: Double) -> [Part] {
                 [-apart, 0, apart].enumerated().map { i, x in
-                    Part(id: i, path: Path { $0.addLines([CGPoint(x: x, y: 6), CGPoint(x: x, y: -long + abs(x) * 1.3)]) }, color: ink, width: 1.15)
+                    let line = Path { $0.addLines([CGPoint(x: x, y: 6), CGPoint(x: x, y: -long + abs(x) * 1.3)]) }
+                    return Part(id: i, path: line, color: ink, width: 1.15)
                 }
             }
             return Hands(hour: trio(38, 3.1), minute: trio(63, 2.3), second: parts((rod(0.9, 65, 13), spark)),
                          hub: [Part(id: 0, path: Self.circle(5.6), color: theme.color(.ground)),
-                               Part(id: 1, path: Self.circle(5), color: ink, width: 1.1), Part(id: 2, path: Self.circle(2), color: spark)])
+                               Part(id: 1, path: Self.circle(5), color: ink, width: 1.1),
+                               Part(id: 2, path: Self.circle(2), color: spark)])
         }
     }
 
@@ -230,7 +239,8 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
     /// With a slit in it, which even-odd filling leaves open.
     private func sword(_ long: Double, _ w: Double) -> Path {
         polygon([(0, -long), (w, -long * 0.8), (w * 0.62, 7), (-w * 0.62, 7), (-w, -long * 0.8)],
-                [(0, -long * 0.86), (-w * 0.42, -long * 0.77), (-w * 0.3, -long * 0.3), (w * 0.3, -long * 0.3), (w * 0.42, -long * 0.77)])
+                [(0, -long * 0.86), (-w * 0.42, -long * 0.77), (-w * 0.3, -long * 0.3), (w * 0.3, -long * 0.3),
+                 (w * 0.42, -long * 0.77)])
     }
 
     private func kite(_ long: Double, _ w: Double, _ waist: Double) -> Path {
@@ -270,7 +280,9 @@ enum ClockFace: String, CaseIterable, Identifiable, Sendable {
 
     /// `turns`: the share of a full turn, clockwise from the top.
     static func at(_ turns: Double, _ r: Double) -> CGPoint { CGPoint(x: sin(turns * 2 * .pi) * r, y: -cos(turns * 2 * .pi) * r) }
-    static func spoke(_ turns: Double, _ from: Double, _ to: Double) -> Path { Path { $0.addLines([at(turns, from), at(turns, to)]) } }
+    static func spoke(_ turns: Double, _ from: Double, _ to: Double) -> Path {
+        Path { $0.addLines([at(turns, from), at(turns, to)]) }
+    }
     static func circle(_ r: Double, _ middle: CGPoint = .zero) -> Path {
         Path(ellipseIn: CGRect(x: middle.x - r, y: middle.y - r, width: r * 2, height: r * 2))
     }
@@ -297,7 +309,9 @@ extension Path {
     fileprivate init(outline: String) {
         self.init()
         var letter: Character = "Z", numbers: [Double] = [], word = "", at = CGPoint.zero
-        func points() -> [CGPoint] { stride(from: 0, to: numbers.count - 1, by: 2).map { CGPoint(x: numbers[$0], y: numbers[$0 + 1]) } }
+        func points() -> [CGPoint] {
+            stride(from: 0, to: numbers.count - 1, by: 2).map { CGPoint(x: numbers[$0], y: numbers[$0 + 1]) }
+        }
         func end(of path: inout Path) {
             if let number = Double(word) { numbers.append(number) }
             word = ""
@@ -306,7 +320,10 @@ extension Path {
             case "L": points().forEach { path.addLine(to: $0) }
             case "H": numbers.forEach { path.addLine(to: CGPoint(x: $0, y: at.y)) }
             case "V": numbers.forEach { path.addLine(to: CGPoint(x: at.x, y: $0)) }
-            case "Q": for i in stride(from: 0, to: points().count - 1, by: 2) { path.addQuadCurve(to: points()[i + 1], control: points()[i]) }
+            case "Q":
+                for i in stride(from: 0, to: points().count - 1, by: 2) {
+                    path.addQuadCurve(to: points()[i + 1], control: points()[i])
+                }
             case "C":
                 for i in stride(from: 0, to: points().count - 2, by: 3) {
                     path.addCurve(to: points()[i + 2], control1: points()[i], control2: points()[i + 1])

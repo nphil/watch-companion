@@ -11,8 +11,10 @@ struct AppMain: App {
             RootView(book: .shared, link: .shared, home: .shared)
                 .asksBeforePairing(.shared)
         }
+        .onChange(of: scenePhase, initial: true) { Book.shared.isInFront = $1 != .background }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                Look.shared.reload()
                 LinkModel.shared.wake()
                 LinkModel.shared.trial.opened()
                 HomeModel.shared.send(.front)
