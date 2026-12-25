@@ -28,7 +28,7 @@ struct TrailPage: View {
                     Button(action: showWay) { Row("car", "Directions", away, isLink: true) }.buttonStyle(PressStyle())
                 }
                 .padding(.top, 18)
-                TrailCredits()
+                TrailCredits(isWhole: true)
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }

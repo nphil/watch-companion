@@ -328,10 +328,12 @@ extension Trail {
     }
 }
 
-/// Whose data it is: their licences ask for it.
+/// Whose data it is: their licences ask for it. That of the heights is a long list, which stands with one trail.
 struct TrailCredits: View {
+    var isWhole = false
+
     var body: some View {
-        Text("© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap").font(.footnote).foregroundStyle(Color.ink3)
+        Text(TrailFinder.credits.prefix(isWhole ? .max : 2).joined(separator: "\n")).font(.footnote).foregroundStyle(Color.ink3)
             .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 20)
     }
 }

@@ -6,6 +6,7 @@ import Foundation
 import Observation
 import Outland
 import ScreenData
+import Trails
 import UIKit
 import WatchLink
 import WatchStore
@@ -101,7 +102,8 @@ final class LinkModel {
             journal.note($0, $1)
         }
         mapRoutes = MapRoutes(apps: apps, library: routes)
-        trails = TrailsModel(source: SampleTrails(), spot: PhoneSpot.read) { journal.note($0, $1) }  // ENGINE
+        let trailTiles = URL.cachesDirectory.appending(path: "trails", directoryHint: .isDirectory)
+        trails = TrailsModel(source: TrailFinder(keeping: trailTiles), spot: PhoneSpot.read) { journal.note($0, $1) }
         workouts = ShelfModel(shelf: Shelf(folder: kept("workouts")), link: radio, files: kind.workouts) {
             journal.note($0, $1)
         }
