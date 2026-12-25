@@ -37,6 +37,10 @@ public struct TrendMark: Equatable, Sendable {
     /// How far from the usual chance alone brings it.
     public var reach: Double?
 
+    public init(value: Double, lowest: Double? = nil, change: Double? = nil, reach: Double? = nil) {
+        (self.value, self.lowest, self.change, self.reach) = (value, lowest, change, reach)
+    }
+
     /// The change in steps of that: beyond 1 it is real.
     public var place: Double? { if let change, let reach { change / reach } else { nil } }
     public var isReal: Bool { abs(place ?? 0) > 1 }
@@ -161,7 +165,9 @@ public struct TrendCourse: Sendable, Identifiable {
             let recent = values[month.days.lowerBound - first...month.days.upperBound - first].filter { !$0.isNaN }
             guard before.count >= 28, !recent.isEmpty else { return mark }
             let change = Change(recent: recent, before: before, floor: measure.floor)
-            (mark.change, mark.reach) = (value - change.usual, change.reach)
+            // A month cuts through weeks: up to a usual week more or less falls into it by the calendar alone.
+            let cut = measure.isActivity ? change.usual * 7 / Double(month.days.count) : 0
+            (mark.change, mark.reach) = (value - change.usual, max(change.reach, cut))
             return mark
         }
     }
