@@ -109,11 +109,18 @@ One soft line, the deeper the sleep the lower: 140 high on Sleep, 64 in the row 
 ## Activities
 It stays in the ring family. The reason: an activity is part of the day's ring, so opening it should feel like stepping into that ring; the round map leaves the whole route visible, where a wide map would crop it; and one gesture works on both pages.
 
-1. Title, and at its right **Trails**, which opens the trail finder.
+1. Title, and at its right **Trails**, which opens the trail finder. Beside it, once some activity has a line, a round button with a map: everywhere walked (see The map of everywhere).
 2. **The week**: seven circles, today at the right, sized by how hard the activity was; a rest day is a dot. Tap one to show it below.
 3. **The chosen activity** as a ring, with name, day, distance and time. Tap opens it.
 4. A card with the row **Recovery, 34 h**, which opens Training, and the rows **Routes** and **Workouts** with how many there are. Without activities these two rows stand above "No activities".
 5. **Earlier**: plain rows, newest first. A day with two activities shows the harder one in the ring and the other one here.
+
+### The map of everywhere
+Opens over everything, like the trail finder. Apple's quiet map with the lines of all activities in one quiet colour of the accent family, no colours for sports. Every year adds its own lines, so a way walked in many years grows stronger; where somebody went a third time or more the line is stronger still and wider. It opens where most of the lines are; a button shows all. At the top: the cross, and as one, show all and the globe.
+
+**Time** is a slim strip at the bottom over all years, a bar for the time spent each month. A finger moving along it shows the map as it was walked until that month, with the month above the finger's strip; it clicks at months, harder at years. Lifting it brings everything back. A tap on a year, or two fingers spread on it, leaves that year alone; the same tap, fingers together, or a tap on the map beside all lines brings all back. VoiceOver: adjustable, "Time", with the actions "Only this year" and "All years".
+
+**A touch on a line** (within 22) marks it, the others step back, and a card stands above the strip: name, day, distance, time. Several along the same way: "3 times" and each, newest first. A tap on one opens the activity; back returns to the map as it was.
 
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
@@ -155,14 +162,17 @@ Finding a trail near here or anywhere, and taking it along on the watch. It open
 
 **The panel** is a system sheet with three stops: the field alone (84), half the screen, all of it. The map works under the first two. It is ground at 86 % over blur, not plain glass: that took the colour of whatever map lies under it, and the words lost their contrast.
 - **Search a place** at its top: typing pulls it up and lists places as Apple's maps know them, those in sight first. Choosing one moves the map there and searches.
-- **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name). The map shows what the list shows.
-- **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, all of them **the way people walk it**: a loop once, anything else to its end and back to the car, as every guide counts it; one way what is over 16 km (10 mi) long. A small sign before the length says which: a turning arrow, two arrows, one. Then how far away it is, behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A bookmark marks one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
+- **Chips** only for what makes a difference here: **Length** (under 3, 3 to 6, 6 to 12, over 12 mi; 5, 10 and 20 km), **Loops**, **Dirt roads** (off at first: they are roads with a name), **Not walked** (only when some were walked and some not). The map shows what the list shows.
+- **The rows**, the nearest first: the line's small picture, name, length, climb and how hard it is, all of them **the way people walk it**: a loop once, anything else to its end and back to the car, as every guide counts it; one way what is over 16 km (10 mi) long. A small sign before the length says which: a turning arrow, two arrows, one. Then how far away it is, behind the small arrow iOS uses for "from here". Climb and grade follow when the row is on screen, without moving anything. A check mark marks one that was walked (at least 80 % of it lies on the lines of activities), a bookmark one that is saved. Names on less than half a mile of path are left out. A trail that goes on beyond the land searched says "51.6+ mi".
 - The list appears when the search is done; the lines on the map appear one by one. While it runs a list that sorts itself would move away under the finger.
 - "No trails here", "No results" (the chips leave none), "No connection", "No location" or "No answer" with Try again, "Location not allowed" with Settings.
+
+A walked trail's line on the map is the quiet tone of the same family instead of the accent. Which ones were walked is found after the search, and the list never waits for it.
 
 **A trail** opens in the panel, at half height, and the map goes to it: its line 5 wide in the route's colour with a dot where it begins, the others back to 40 %. Back returns to the land that was in sight.
 - The bar: Back, the name, under it "Moderate, one way" (or loop, or there and back); a bookmark that saves it to Routes and takes it out again; the menu with **Reverse** and **Share**, a GPX file for other apps.
 - **Distance, Climb, Time**, the way people walk it, as in the list. A trail that can be reached by car at both ends begins at the lower one. Then the heights. Then the one button, **Send to watch**, which also saves it and from then on is the route's own button with its maps.
+- **Walked** and the last day, which opens that activity; with 25 to 80 % of it walked, **Walked** and the share ("62%"). Nothing below that.
 - **There and back**, a switch that is on at first (see the rows) and changes figures, heights and what is saved; not on a loop. **Directions** opens Apple's maps to where it begins. Then the weather (see When to go).
 - How hard it is comes from length and climb alone, by the rule of the U.S. National Park Service: Easy, Moderate, Hard, Very hard, in the four colours of effort.
 
@@ -431,7 +441,8 @@ Titles, names, values, units and buttons. Nothing explains, greets, praises or a
 | Vitals | Resting heart rate, Lowest heart rate, HRV, Breathing (breaths/min), Blood oxygen |
 | Sleep | Score 86; Deep, REM, Light, Awake, usual; Last 7 nights |
 | Activities | Trails, Recovery, Routes, Workouts, Earlier, No activities |
-| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
+| Map of everywhere | Close, Show all, Satellite, Map, Time, All years, Only this year, 3 times; Map of activities |
+| Trails | Search a place, Cancel, Search here, Zoom in, Locating, Searching, Stop, Near me, Draw route, Satellite, Map, Close; Length, Any length, Under 3 mi, 3 to 6 mi, Over 12 mi, Loops, Dirt roads, Not walked, Walked; Easy, Moderate, Hard, Very hard; No trails here, No results, No location, No connection, No answer, Location not allowed, Settings, Try again |
 | One trail | Moderate, one way (loop, there and back); Distance, Climb, Elevation, Time; Send to watch, Preparing, and a route's words; There and back, Directions, Sunset, Save, Saved, Reverse, Share, Map data, Done |
 | Drawing a route | New route, Tap the start, Tap the next place; Loop, There and back, Reverse; Undo, Save, Saved, Share, Clear; No other way back, Too far, tap in between, No connection, No answer; the words of one trail |
 | When to go | When to go; Today and the short days; 10:30 AM to 1:04 PM, 42° to 47°, 19%, 7 mph, before sunset, after sunset; Until Wed 10:00 AM, Done and the weather service's own warnings; Add to Calendar; National Weather Service |
