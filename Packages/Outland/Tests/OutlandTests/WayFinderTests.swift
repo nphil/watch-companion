@@ -14,9 +14,6 @@ import WatchLink
         return (TrailFinder(keeping: folder, over: web), folder)
     }
 
-    /// Both layers of the tiles show a trail.
-    private func trail(_ line: [Spot]) -> [MadeUpWay] { [way("path", line), path("Some Trail", line)] }
-
     private func leg(_ ways: [MadeUpWay], _ from: Spot, _ to: Spot, walked: [[Spot]] = []) async throws -> Leg {
         let (finder, folder) = finder(country(ways)), (start, end) = (place(from.0, from.1), place(to.0, to.1))
         defer { try? FileManager.default.removeItem(at: folder) }
