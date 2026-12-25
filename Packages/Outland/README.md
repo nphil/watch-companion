@@ -96,8 +96,8 @@ for try await loops in finder.loops(near: place, metres: 5000...10_000) { … } 
   no more than twice as long.
 - **Ends:** a trail is followed beyond the land searched, up to 60 km; longer ones stay `isOpenEnded`.
 - **Walked:** `walked(tracks, among: trails)` gives the share of each trail (by id) that lies within about 25 m of the lines of
-  activities; there and back or a hundred times counts once. From `Walked.whole` (0.8) a trail counts as walked, from
-  `Walked.partly` (0.25) as partly. A thousand tracks against 400 trails take about 0.2 s.
+  activities; there and back or a hundred times counts once. From `WalkedShare.whole` (0.8) a trail counts as walked, from
+  `WalkedShare.partly` (0.25) as partly. A thousand tracks against 400 trails take about 0.2 s.
 - **Direction:** from the end where a car park or a road is nearest, else from the west. A ring begins there, too.
   `canStartAtEnd` says that the other end would do as well: the app then starts at the lower one.
 - **Climb:** heights every 15 m from the terrain tiles, steps below 3 m left out. Against the 10 m model of the U.S. Geological Survey

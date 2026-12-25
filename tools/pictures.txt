@@ -60,6 +60,7 @@ trails-low -sample normal -page trailslow wait=25
 trails-searching -sample normal -page trailsearching wait=25
 trails-off -sample normal -page trailsoff wait=25
 trails-refused -sample normal -page trailsrefused wait=25
+trails-loops -sample normal -page trailsloops wait=25
 trail-dark -sample normal -page trail wait=25
 trail-light -sample normal -page trail look=light wait=25
 trail-held -sample normal -page trailheld.40 wait=25

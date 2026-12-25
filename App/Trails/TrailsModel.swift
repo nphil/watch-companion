@@ -28,7 +28,15 @@ final class TrailsModel {
     /// What was found, and of that what the filter leaves. The map shows them while the search goes on.
     private(set) var list = TrailList()
     private(set) var rows: [TrailList.Row] = []
-    var filter = TrailFilter() { didSet { filterRows() } }
+    var filter = TrailFilter() {
+        didSet {
+            filterRows()
+            if filter.onlyLoops != oldValue.onlyLoops || filter.length != oldValue.length { findRounds() }
+        }
+    }
+    /// Round trips over several trails, looked for once someone wants loops only.
+    private(set) var rounds: [TrailList.Row] = []
+    private(set) var isFindingRounds = false
     var onlyUnwalked = false { didSet { filterRows() } }
     /// The share of each trail found that activities went along, 0 to 1; one none came near is left out.
     private(set) var walkedShares: [String: Double] = [:]
@@ -53,7 +61,8 @@ final class TrailsModel {
     /// The place that was looked for by its name, while the land around it is the one searched.
     private(set) var place: String?
 
-    @ObservationIgnored private let source: any TrailSource
+    @ObservationIgnored private let source: any TrailSource & LoopSource
+    @ObservationIgnored private var finding: Task<Void, Never>?
     @ObservationIgnored private let spot: MapAround.Place
     /// Never a name or a place.
     @ObservationIgnored private let note: (String, LogLevel) -> Void
@@ -67,7 +76,7 @@ final class TrailsModel {
     /// The page opens with what it showed last, unless that was longer ago.
     private static let lasts = 1800.0
 
-    init(source: any TrailSource & WaySource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
+    init(source: any TrailSource & WaySource & LoopSource, spot: @escaping MapAround.Place, note: @escaping (String, LogLevel) -> Void) {
         (self.source, self.spot, self.note) = (source, spot, note)
         drawing = RouteDrawing(source: source, note: note)
         drawing.trails = { [weak self] in self?.list.rows.map(\.trail) ?? [] }
@@ -162,6 +171,52 @@ final class TrailsModel {
         profiles[trail].map { trail.usualWalk($0).profile($0) }
     }
 
+    // MARK: Round trips
+
+    /// Around the person, else around the middle of the land searched, and where the nearest trails farther away begin: a
+    /// round trip is looked for within 5 km of a place.
+    private func findRounds() {
+        finding?.cancel()
+        (finding, isFindingRounds, rounds) = (nil, false, [])
+        guard filter.onlyLoops, phase == .done, let searched else { return }
+        isFindingRounds = true
+        let origin = person.flatMap { searched.contains($0) ? $0 : nil } ?? searched.middle, known = list
+        // Longer than a day's walk the finder does not go, and round the block is no trip.
+        let wanted = (filter.length ?? 3000..<20_000).clamped(to: 1500..<25_000)
+        finding = Task {
+            var found: [Trail] = []
+            for place in Self.places(from: origin, known) where !wanted.isEmpty {
+                var here: [Trail] = []
+                do {
+                    for try await loops in source.loops(near: place, metres: wanted.lowerBound...wanted.upperBound) {
+                        here = loops.filter { !known.has($0) }.map { $0.trail(called: "Loop") }
+                        show(found + here)
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    note("Loops: \(AroundFailure(error).reason)", .problem)
+                }
+                guard !Task.isCancelled else { return }
+                found += here.filter { new in !found.contains { $0.id == new.id } }
+            }
+            show(found)
+            isFindingRounds = false
+        }
+
+        func show(_ trails: [Trail]) {
+            guard !Task.isCancelled else { return }
+            rounds = TrailList(trails, near: searched, person: person).rows
+        }
+    }
+
+    private static func places(from origin: MapPlace, _ list: TrailList) -> [MapPlace] {
+        var places = [origin]
+        for row in list.rows where places.count < 3 && !places.contains(where: { [$0].distance(from: row.trail.start) < 7000 }) {
+            places.append(row.trail.start)
+        }
+        return places
+    }
+
     // MARK: Walked
 
     /// Once a search is done: off the main thread, so that the list never waits for it.
@@ -169,7 +224,7 @@ final class TrailsModel {
         let run = run, shares = await Self.shares(walks, among: list.rows.map(\.trail))
         guard run == self.run else { return }
         (self.walks, walkedShares) = (walks, shares)
-        walkedTrails = Set(shares.filter { $0.value >= Walked.whole }.keys)
+        walkedTrails = Set(shares.filter { $0.value >= WalkedShare.whole }.keys)
         filterRows()
     }
 
@@ -193,7 +248,7 @@ final class TrailsModel {
         var some: ActivityRow?
         for walk in walks.reversed() {
             guard let share = walked([walk.line.map(\.onMap)], among: [trail])[trail.id] else { continue }
-            if share >= Walked.partly { return walk.row }
+            if share >= WalkedShare.partly { return walk.row }
             some = some ?? walk.row
         }
         return some
@@ -224,6 +279,8 @@ final class TrailsModel {
     }
 
     private func end() {
+        finding?.cancel()
+        (rounds, isFindingRounds) = ([], false)
         run += 1
         task?.cancel()
         task = nil
@@ -241,6 +298,7 @@ final class TrailsModel {
         }
         try Task.checkCancellation()
         (phase, foundAt) = (.done, .now)
+        findRounds()
         let took = began.duration(to: .now).components
         note("Trails: \(list.rows.count) found in \(took.seconds) s", .normal)
     }
@@ -248,6 +306,13 @@ final class TrailsModel {
     private func show(_ trails: [Trail]) {
         list = TrailList(trails, near: searched, person: person)
         filterRows()
+    }
+}
+
+extension TrailList {
+    /// A round trip over one trail that is a loop by itself is that trail.
+    fileprivate func has(_ loop: Loop) -> Bool {
+        loop.trails.count == 1 && rows.contains { $0.trail.isLoop && $0.trail.name == loop.trails[0] }
     }
 }
 

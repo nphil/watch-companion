@@ -4,7 +4,7 @@ import Trails
 import WatchLink
 
 /// Made-up trails, for looking around and for pictures: the same ones wherever someone looks.
-struct SampleTrails: TrailSource, WaySource {
+struct SampleTrails: TrailSource, WaySource, LoopSource {
     /// Where the made-up iPhone is: at the made-up hike.
     static let place = MapPlace(latitude: 38.575, longitude: -78.31)
 
@@ -75,6 +75,23 @@ struct SampleTrails: TrailSource, WaySource {
             return Route.Point(latitude: latitude, longitude: longitude, height: Self.height(latitude, longitude))
         }
         return Route(name: trail.name, sport: .hiking, points: points)
+    }
+
+    private static let rounds: [(names: [String], plan: Plan)] = [
+        (["Lookout Trail", "Old Mill Path"], Plan(name: "", east: -1500, north: -900, course: 300, metres: 6800, isLoop: true)),
+        (["Juniper Canyon Trail", "Ridge Trail"], Plan(name: "", east: 2100, north: 1300, course: 20, metres: 9700, isLoop: true)),
+        (["Fern Hollow Trail", "Meadow Loop"], Plan(name: "", east: -5600, north: 2100, course: 150, metres: 12_600, isLoop: true)),
+    ]
+
+    func loops(near place: MapPlace, metres: ClosedRange<Double>) -> AsyncThrowingStream<[Loop], any Error> {
+        AsyncThrowingStream { continuation in
+            let land = TrailRegion(around: Self.place)
+            let all = Self.rounds.enumerated().map { i, round in
+                Loop(id: "sample-\(i)", line: Self.trail(round.plan, seed: i + 20, in: land).line, trails: round.names)
+            }
+            continuation.yield(all.filter { metres.contains($0.metres) })
+            continuation.finish()
+        }
     }
 
     // MARK: Drawing

@@ -2,7 +2,7 @@ import Foundation
 import Outland
 
 /// From this share on a trail counts as walked, and from the other as partly.
-public enum Walked {
+public enum WalkedShare {
     public static let whole = 0.8, partly = 0.25
     /// A trail's place counts when a track passes this near, in metres: tracks are thinned lines with up to 8 m error.
     static let reach = 25.0
@@ -20,9 +20,9 @@ public func walked(_ tracks: [[MapPlace]], among trails: [Trail]) -> [String: Do
     }
     // Flat around the middle of the land searched: its sides are tens of kilometres at most.
     let up = 111_195.0, across = up * cos(land.middle.latitude * .pi / 180)
-    let margin = Walked.reach / up
+    let margin = WalkedShare.reach / up
     let south = land.south - margin, north = land.north + margin
-    let west = land.west - Walked.reach / across, east = land.east + Walked.reach / across
+    let west = land.west - WalkedShare.reach / across, east = land.east + WalkedShare.reach / across
     func flat(_ place: MapPlace) -> SIMD2<Double> { SIMD2((place.longitude - west) * across, (place.latitude - south) * up) }
 
     var trodden = Trodden()
@@ -36,7 +36,7 @@ public func walked(_ tracks: [[MapPlace]], among trails: [Trail]) -> [String: Do
                   max(from.longitude, place.longitude) >= west, min(from.longitude, place.longitude) <= east else { continue }
             let start = flat(from), way = flat(place) - start
             // Marks half the reach apart leave no notches to speak of.
-            let steps = max(Int(((way * way).sum().squareRoot() * 2 / Walked.reach).rounded(.up)), 1)
+            let steps = max(Int(((way * way).sum().squareRoot() * 2 / WalkedShare.reach).rounded(.up)), 1)
             for step in 0...steps { trodden.mark(start + way * (Double(step) / Double(steps))) }
         }
     }
@@ -63,7 +63,7 @@ public func walked(_ tracks: [[MapPlace]], among trails: [Trail]) -> [String: Do
 /// The ground within reach of where somebody has been, a bit for each small square of it, however often they were there.
 private struct Trodden {
     /// The side of a small square in metres: four of them are the reach.
-    private static let side = Walked.reach / 4
+    private static let side = WalkedShare.reach / 4
     /// Half the width, in squares, of each row of a disc as wide as the reach, from its middle row outwards.
     private static let disc = [4, 4, 4, 3, 2]
 

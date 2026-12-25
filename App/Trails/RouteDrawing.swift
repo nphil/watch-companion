@@ -21,6 +21,8 @@ final class RouteDrawing {
     private(set) var places: [MapPlace] = []
     private(set) var straight: [[MapPlace]] = []
     private(set) var metres = 0.0
+    /// Metres of it that are private or closed, says the map.
+    private(set) var closed = 0.0
     private(set) var isClosed = false
     private(set) var isThereAndBack = false
     /// Touched, with no way there yet.
@@ -216,7 +218,7 @@ final class RouteDrawing {
     // MARK: What it takes
 
     private func changed(seesAll: Bool = false) {
-        (line, straight, metres) = (way.line, way.straight, way.metres)
+        (line, straight, metres, closed) = (way.line, way.straight, way.metres, way.closed)
         (isClosed, isThereAndBack) = (way.isClosed, way.isThereAndBack)
         // The first one again needs no second dot.
         places = isClosed ? way.places.dropLast() : way.places

@@ -50,6 +50,7 @@ struct TrailsPanel: View {
         .onChange(of: text) { if isTyping { search.type(text, near: model.seen) } }
         .onChange(of: model.place, initial: true) { if !isTyping { text = model.place ?? "" } }
         .settles("trails", "trailsall", "trailslow", when: model.phase == .done)
+        .settles("trailsloops", when: !model.rounds.isEmpty && !model.isFindingRounds)
         .settles("trailsearching", when: model.phase == .searching(0.45))
         .settles("trailsoff", "trailsrefused", when: hasFailed)
         .task(id: model.phase) { showAsked() }
@@ -152,6 +153,7 @@ struct TrailsPanel: View {
         if ["trail", "trailheld", "trailsaved", "trailweather"].contains(page), let first = model.rows.first?.trail { open(first) }
         if page == "trailweather" { stop = .large }
         if page == "trailsall" { stop = .large }
+        if page == "trailsloops" { model.filter.onlyLoops = true }
         if page == "trailslow" { stop = .trailsLow }
     }
 }
@@ -202,17 +204,24 @@ private struct TrailsList: View {
     private var found: some View {
         // Below the edge of the lowest stop, which shows the field alone.
         TrailFilters(model: model, words: book.words).padding(.top, 6).padding(.bottom, 4)
-        if model.rows.isEmpty { note("No results") }
-        ForEach(model.rows) { row in
+        if model.rows.isEmpty, model.rounds.isEmpty, !model.isFindingRounds { note("No results") }
+        list(model.rows)
+        if !model.rounds.isEmpty || model.isFindingRounds { SectionTitle("Over several trails") }
+        list(model.rounds)
+        if model.isFindingRounds { ProgressView().frame(height: 68) }
+        TrailCredits()
+    }
+
+    private func list(_ rows: [TrailList.Row]) -> some View {
+        ForEach(rows) { row in
             Button { open(row.trail) } label: {
                 TrailRow(row: row, profile: model.usual(row.trail), isSaved: book.routes.isSaved(row.trail),
                          isWalked: model.isWalked(row.trail), words: book.words)
             }
             .buttonStyle(PressStyle())
             .task { await model.measure(row.trail) }
-            if row.id != model.rows.last?.id { Hairline().padding(.leading, 66) }
+            if row.id != rows.last?.id { Hairline().padding(.leading, 66) }
         }
-        TrailCredits()
     }
 
     private func note(_ text: String) -> some View {
@@ -256,12 +265,10 @@ private struct TrailFilters: View {
                 } label: {
                     Chip(title: length == .any ? "Length" : length.title(words), isOn: length != .any, hasMenu: true)
                 }
-                if model.list.hasLoops || model.filter.onlyLoops {
-                    Button { model.filter.onlyLoops.toggle() } label: {
-                        Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops)
-                    }
-                        .accessibilityAddTraits(model.filter.onlyLoops ? .isSelected : [])
+                Button { model.filter.onlyLoops.toggle() } label: {
+                    Chip(title: "Loops", symbol: "arrow.trianglehead.clockwise", isOn: model.filter.onlyLoops)
                 }
+                .accessibilityAddTraits(model.filter.onlyLoops ? .isSelected : [])
                 if model.list.hasTracks || model.filter.withTracks {
                     Button { model.filter.withTracks.toggle() } label: { Chip(title: "Dirt roads", isOn: model.filter.withTracks) }
                         .accessibilityAddTraits(model.filter.withTracks ? .isSelected : [])
