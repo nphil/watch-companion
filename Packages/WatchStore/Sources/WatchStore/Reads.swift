@@ -65,21 +65,23 @@ extension WatchStore {
 
     public func day(_ day: LocalDay) throws -> DayRecord? {
         try database.read { db in
-            try Row.fetchOne(db, sql: "SELECT * FROM day WHERE day = ?", arguments: [day.daysSince1970]).map { row in
-                var record = DayRecord(
-                    day: day, utcOffset: row["utc_offset"], asOf: row["asOf"], steps: row["steps"],
-                    distance: row["distance"], activeCalories: row["activeCalories"],
-                    totalCalories: row["totalCalories"], floors: row["floors"],
-                    intensityMinutes: row["intensityMinutes"], restingHeartRate: row["restingHeartRate"],
-                    stepGoal: row["stepGoal"])
-                let hrv = DayRecord.HRV(
-                    lastNight: row["hrvLastNight"], weeklyAverage: row["hrvWeek"], baselineLow: row["hrvLow"],
-                    baselineHigh: row["hrvHigh"],
-                    status: (row["hrvStatus"] as Int?).flatMap(HRVStatus.init(rawValue:)))
-                if hrv != DayRecord.HRV() { record.hrv = hrv }
-                return record
-            }
+            try Row.fetchOne(db, sql: "SELECT * FROM day WHERE day = ?", arguments: [day.daysSince1970]).map(Self.record)
         }
+    }
+
+    static func record(_ row: Row) -> DayRecord {
+        var record = DayRecord(
+            day: LocalDay(daysSince1970: row["day"]), utcOffset: row["utc_offset"], asOf: row["asOf"], steps: row["steps"],
+            distance: row["distance"], activeCalories: row["activeCalories"],
+            totalCalories: row["totalCalories"], floors: row["floors"],
+            intensityMinutes: row["intensityMinutes"], restingHeartRate: row["restingHeartRate"],
+            stepGoal: row["stepGoal"])
+        let hrv = DayRecord.HRV(
+            lastNight: row["hrvLastNight"], weeklyAverage: row["hrvWeek"], baselineLow: row["hrvLow"],
+            baselineHigh: row["hrvHigh"],
+            status: (row["hrvStatus"] as Int?).flatMap(HRVStatus.init(rawValue:)))
+        if hrv != DayRecord.HRV() { record.hrv = hrv }
+        return record
     }
 
     /// The night and naps that ended on a day, oldest first.
@@ -91,7 +93,7 @@ extension WatchStore {
         try nights(sql: "id = ? AND deleted = 0", arguments: [id]).first
     }
 
-    private func nights(sql: String, arguments: StatementArguments) throws -> [Night] {
+    func nights(sql: String, arguments: StatementArguments) throws -> [Night] {
         try database.read { db in
             try Data.fetchAll(db, sql: "SELECT record FROM night WHERE \(sql) ORDER BY start", arguments: arguments)
                 .map { try JSONDecoder().decode(Night.self, from: $0) }

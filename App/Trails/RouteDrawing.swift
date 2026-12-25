@@ -105,7 +105,7 @@ final class RouteDrawing {
 
     /// Back to where it began, another way if there is one.
     func close() {
-        guard hasWay || isBusy, !isClosed, let start = places.first else { return }
+        guard !isClosed, hasWay || ahead.count > 1, let start = places.first ?? ahead.first else { return }
         go(.start)
         ahead.append(start)
     }

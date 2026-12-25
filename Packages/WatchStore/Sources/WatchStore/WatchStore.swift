@@ -9,7 +9,7 @@ import WatchData
 public final class WatchStore: Sendable {
     /// Raise when the store computes something else from the same reports: everything is then computed again from
     /// the kept files, as after a new version of the reader.
-    static let version = 2
+    static let version = 3
 
     let reader: any WatchReader
     let database: DatabasePool
@@ -91,6 +91,12 @@ public final class WatchStore: Sendable {
                 CREATE TABLE workout_minute (t INTEGER PRIMARY KEY, activity TEXT NOT NULL, value REAL,
                     shown INTEGER NOT NULL);
                 CREATE INDEX workout_minute_activity ON workout_minute (activity);
+                """)
+        }
+        migrator.registerMigration("3") { db in
+            try db.execute(sql: """
+                CREATE TABLE way (activity TEXT PRIMARY KEY, line BLOB NOT NULL) WITHOUT ROWID;
+                CREATE TABLE edit (activity TEXT PRIMARY KEY, own TEXT, name TEXT, removed INTEGER NOT NULL) WITHOUT ROWID;
                 """)
         }
         return migrator

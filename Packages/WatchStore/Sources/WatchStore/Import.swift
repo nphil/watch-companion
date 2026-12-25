@@ -7,6 +7,9 @@ import Darwin
 import Glibc
 #endif
 
+/// In one step, over what is there. The store has a `rename` of its own.
+private func move(_ part: String, _ place: String) -> Int32 { rename(part, place) }
+
 extension WatchStore {
     /// Keeps a file of the watch and everything it says. When this returns, both are on the disk, so the watch may
     /// be told that the file is synced. Throwing leaves the store as it was.
@@ -16,6 +19,11 @@ extension WatchStore {
     @discardableResult
     public func importFile(_ bytes: [UInt8], source: String? = nil, defaultUTCOffset: Int) throws -> ImportResult {
         try importFile(bytes, source: source, defaultUTCOffset: defaultUTCOffset, beforeCommit: {})
+    }
+
+    /// Many files in one go, as the whole history brings them. What each became, in the same order.
+    public func importFiles(_ files: [[UInt8]], defaultUTCOffset: Int) throws -> [ImportResult] {
+        try files.map { try importFile($0, defaultUTCOffset: defaultUTCOffset) }
     }
 
     /// `beforeCommit` lets tests cut an import off.
@@ -185,7 +193,7 @@ extension WatchStore {
         let handle = try FileHandle(forWritingTo: part)
         try handle.synchronize()
         try handle.close()
-        guard rename(part.path(percentEncoded: false), place.path(percentEncoded: false)) == 0 else {
+        guard move(part.path(percentEncoded: false), place.path(percentEncoded: false)) == 0 else {
             throw CocoaError(.fileWriteUnknown)
         }
         // The new name is in the folder's entry, which needs its own flush.
