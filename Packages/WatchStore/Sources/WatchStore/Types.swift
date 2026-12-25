@@ -83,6 +83,12 @@ public struct DayRecord: Equatable, Sendable {
         public var baselineLow: Int?
         public var baselineHigh: Int?
         public var status: HRVStatus?
+
+        public init(lastNight: Int? = nil, weeklyAverage: Int? = nil, baselineLow: Int? = nil, baselineHigh: Int? = nil,
+                    status: HRVStatus? = nil) {
+            (self.lastNight, self.weeklyAverage, self.status) = (lastNight, weeklyAverage, status)
+            (self.baselineLow, self.baselineHigh) = (baselineLow, baselineHigh)
+        }
     }
 }
 
@@ -183,6 +189,10 @@ public struct WeekLoad: Equatable, Sendable {
     public var load: Int
     /// The band the watch calls optimal, if it said one.
     public var optimal: ClosedRange<Int>?
+
+    public init(week: LocalDay, load: Int, optimal: ClosedRange<Int>?) {
+        (self.week, self.load, self.optimal) = (week, load, optimal)
+    }
 }
 
 /// A day value that has a usual range.
