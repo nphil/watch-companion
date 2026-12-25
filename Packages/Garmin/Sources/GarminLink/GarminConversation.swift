@@ -1,7 +1,8 @@
 import Foundation
 import WatchLink
 
-/// A `WatchConversation` with a Garmin watch. It uses one channel, number 0.
+/// A `WatchConversation` with a Garmin watch, on channel 0. Channel 1 is the watch's own for messages to its apps; without
+/// it everything else works.
 public struct GarminConversation: WatchConversation {
     private enum Stage { case closed, clearing, registering, greeting, ready }
 
@@ -29,6 +30,7 @@ public struct GarminConversation: WatchConversation {
     private var apps = AppsExchange()
     private var files = SendExchange()
     private var notices = NoticeExchange()
+    private var messenger = AppMessenger()
     /// The watch's own requests whose content it wants to fetch piece by piece, and the newest such content.
     private var transferring: Set<UInt16> = []
     private var transfer: (number: UInt64, bytes: [UInt8]) = (0, [])
@@ -69,11 +71,13 @@ public struct GarminConversation: WatchConversation {
         settings = SettingsExchange(locale: phone.locale)
         apps = AppsExchange()
         notices = NoticeExchange()
+        messenger = AppMessenger()
         introductionEnds = now + Self.introductionTime
         control = [LinkControl.closeAll()]
     }
 
     public mutating func receive(_ packet: Packet, now: Double) {
+        guard packet.channel == 0 else { return messenger.receive(packet.bytes, now: now) }
         let packet = packet.bytes
         guard stage != .closed, let first = packet.first else { return }
         if first == 0 {
@@ -94,6 +98,7 @@ public struct GarminConversation: WatchConversation {
         settings.expire(now: now)
         apps.expire(now: now)
         files.expire(now: now)
+        messenger.expire(now: now)
         if let end = introductionEnds, end <= now {
             fail(.noIntroduction)
         } else if channel?.isDead(now: now) == true {
@@ -101,6 +106,8 @@ public struct GarminConversation: WatchConversation {
             fail(.silent)
         } else if !control.isEmpty {
             return Packet(control.removeFirst())
+        } else if stage == .ready, let packet = messenger.next(now: now) {
+            return Packet(channel: 1, packet)
         }
         if let next = nextSync, !isCarryingFiles {
             startSync(marksSynced: next.marksSynced, wish: next.wish, now: now)
@@ -132,20 +139,22 @@ public struct GarminConversation: WatchConversation {
 
     public func hasPacket(now: Double) -> Bool {
         stage != .closed && (!control.isEmpty || channel?.hasPacket(now: now) == true
+            || (stage == .ready && messenger.isDue)
             || (stage == .ready && sync == nil && ((settings.isDue && !apps.isUploading && !files.isSending)
                 || (apps.isDue(now: now) && !files.isSending) || (files.isDue && !apps.isInstalling)
                 || (nextSync != nil && !isCarryingFiles))))
     }
 
     public var deadline: Double? {
-        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline, apps.deadline, files.deadline]
-            .compactMap(\.self).min()
+        [channel?.deadline, introductionEnds, sync?.deadline, settings.deadline, apps.deadline, files.deadline,
+         messenger.deadline].compactMap(\.self).min()
     }
 
     public mutating func takeEvents() -> [WatchEvent] {
         defer { events.removeAll(keepingCapacity: true) }
         return events + settings.takeEvents().map(WatchEvent.settings) + apps.takeEvents().map(WatchEvent.apps)
             + files.takeEvents().map(WatchEvent.file) + notices.takeEvents().map(WatchEvent.notice)
+            + messenger.takeResults().map { WatchEvent.apps(.woken(id: $0.id, .channel, $0.isTaken)) }
     }
 
     // MARK: Settings and calendar
@@ -179,6 +188,13 @@ public struct GarminConversation: WatchConversation {
     public mutating func openApp(id: String) { if stage == .ready { apps.open(id) } }
     public mutating func tellApp(id: String, _ options: [String: String]) { if stage == .ready { apps.tell(id, options) } }
     public mutating func askOptions(id: String) { if stage == .ready { apps.readOptions(id) } }
+    public mutating func wakeApp(id: String, by way: WakeWay) {
+        guard stage == .ready else { return }
+        switch way {
+        case .message: apps.wake(id)
+        case .channel: messenger.send(.number(1), to: id, key: (0..<16).map { _ in .random(in: 0...255) })
+        }
+    }
     public var installing: [String] { apps.installing }
 
     // MARK: Routes and workouts

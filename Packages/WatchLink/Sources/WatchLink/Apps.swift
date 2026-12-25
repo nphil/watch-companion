@@ -37,6 +37,14 @@ public struct WatchApps: Equatable, Sendable {
     }
 }
 
+/// How an app on the watch can be told that there is something for it.
+public enum WakeWay: String, CaseIterable, Sendable {
+    /// In the conversation.
+    case message
+    /// On the channel the watch has for its apps.
+    case channel
+}
+
 /// An app's file for the watch.
 public struct AppPackage: Equatable, Sendable {
     public var id: String
@@ -74,8 +82,10 @@ public enum AppsEvent: Equatable, Sendable {
     /// It runs on the watch now, or ran already.
     case opened(id: String)
     case notOpened(id: String)
-    /// Whether the watch keeps what the app there was told.
-    case told(id: String, Bool)
+    /// Whether the watch keeps what the app there was told, and what it said to that, in its own number.
+    case told(id: String, Bool, code: Int?)
+    /// Whether the watch took the news for an app (`WatchConversation.wakeApp`). It may still not have reached it.
+    case woken(id: String, WakeWay, Bool)
     /// The texts among the options of an app on the watch.
     case options(id: String, [String: String])
 }

@@ -165,6 +165,9 @@ public struct LinkKeeper: Sendable {
         withWatch(now: now) { $0.tellApp(id: id, options) }
     }
     public mutating func askOptions(id: String, now: Double) -> Bool { withWatch(now: now) { $0.askOptions(id: id) } }
+    public mutating func wakeApp(id: String, by way: WakeWay, now: Double) -> Bool {
+        withWatch(now: now) { $0.wakeApp(id: id, by: way) }
+    }
 
     /// False when no watch is there. A lost link ends it with `SendFailure.interrupted`: then send it again.
     public mutating func sendFile(_ file: OutgoingFile, now: Double) -> Bool {

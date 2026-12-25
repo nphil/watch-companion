@@ -81,6 +81,9 @@ public protocol WatchConversation: Sendable {
     mutating func tellApp(id: String, _ options: [String: String])
     /// Reads them. No answer when the watch does not have the app.
     mutating func askOptions(id: String)
+    /// Tells an app on the watch that there is something for it: one made for that then asks. Only the watch's word that
+    /// it took this comes back.
+    mutating func wakeApp(id: String, by way: WakeWay)
     /// The apps that are not on the watch yet. The end of the conversation ends them.
     var installing: [String] { get }
 

@@ -71,6 +71,8 @@ private final class SampleFaceWatch: FaceHands {
         return true
     }
 
+    func wakeApp(id: String, by way: WakeWay) async -> Bool { false }
+
     func options(ofApp id: String) async -> [String: String]? {
         if isSlow { try? await Task.sleep(for: .seconds(600)) }
         return ["shown": face]

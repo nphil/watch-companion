@@ -80,8 +80,16 @@ Linux.
     the list.
   - **Options of an app** (`AppsExchange` too, service 4): `tellApp` writes texts into them, `askOptions` reads the texts
     among them; the watch then sends them in a message of its own. An app that runs is told by the watch. **Not yet tried
-    on the real watch** with an app installed by hand. This is not the settings page of an app, which must never be asked
-    for.
+    on the real watch** with an app installed by hand: it refused the first time (2026-12-25), while that app was itself
+    asking for something. This is not the settings page of an app, which must never be asked for.
+  - **News for an app** (`wakeApp`): tells an app on the watch to ask, in two ways, both **not yet tried on the real watch**.
+    In the conversation: service 24, field 3 (1 a number of ours, 2 the app's ID with hyphens, 3 some JSON), answered by
+    field 4 (2: 0 is fine). And over the watch's own Bluetooth service for messages to its apps, 6A4E8022, channel 1 of the
+    app's `WatchKind`, which the link does without where it is missing (`AppMessenger`, one line opened for each message,
+    every step answered with 0 for fine): `00 01` ID `00`; `F1 05` key `00`; `F1 00 02` size (32 bits); pieces of 19 bytes,
+    each after a byte with its number in the upper half and 1 in the lower; `F1 01`, how many, checksum of all; `00 02 01`.
+    The message is a `WatchObject`, one byte before it says how many zeros fill it up to whole words, scrambled with XXTEA
+    and the key that went ahead.
   - `AppFile` reads the ID and kind out of an app's file, so that nothing else is ever sent.
   - `AppStore` is the maker's store asked by an app's ID, without a login, for the address of its picture.
   - **Its files** (`FileSync`): the list, then each wanted file with its running checksum. Those of the kinds that pile up

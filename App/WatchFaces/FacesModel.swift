@@ -125,9 +125,9 @@ final class FacesModel {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let values = await way.values(), start = Date.now
-            let end = await shelf.handOver(to: way.hands, app: app, values: values) { [weak self] share in
-                await self?.moved(name, share)
-            }
+            let end = await shelf.handOver(to: way.hands, app: app, values: values, said: { [weak self] words in
+                await self?.said(name, words)
+            }, moved: { [weak self] share in await self?.moved(name, share) })
             guard !Task.isCancelled else { return }
             (share, isKept, isRefused) = (nil, end == .kept, end == .refused)
             let seconds = Date.now.timeIntervalSince(start).formatted(.number.precision(.fractionLength(1)))
@@ -136,6 +136,8 @@ final class FacesModel {
             take()
         }
     }
+
+    private func said(_ name: String, _ words: String) { note("Faces: \(name), \(words)", .normal) }
 
     private func moved(_ name: String, _ share: Double) {
         if name == handed, self.share != nil { self.share = share }

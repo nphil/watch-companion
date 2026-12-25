@@ -9,7 +9,11 @@ extension WatchKind {
         entries: [Entry(name: "Instinct", picture: .pickerWatch, broadcast: [0x87, 0x00, 0x11, 0xE9])],
         channels: [Channel(service: "6A4E2800-667B-11E3-949A-0800200C9A66",
                            toWatch: "6A4E2820-667B-11E3-949A-0800200C9A66",
-                           fromWatch: "6A4E2810-667B-11E3-949A-0800200C9A66")],
+                           fromWatch: "6A4E2810-667B-11E3-949A-0800200C9A66"),
+                   // For messages to its apps.
+                   Channel(service: "6A4E8022-667B-11E3-949A-0800200C9A66",
+                           toWatch: "6A4E4C80-667B-11E3-949A-0800200C9A66",
+                           fromWatch: "6A4ECD28-667B-11E3-949A-0800200C9A66", isExtra: true)],
         commonServices: ["180D", "1814"],
         otherApp: "Garmin Connect",
         pairingHint: "On the watch, hold MENU, then Connectivity, Phone, Pair Phone.",

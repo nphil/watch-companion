@@ -74,6 +74,7 @@ public struct PretendGarmin: Sendable {
     package private(set) var transferred: [UInt8] = []
     /// The phone's notices, and whether it wants any: its wearer's own switch.
     package var notices = PretendNotices()
+    package var messages = PretendMessages()
 
     /// Everything the phone said, in order.
     package private(set) var heard: [Message] = []
@@ -301,6 +302,7 @@ public struct PretendGarmin: Sendable {
             if let answer { reply(Fields().with(4, answer), to: piece.id) }
             if let more { ask(Fields().with(4, more)) }
         }
+        if let answer = fields[24].flatMap({ apps.answer(toMessage: $0) }) { reply(Fields().with(24, answer), to: piece.id) }
         if let answer = fields[2]?[2] { webAnswers.append(answer) }
         if let answer = fields[2]?[6] {
             ownAnswers.append(answer)

@@ -56,6 +56,8 @@ struct WatchKind: Sendable {
     /// One Bluetooth channel: a service with one characteristic to write to and one that notifies.
     struct Channel: Sendable {
         let service, toWatch, fromWatch: String
+        /// The link works without this one.
+        var isExtra = false
     }
 
     /// Kept with the chosen watch, so it never changes.

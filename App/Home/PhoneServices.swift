@@ -50,8 +50,10 @@ struct PhoneHands: CommandHands {
     func syncWatch() async -> Bool { await LinkModel.shared.syncNow() }
 }
 
-/// Shows notifications also while the app is open.
-final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+/// Shows notifications also while the app is open. On the main actor: after the answer iOS goes on with the app's screen on
+/// the thread it came on, and ends an app where that is another one.
+@MainActor
+final class NotificationPresenter: NSObject, @preconcurrency UNUserNotificationCenterDelegate {
     static let shared = NotificationPresenter()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -62,7 +64,7 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse) async {
         guard response.notification.request.identifier == Ringer.notification else { return }
-        await Ringer.shared.stop(by: .person)
+        Ringer.shared.stop(by: .person)
     }
 }
 

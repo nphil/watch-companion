@@ -44,7 +44,15 @@ struct Wire {
             var moved = false
             while let packet = phone.nextPacket(now: now) {
                 moved = true
+                guard packet.channel == 0 else {
+                    watch.messages.receive(packet.bytes)
+                    continue
+                }
                 for _ in 0..<arrivals(of: packet.bytes) { watch.receive(packet.bytes, now: now) }
+            }
+            while let packet = watch.messages.nextPacket() {
+                moved = true
+                phone.receive(Packet(channel: 1, packet), now: now)
             }
             while let packet = watch.nextPacket(now: now) {
                 moved = true

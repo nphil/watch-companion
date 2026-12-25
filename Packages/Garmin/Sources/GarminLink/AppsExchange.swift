@@ -1,7 +1,8 @@
 import WatchLink
 
-/// Everything about the apps on the watch: list them, put one there, remove or open one, read and write its options. One
-/// thing after the other. It does no sending itself: the conversation takes `next` and hands back the watch's answers.
+/// Everything about the apps on the watch: list them, put one there, remove or open one, read and write its options, tell
+/// it that there is news. One thing after the other. It does no sending itself: the conversation takes `next` and hands
+/// back the watch's answers.
 struct AppsExchange: Sendable {
     enum Step {
         case ask(Fields)
@@ -16,11 +17,13 @@ struct AppsExchange: Sendable {
         case open(String)
         case tell(String, [String: String])
         case readOptions(String)
+        case wake(String)
 
-        /// The watch's service that answers it: the installed apps, or their options.
+        /// The watch's service that answers it: the installed apps, their options, or their messages.
         var service: Int {
             switch self {
             case .tell, .readOptions: 4
+            case .wake: 24
             default: 3
             }
         }
@@ -60,6 +63,7 @@ struct AppsExchange: Sendable {
     mutating func list() { add(.list) }
     mutating func open(_ id: String) { add(.open(id)) }
     mutating func readOptions(_ id: String) { add(.readOptions(id)) }
+    mutating func wake(_ id: String) { add(.wake(id)) }
 
     /// What still waits for the same app is out of date.
     mutating func tell(_ id: String, _ options: [String: String]) {
@@ -127,6 +131,8 @@ struct AppsExchange: Sendable {
         case .tell(let id, let options):
             Fields().with(3, Fields().with(1, data: Self.bytes(id)).with(2, data: Self.dictionary(options).bytes))
         case .readOptions(let id): Fields().with(1, Fields().with(1, data: Self.bytes(id)))
+        case .wake(let id):
+            Fields().with(3, Fields().with(1, "\(number)").with(2, Self.hyphened(id)).with(3, #"{"data":{"news":1},"gns":{}}"#))
         case .list, .install: Fields().with(1, Fields().with(1, 5))  // every kind
         }
         return .ask(Fields().with(work.service, message))
@@ -164,7 +170,9 @@ struct AppsExchange: Sendable {
         case .open(let id):
             events.append((answer[10]?.number(1) ?? 0) < 2 && answer.has(10) ? .opened(id: id) : .notOpened(id: id))
         case .tell(let id, _):
-            events.append(.told(id: id, answer[4]?.number(2) == 1))
+            events.append(.told(id: id, answer[4]?.number(2) == 1, code: answer[4]?.integer(2)))
+        case .wake(let id):
+            events.append(.woken(id: id, .message, answer.has(4) && answer[4]?.number(2) ?? 0 == 0))
         case .readOptions:
             // This only says whether it knows the app. The options follow in a message of their own, or came along.
             _ = heard(options: answer)
@@ -237,7 +245,8 @@ struct AppsExchange: Sendable {
         case .list: if let (app, looks, _) = unseen { lookAgain(app, looks - 1, now: now) }
         case .remove(let app): events.append(.notRemoved(id: app.id))
         case .open(let id): events.append(.notOpened(id: id))
-        case .tell(let id, _): events.append(.told(id: id, false))
+        case .tell(let id, _): events.append(.told(id: id, false, code: nil))
+        case .wake(let id): events.append(.woken(id: id, .message, false))
         case .readOptions, .install, nil: break
         }
         question = nil
@@ -264,6 +273,13 @@ struct AppsExchange: Sendable {
 
     private static func kind(_ number: UInt64?) -> WatchApp.Kind { number.flatMap { kinds[$0] } ?? .other }
     private static func number(_ kind: WatchApp.Kind) -> UInt64 { kinds.first { $0.value == kind }?.key ?? 1 }
+
+    /// 01234567-89ab-cdef-0123-456789abcdef
+    private static func hyphened(_ id: String) -> String {
+        var out = ""
+        for (i, digit) in id.enumerated() { out += [8, 12, 16, 20].contains(i) ? "-\(digit)" : "\(digit)" }
+        return out
+    }
 
     /// The bytes that 32 hex digits stand for.
     private static func bytes(_ id: String) -> [UInt8] {

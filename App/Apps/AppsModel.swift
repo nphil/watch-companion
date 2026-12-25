@@ -208,7 +208,7 @@ final class AppsModel {
             note("Apps: not opened", .problem)
             // The watch does not let every phone open an app; its owner always can.
             if let name = list.app(id)?.name { answer = "Open \(name) on watch" }
-        case .told, .options:
+        case .told, .options, .woken:
             break
         }
     }

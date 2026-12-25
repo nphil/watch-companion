@@ -1,3 +1,4 @@
+import Foundation
 import GarminLink
 import WatchLink
 
@@ -39,6 +40,9 @@ package struct PretendApps: Sendable {
     /// The options of the apps, by their ID, and what one that runs makes of new ones.
     package var options: [[UInt8]: [String: String]] = [:]
     package var hears: @Sendable ([String: String]) -> [String: String] = { $0 }
+
+    /// The apps that were told that there is news for them, by name: with hyphens.
+    package private(set) var woken: [String] = []
 
     /// Files that arrived whole.
     package private(set) var files: [[UInt8]] = []
@@ -125,6 +129,16 @@ package struct PretendApps: Sendable {
             options[id] = hears((options[id] ?? [:]).merging(texts) { $1 })
         }
         return (Fields().with(4, Fields().with(1, data: id).with(2, isThere ? 1 : 2)), nil)
+    }
+
+    /// The answer to a message for an app: 0 says that it got there.
+    mutating func answer(toMessage message: Fields) -> Fields? {
+        guard answers, let sent = message[3], let number = sent.text(1), let name = sent.text(2) else { return nil }
+        let isThere = installed.contains { entry in
+            entry.id.map { String(format: "%02x", $0) }.joined() == name.filter { $0 != "-" }
+        }
+        if isThere { woken.append(name) }
+        return Fields().with(4, Fields().with(1, number).with(2, isThere ? 0 : 1))
     }
 
     mutating func answer(to question: Fields) -> Fields? {

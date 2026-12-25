@@ -203,20 +203,19 @@ struct AppsTests {
             $0.tellApp(id: trio, ["face": face])
             $0.askOptions(id: trio)
         }
-        let wanted: [AppsEvent] = [.told(id: trio, true), .options(id: trio, ["face": "", "shown": "deco.3600"])]
+        let wanted: [AppsEvent] = [.told(id: trio, true, code: 1), .options(id: trio, ["face": "", "shown": "deco.3600"])]
         #expect(events == wanted)
         #expect(watch.apps.options.count == 1)
     }
 
     @Test func tellsNobodyWhoIsNotThere() {
         let gone = String(repeating: "0a", count: 16)
-        let wanted: [AppsEvent] = [.told(id: gone, false)]
         for answers in [true, false] {
             let events = talk(prepare: { $0.apps.answers = answers }) {
                 $0.tellApp(id: gone, ["face": "x"])
                 $0.askOptions(id: gone)
             }.events
-            #expect(events == wanted)
+            #expect(events == [.told(id: gone, false, code: answers ? 2 : nil)])
         }
     }
 

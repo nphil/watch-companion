@@ -66,7 +66,7 @@ struct BytesTests {
 }
 
 /// The watch's half of the talk: it asks, and shows what it gets.
-private final class PretendWatch {
+private final class PretendWatch: @unchecked Sendable {
     var face: String
     var build: Int
     let takesFaces: Bool
@@ -104,8 +104,11 @@ private final class PretendWatch {
 }
 
 /// The options of the watch face on the watch, which takes a face out of them after it was asked `asks` times.
+/// Told by a way it `hears`, it asks `shelf` for news like the real one.
 private final class PretendHands: FaceHands, CustomTestStringConvertible {
     let keeps: Bool, isOld: Bool
+    let hears: Mutex<(ways: [WakeWay], takesAll: Bool, shelf: FaceShelf?, told: [WakeWay])> = Mutex(([], false, nil, []))
+    private let watch = PretendWatch()
     let state: Mutex<(options: [String: String], asksLeft: Int)>
     var testDescription: String { keeps ? "an old watch face" : "keeps nothing" }
 
@@ -117,6 +120,13 @@ private final class PretendHands: FaceHands, CustomTestStringConvertible {
     func tellApp(id: String, _ options: [String: String]) async -> Bool {
         if keeps, !isOld { state.withLock { $0.options.merge(options) { $1 } } }
         return keeps
+    }
+
+    func wakeApp(id: String, by way: WakeWay) async -> Bool {
+        hears.withLock { $0.told.append(way) }
+        let (isHeard, takesAll, shelf) = hears.withLock { ($0.ways.contains(way), $0.takesAll, $0.shelf) }
+        if isHeard, let shelf { _ = watch.ask(shelf) }
+        return isHeard || takesAll
     }
 
     func options(ofApp id: String) async -> [String: String]? {
@@ -218,6 +228,34 @@ struct FaceShelfTests {
         shelf.use("opera")
         #expect(await shelf.handOver(to: hands, app: "a", values: FaceValues(), pause: .milliseconds(1)) { _ in } == .refused)
         #expect(shelf.status.stage == .waiting && watch.ask(shelf) && !watch.ask(shelf) && shelf.status.stage == .onWatch)
+    }
+
+    /// Where the options are not taken, the watch face is told to ask, by the first way that reaches it.
+    @Test(arguments: [(ways: WakeWay.allCases, told: [WakeWay.message, .message]), (ways: [.channel], told: [.message, .channel, .channel])],
+          [PretendHands(keeps: false), PretendHands(isOld: true)])
+    private func aWatchFaceThatIsToldToAskGetsTheFaceAtOnce(_ case: (ways: [WakeWay], told: [WakeWay]), _ kind: PretendHands) async throws {
+        let shelf = open(), hands = PretendHands(keeps: kind.keeps, isOld: kind.isOld)
+        hands.hears.withLock { ($0.ways, $0.shelf) = (`case`.ways, shelf) }
+        shelf.use("opera")
+        let moves = Mutex<[Double]>([]), words = Mutex<[String]>([])
+        let end = await shelf.handOver(to: hands, app: "a", values: FaceValues(), patience: .milliseconds(200),
+                                       pause: .milliseconds(3), said: { word in words.withLock { $0.append(word) } },
+                                       moved: { share in moves.withLock { $0.append(share) } })
+        #expect(end == .shown && shelf.status.stage == .onWatch)
+        #expect(hands.hears.withLock { $0.told } == `case`.told, "once for the face, once to hear that it is there")
+        #expect(moves.withLock { $0.filter { $0 < 0.6 } + $0.suffix(2) }.max() ?? 1 < 1)
+        #expect(words.withLock { $0.contains { $0.contains("asked after") } })
+    }
+
+    /// The watch takes the message, and nobody there hears it: another watch face runs.
+    @Test func aMessageNobodyHearsDoesNotHoldItUp() async throws {
+        let shelf = open(), hands = PretendHands(keeps: false)
+        hands.hears.withLock { $0.takesAll = true }
+        shelf.use("opera")
+        let end = await shelf.handOver(to: hands, app: "a", values: FaceValues(), patience: .milliseconds(20),
+                                       pause: .milliseconds(3)) { _ in }
+        #expect(end == .refused && shelf.status.stage == .waiting)
+        #expect(hands.hears.withLock { $0.told } == WakeWay.allCases)
     }
 
     @Test func aNewChoiceEndsTheHandingOverBeforeIt() async throws {

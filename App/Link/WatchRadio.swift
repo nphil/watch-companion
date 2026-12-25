@@ -56,6 +56,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
     private let finding = OpenQuestion<Bool>()
     private let telling = OpenQuestion<Bool>()
     private let reading = OpenQuestion<[String: String]>()
+    private let waking = OpenQuestion<Bool>()
     private let phone: Phone
     private var kind: WatchKind
     private var keeper: LinkKeeper
@@ -409,8 +410,11 @@ final class WatchRadio: NSObject, @unchecked Sendable {
             filing.async { [self] in try? filed?.remember(battery: battery.percent) }
         case .find(let result):
             finding.end(result != .failed)
-        case .apps(.told(_, let isKept)):
+        case .apps(.told(_, let isKept, let code)):
+            if !isKept { report(.note("Apps: options not kept, the watch said \(code.map(String.init) ?? "nothing")")) }
             telling.end(isKept)
+        case .apps(.woken(_, _, let isTaken)):
+            waking.end(isTaken)
         case .apps(.options(_, let options)):
             reading.end(options)
         case .settings(.answer(let page, let isValues, let bytes)):
@@ -535,6 +539,7 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         finding.end(nil)
         telling.end(nil)
         reading.end(nil)
+        waking.end(nil)
         let loss: LinkKeeper.Loss = switch (error as? CBError)?.code {
         case .connectionTimeout, .encryptionTimedOut, .connectionFailed: .signal
         case .invalidParameters: .refused
@@ -583,6 +588,12 @@ extension WatchRadio: FaceHands {
 
     func options(ofApp id: String) async -> [String: String]? {
         await wait(for: reading, seconds: 2) { $0.askOptions(id: id, now: Self.now) }
+    }
+
+    func wakeApp(id: String, by way: WakeWay) async -> Bool {
+        await wait(for: waking, seconds: 12) { [self] keeper in
+            (way != .channel || outboxes[1] != nil) && keeper.wakeApp(id: id, by: way, now: Self.now)
+        } ?? false
     }
 }
 
@@ -687,6 +698,7 @@ extension WatchRadio: CBPeripheralDelegate {
         for channel in kind.channels {
             let service = CBUUID(string: channel.service)
             guard let found = peripheral.services?.first(where: { $0.uuid == service }) else {
+                if channel.isExtra { continue }
                 return channelFailed("Watch service not found. \(error.map(Self.describe) ?? "")")
             }
             peripheral.discoverCharacteristics(
@@ -701,11 +713,12 @@ extension WatchRadio: CBPeripheralDelegate {
         let (from, to) = (CBUUID(string: kind.channels[index].fromWatch), CBUUID(string: kind.channels[index].toWatch))
         guard let inbox = found.first(where: { $0.uuid == from }),
               let outbox = found.first(where: { $0.uuid == to }) else {
+            if kind.channels[index].isExtra { return }
             return channelFailed("Watch channel not found. \(error.map(Self.describe) ?? "")")
         }
         (inboxes[index], outboxes[index]) = (inbox, outbox)
         if inbox.isNotifying {
-            openIfAll(peripheral)
+            opened(index, peripheral)
         } else {
             peripheral.setNotifyValue(true, for: inbox)
         }
@@ -713,16 +726,20 @@ extension WatchRadio: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: (any Error)?) {
-        guard inboxes.values.contains(characteristic) else { return }
+        guard let index = inboxes.first(where: { $0.value == characteristic })?.key else { return }
         guard characteristic.isNotifying else {
-            return channelFailed("Watch channel stays closed. \(error.map(Self.describe) ?? "")")
+            let why = error.map(Self.describe) ?? ""
+            guard kind.channels[index].isExtra else { return channelFailed("Watch channel stays closed. \(why)") }
+            report(.note("Channel \(index) stays closed. \(why)"))
+            return (inboxes[index], outboxes[index]) = (nil, nil)
         }
-        openIfAll(peripheral)
+        opened(index, peripheral)
     }
 
-    /// The link is open once every channel of the watch notifies.
-    private func openIfAll(_ peripheral: CBPeripheral) {
-        guard inboxes.count == kind.channels.count, inboxes.values.allSatisfy(\.isNotifying) else { return }
+    /// The link is open once every channel it needs notifies.
+    private func opened(_ index: Int, _ peripheral: CBPeripheral) {
+        let needed = kind.channels.indices.filter { !kind.channels[$0].isExtra }
+        guard needed.contains(index), needed.allSatisfy({ inboxes[$0]?.isNotifying == true }) else { return }
         let size = peripheral.maximumWriteValueLength(for: .withoutResponse)
         report(.note("Channel open, \(size) bytes per packet"))
         keeper.channelsOpened(packetSize: size, now: Self.now)
