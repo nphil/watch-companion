@@ -28,6 +28,10 @@ public struct ActivityWay: Equatable, Sendable, Identifiable {
     public var start: Int
     /// Two at least.
     public var line: [Position]
+
+    public init(id: String, sport: String, start: Int, line: [Position]) {
+        (self.id, self.sport, self.start, self.line) = (id, sport, start, line)
+    }
 }
 
 /// How much there is.

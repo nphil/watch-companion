@@ -51,6 +51,12 @@ public struct Words: Sendable {
     public func shortWeekday(_ day: Int) -> String { style(day, .dateTime.weekday(.abbreviated)) }
     public func date(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated).day()) }
 
+    /// "Dec 6", and with the year for one of another year.
+    public func longDate(_ day: Int, today: Int) -> String {
+        let year = Date.FormatStyle.dateTime.year()
+        return style(day, year) == style(today, year) ? date(day) : style(day, .dateTime.month(.abbreviated).day().year())
+    }
+
     public func month(_ day: Int) -> String { style(day, .dateTime.month(.abbreviated)) }
 
     private func style(_ day: Int, _ format: Date.FormatStyle) -> String {
