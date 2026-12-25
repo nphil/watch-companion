@@ -65,6 +65,17 @@ public struct ActivityPage: Equatable, Sendable {
     }
 
     public var row: ActivityRow
+    /// Quantities along the way, each with its own scale.
+    public var strips: [Strip] = []
+    /// Where the recording paused along the way, 0 to 1.
+    public var breaks: [Double] = []
+    /// Every mile or kilometre; empty where there is nothing to cut.
+    public var splits: [Split] = []
+    /// The laps the person pressed.
+    public var laps: [Split] = []
+    public var facts = ActivityFacts()
+    /// Metres from start to end where the page runs by distance, else 0: it then runs by time.
+    public var metres = 0.0
     /// Empty without a position.
     public var route: [Place]
     /// Minutes in each zone; empty without a heart rate.
@@ -119,7 +130,8 @@ extension Pages {
 
     static let momentCount = 600
 
-    public func activity(_ id: String) throws -> ActivityPage? {
+    /// `unit`: the metres of one split, a mile or a kilometre.
+    public func activity(_ id: String, unit: Double = Words().isImperial ? 1609.344 : 1000) throws -> ActivityPage? {
         guard let summary = try store.activity(id: id), let recording = try store.recording(ofActivity: id) else { return nil }
         let day = summary.start / 86400
         let offsets = try offsets(days: day..<day + 1)
@@ -131,7 +143,11 @@ extension Pages {
         if own.count >= 4, own[1] > 60, own[1] < own[2], own[2] < own[3] { limits = Array(own[1...3]) }
 
         var page = ActivityPage(row: row, route: [], zones: [:], moments: [], limits: limits, ends: 0...1)
-        guard track.count > 1 else { return page }
+        page.facts = ActivityFacts(recording.sessions, row: row)
+        guard track.count > 1 else {
+            page.laps = Split.laps(recording.laps, hasWay: row.distance != nil)
+            return page
+        }
         var places: [Int] = []
         var seconds: [Effort: Double] = [:]
         for i in 0..<track.count {
@@ -149,6 +165,16 @@ extension Pages {
             var kept = places.enumerated().filter { $0.offset % every == 0 }.map(\.element)
             if kept.last != places.last { kept.append(places.last!) }
             page.route = kept.map { Place(latitude: track.latitude(at: $0)!, longitude: track.longitude(at: $0)!) }
+        }
+
+        let line = TrackLine(track, pauses: recording.pauses, byDistance: isRoute)
+        let hasWay = row.distance != nil
+        if hasWay && row.doing != .swimming { page.splits = Split.along(line, track: track, unit: unit) }
+        page.laps = Split.laps(recording.laps, hasWay: hasWay && row.doing != .swimming)
+        if isRoute { page.metres = line.metres.last ?? 0 }
+        if !line.shares.isEmpty {
+            page.breaks = line.breaks
+            page.strips = strips(track, line, page)
         }
 
         // Moments evenly along the distance or the time, found by walking through the points once.
@@ -189,8 +215,91 @@ extension Pages {
         } else {
             page.ends = 55...175
         }
-        let moving = recording.sessions.compactMap(\.averageSpeed).first
-        page.averageSpeed = moving ?? row.distance.flatMap { row.length > 0 ? $0 / (row.length * 60) : nil }
+        page.averageSpeed = page.facts.averageSpeed
         return page
+    }
+
+    /// Every strip from one walk through the points.
+    private func strips(_ track: Track, _ line: TrackLine, _ page: ActivityPage) -> [Strip] {
+        let doing = page.row.doing
+        let isOnFoot = [.running, .walking, .hiking].contains(doing)
+        let speeds = isOnFoot || doing == .cycling ? line.speeds(standing: doing == .cycling ? 1 : 0.4) : []
+        var heart = Bins(), speed = Bins(), height = Bins(), cadence = Bins(), power = Bins(), temperature = Bins()
+        for i in 0..<track.count {
+            let place = Bins.place(line.shares[i])
+            heart.add(track.heartRate(at: i).map(Float.init), at: place)
+            speed.add(speeds.isEmpty ? nil : speeds[i], at: place)
+            height.add(track.altitude(at: i).map(Float.init), at: place)
+            // A watch counts one foot; people count steps.
+            cadence.add(track.cadence(at: i).flatMap { $0 > 0 ? Float($0 * (isOnFoot ? 2 : 1)) : nil }, at: place)
+            power.add(track.power(at: i).map(Float.init), at: place)
+            temperature.add(track.temperature(at: i).map(Float.init), at: place)
+        }
+        let byDistance = page.metres > 0
+        var out: [Strip] = []
+        func add(_ kind: Strip.Kind, _ bins: Bins, least: Double, clips: Bool = false) {
+            guard let values = bins.values(filling: true) else { return }
+            var sorted = values.compactMap { $0 }.sorted()
+            guard !sorted.isEmpty else { return }
+            // A speed spike of a lost signal must not flatten the whole strip.
+            if clips { sorted = Array(sorted[sorted.count / 50...(sorted.count - 1 - sorted.count / 50)]) }
+            let low = Double(sorted[0]), high = Double(sorted[sorted.count - 1])
+            var strip = Strip(kind: kind, values: values, low: low, high: max(high, low + least))
+            if kind == .heart {
+                var effort = Effort.easy
+                strip.efforts = values.map { value in
+                    if let value { effort = page.effort(Int(value)) }
+                    return effort
+                }
+            }
+            if kind == .height, byDistance { strip.slopes = Self.slopes(values, metres: page.metres) }
+            out.append(strip)
+        }
+        add(.heart, heart, least: 20)
+        add(.speed, speed, least: 0.5, clips: true)
+        add(.height, height, least: 30)
+        add(.cadence, cadence, least: 10)
+        add(.power, power, least: 20)
+        add(.temperature, temperature, least: 4)
+        return out
+    }
+
+    /// Rise over run around each value of a height strip.
+    private static func slopes(_ heights: [Float?], metres: Double) -> [Double] {
+        let each = metres / Double(Strip.count), reach = 4
+        return heights.indices.map { i in
+            let a = max(i - reach, 0), b = min(i + reach, heights.count - 1)
+            guard let low = heights[a], let high = heights[b], b > a else { return 0 }
+            return abs(Double(high - low)) / (Double(b - a) * each)
+        }
+    }
+}
+
+extension Pages {
+    /// The other times this way was walked, run or ridden. Nil for the first.
+    public func history(ofActivity id: String) throws -> WayHistory? {
+        guard let summary = try store.activity(id: id), let line = try store.way(ofActivity: id) else { return nil }
+        let others = try store.ways().filter { $0.sport == summary.sport && $0.id != id }
+        let found = SameWay.matches(line, among: others)
+        guard !found.isEmpty else { return nil }
+        let all = try ([id] + found).compactMap { try store.activity(id: $0) }.sorted { $0.start > $1.start }
+        let times = try all.map { activity in
+            let day = activity.start / 86400
+            let row = ActivityRow(activity, offsets: try offsets(days: day..<day + 1))
+            return WayHistory.Time(id: activity.id, day: row.day, length: row.length)
+        }
+        return WayHistory(times: times, current: id)
+    }
+
+    /// Another name; nil or empty brings the watch's own back.
+    public func rename(activity id: String, to name: String?) throws { try store.rename(activity: id, to: name) }
+
+    public func remove(activity id: String) throws { try store.remove(activity: id) }
+
+    /// The row of one activity, for a page that changed it.
+    public func row(ofActivity id: String) throws -> ActivityRow? {
+        guard let activity = try store.activity(id: id) else { return nil }
+        let day = activity.start / 86400
+        return ActivityRow(activity, offsets: try offsets(days: day..<day + 1))
     }
 }

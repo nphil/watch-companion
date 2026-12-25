@@ -216,16 +216,33 @@ struct SampleWorld: Sendable {
             let share = share(of: outing, at: t)
             var point = TrackPoint(time: date(t), heartRate: Int(heart(of: outing, at: t).rounded()))
             if let miles = outing.miles { point.distance = share * miles * 1609.344 }
+            if outing.sport != .training, t > outing.start {
+                point.cadence = Int((outing.sport == .running ? 84 : 56) + 3 * sin(t / 5))
+            }
+            point.temperature = Int((14 + 7 * share + sin(t / 31)).rounded())
             if let place = route?.place(at: share) {
                 (point.latitude, point.longitude, point.altitude) = (place.latitude, place.longitude, place.elevation)
             }
             activity.track.append(point)
+        }
+        // The lunch run has four laps the runner pressed.
+        if outing.miles == 3.6 {
+            let pressed: [(from: Double, minutes: Double, miles: Double)] =
+                [(0, 9.5, 1.3), (9.5, 8, 0.9), (17.5, 10.5, 1), (28, 8, 0.4)]
+            for lap in pressed {
+                let heart: Int = outing.heart + Int(lap.miles * 6) - 5
+                activity.laps.append(Lap(
+                    start: date(outing.start + lap.from), timerTime: lap.minutes * 60, distance: lap.miles * 1609.344,
+                    averageHeartRate: heart, ascent: Int(lap.miles * 9)))
+            }
         }
         activity.sessions = [ActivitySession(
             sport: outing.sport, name: outing.name, start: date(outing.start), elapsedTime: outing.length * 60,
             timerTime: outing.length * 60, distance: outing.miles.map { $0 * 1609.344 },
             ascent: outing.climb.map { Int(Double($0) * 0.3048) }, calories: outing.calories,
             averageHeartRate: outing.heart, maximumHeartRate: outing.highest,
+            minimumTemperature: 14, maximumTemperature: 22, aerobicTrainingEffect: 3.2, anaerobicTrainingEffect: 0.6,
+            trainingLoad: 128, bodyBatteryStart: 82, bodyBatteryEnd: 41,
             heartRateZones: HeartRateZones(upperLimits: [92, 112, 128, 148, 167, 185], times: []))]
         return activity
     }
