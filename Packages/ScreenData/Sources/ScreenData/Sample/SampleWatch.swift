@@ -7,6 +7,8 @@ public final class SampleWatch: Sendable {
     /// The days that are not normal, by the names the design uses.
     public enum State: String, CaseIterable, Sendable {
         case normal, fresh, away, nosleep, syncing, nohome, new
+        /// The normal day after three years with the watch: for pages about months and years.
+        case years
     }
 
     /// The day all pictures show: Tuesday, December 22, 2026.
@@ -18,6 +20,7 @@ public final class SampleWatch: Sendable {
     /// The moment it is, on the watch's clock.
     public let now: Double
     private let world: SampleWorld
+    private let past: SampleYears?
     private let mark: URL
 
     /// Files go into `folder`, which is emptied first. `day` in days since 1970 becomes the last day. Making weeks of
@@ -33,7 +36,8 @@ public final class SampleWatch: Sendable {
         }
         self.state = state
         world = SampleWorld(day: day)
-        store = try WatchStore(folder: folder, reader: SampleReader(world: world, state: state))
+        past = state == .years ? SampleYears(day: day) : nil
+        store = try WatchStore(folder: folder, reader: SampleReader(world: world, past: past, state: state))
         pages = Pages(store: store, phoneOffset: SampleWorld.offset)
         now = Double(day) * 1440 + (state == .away ? 18 * 60 + 20 : 16 * 60 + 12)
         guard !isThere else { return }
@@ -42,6 +46,7 @@ public final class SampleWatch: Sendable {
     }
 
     private func fill() throws {
+        if let past { try store.add(past.history(world), utcOffset: SampleWorld.offset) }
         for week in stride(from: SampleWorld.days / 7, through: 0, by: -1) { try add("days \(week)") }
         guard state != .fresh else { return }
         for night in world.nights.indices where !(state == .nosleep && night == 0) { try add("night \(night)") }
@@ -64,6 +69,7 @@ public final class SampleWatch: Sendable {
 /// Its files hold only the name of a piece of the made-up world.
 struct SampleReader: WatchReader {
     let world: SampleWorld
+    let past: SampleYears?
     let state: SampleWatch.State
     let version = 1
 
@@ -83,6 +89,7 @@ struct SampleReader: WatchReader {
             report.metrics = training()
             report.monitoring = intensity()
         case "outing": report.activity = world.recording(of: number)
+        case "past": if let past { report.activity = past.recording(of: number, world) }
         default: return nil
         }
         return report

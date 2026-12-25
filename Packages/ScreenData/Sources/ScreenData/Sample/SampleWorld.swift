@@ -89,7 +89,7 @@ struct SampleWorld: Sendable {
         }
     }
 
-    private static func stages(of night: Rest, _ random: inout Random) -> [(level: SleepLevel, start: Double, end: Double)] {
+    static func stages(of night: Rest, _ random: inout Random) -> [(level: SleepLevel, start: Double, end: Double)] {
         var result: [(level: SleepLevel, start: Double, end: Double)] = []
         var t = night.start, cycle = 0.0
         let isPoor = night.score < 70
@@ -235,7 +235,8 @@ struct SampleWorld: Sendable {
 struct Route: Sendable {
     private var places: [(latitude: Double, longitude: Double, elevation: Double)] = []
 
-    init(miles: Double, climb: Int, seed: Int) {
+    /// Without `around` it lies in the hills of the four weeks, a seed further on a bit further away.
+    init(miles: Double, climb: Int, seed: Int, around: (latitude: Double, longitude: Double)? = nil, steps: Int = 1200) {
         let s = Double(seed)
         // A long loop that wanders; its size follows from the length it must have.
         func shape(_ share: Double) -> (x: Double, y: Double) {
@@ -243,19 +244,20 @@ struct Route: Sendable {
             let wander = 1 + 0.09 * sin(5 * a + s) + 0.05 * sin(11 * a + 2 * s) + 0.03 * sin(23 * a)
             return (0.42 * (sin(a) + 0.18 * sin(3 * a + s)) * wander, (1 - cos(a) - 0.1 * sin(2 * a)) * wander)
         }
-        let count = 1200
+        let count = steps
         var length = 0.0
         for i in 1...count {
             let a = shape(Double(i - 1) / Double(count)), b = shape(Double(i) / Double(count))
             length += hypot(b.x - a.x, b.y - a.y)
         }
         let scale = miles * 1609.344 / length
-        let start = (latitude: 38.52 + s * 0.012, longitude: -78.37 + s * 0.02), lean = s * 0.5 - 1.6
+        let start = around ?? (latitude: 38.52 + s * 0.012, longitude: -78.37 + s * 0.02), lean = s * 0.5 - 1.6
+        let narrow = cos((around?.latitude ?? 38.52) * .pi / 180)
         for i in 0...count {
             let share = Double(i) / Double(count), p = shape(share)
             let x = (p.x * cos(lean) - p.y * sin(lean)) * scale, y = (p.x * sin(lean) + p.y * cos(lean)) * scale
             let rise = pow(sin(share * .pi), 1.4) * 0.86 + 0.09 * sin(share * 6 * .pi) * sin(share * .pi)
-            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * cos(38.52 * .pi / 180)),
+            places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * narrow),
                            520 + rise * Double(climb) * 0.3048))
         }
     }

@@ -263,7 +263,7 @@ private struct TrailFilters: View {
     }
 }
 
-private struct Chip: View {
+struct Chip: View {
     var title: String
     var symbol: String?
     var isOn: Bool

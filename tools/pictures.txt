@@ -18,6 +18,14 @@ sleep-month -sample normal -page sleepmonth
 sleep-contrast -sample normal -page sleep look=light contrast=high
 activities-dark -sample normal -page acts
 activities-light -sample normal -page acts look=light
+log-dark -sample years -page log wait=20
+log-light -sample years -page log look=light wait=20
+log-large -sample years -page log text=accessibility-large wait=20
+logheld-dark -sample years -page logheld wait=20
+logsearch-dark -sample years -page logsearch wait=20
+records-dark -sample years -page records wait=20
+records-light -sample years -page records look=light wait=20
+records-large -sample years -page records text=accessibility-large wait=20
 hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run
