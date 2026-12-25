@@ -8,6 +8,8 @@ import Foundation
 /// the measure's smallest step. Spreads are median deviations, so that a few wild days widen nothing.
 struct Change: Equatable {
     var usual: Double
+    /// How far from the usual a difference stops being chance.
+    var reach: Double
     var isReal: Bool
 
     /// Neither list is empty; `before` is oldest first.
@@ -28,7 +30,8 @@ struct Change: Equatable {
         // The usual value itself is less sure the fewer days it is the middle of.
         let unsure = (usualSpread * usualSpread + 1.57 * single * single / Double(m)).squareRoot()
         let value = recent.reduce(0, +) / Double(n)
-        isReal = abs(value - usual) > max(floor, 2 * unsure)
+        reach = max(floor, 2 * unsure)
+        isReal = abs(value - usual) > reach
     }
 
     /// The median deviation from the median, scaled to what a standard deviation would be; the mean deviation where
