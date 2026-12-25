@@ -15,6 +15,10 @@ struct RingView: View {
     @State private var finger: Finger?
     /// False again also when the system takes the finger away, which ends no drag.
     @GestureState private var isTouched = false
+    /// How often the app came back to the front. The ring is then drawn anew: after two and a half hours in the background
+    /// some pieces still had their drawing from before (2026-12-25).
+    @State private var visits = 0
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     private struct Finger {
@@ -29,7 +33,7 @@ struct RingView: View {
         let time = model.time
         ZStack {
             Color.clear
-            RingDisc(ring: model.ring, measure: model.measure, layout: layout, time: time, grown: grown)
+            RingDisc(ring: model.ring, measure: model.measure, layout: layout, time: time, grown: grown).id(visits)
             RingSigns(ring: model.ring, time: time, layout: layout)
             RingNames(time: time, layout: layout, words: words, isSmall: isSmall)
             RingCentre(model: model, words: words, news: news, saidDaylight: saidDaylight, isSmall: isSmall)
@@ -51,6 +55,7 @@ struct RingView: View {
             withAnimation(.settle) { grown = 1 }
         }
         .onChange(of: isStill, initial: true) { time.isStill = isStill }
+        .onChange(of: phase) { if $0 == .background { visits += 1 } }
         .onChange(of: isTouched) {
             guard !isTouched, finger != nil else { return }
             finger = nil

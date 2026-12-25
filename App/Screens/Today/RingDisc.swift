@@ -11,8 +11,7 @@ struct RingDisc: View {
     var grown: Double
 
     var body: some View {
-        // A new day behind the window draws its piece, and a turn draws nothing. As a value of its own: read inside, SwiftUI
-        // finds nothing new in there and keeps the day before (2026-12-25, yesterday's afternoon stood ahead of now).
+        // A new day behind the window draws its piece, and a turn draws nothing.
         let turned = time.turned
         Turning(time: time) {
             ZStack {
