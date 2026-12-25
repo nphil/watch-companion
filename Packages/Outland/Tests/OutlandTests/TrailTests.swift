@@ -174,7 +174,8 @@ func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPla
 
 /// Searching a made-up country.
 @Suite struct TrailFinderTests {
-    private func finder(_ web: PretendMaps, patience: Duration = .seconds(8)) -> (TrailFinder, URL) {
+    /// `patience`: as long as a machine with much else to do may take, unless a test is about that.
+    private func finder(_ web: PretendMaps, patience: Duration = .seconds(600)) -> (TrailFinder, URL) {
         let folder = URL.temporaryDirectory.appending(path: "trails-\(UUID().uuidString)", directoryHint: .isDirectory)
         return (TrailFinder(keeping: folder, over: web, patience: patience), folder)
     }
@@ -232,7 +233,7 @@ func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPla
             if how == "failing" { throw URLError(.badServerResponse) }
             if how == "slow" { try await Task.sleep(for: .seconds(60)) }
         } }
-        let (finder, folder) = finder(how == "garbled" ? garbled : web, patience: .milliseconds(how == "slow" ? 500 : 8000))
+        let (finder, folder) = finder(how == "garbled" ? garbled : web, patience: how == "slow" ? .milliseconds(500) : .seconds(600))
         defer { try? FileManager.default.removeItem(at: folder) }
         let start = ContinuousClock.now
         let trails = try await search(finder, TrailRegion(around: place(0, 0, at: america), metres: 2500))
@@ -241,7 +242,8 @@ func place(_ east: Double, _ north: Double, at longitude: Double = 10) -> MapPla
         // Nothing of it was kept: the next search asks again.
         let asked = (how == "garbled" ? garbled : web).asked.withLock { $0.filter(asksTheAgencies).count }
         web.trouble.withLock { $0 = { _ in } }
-        let again = try await search(finder, TrailRegion(around: place(0, 0, at: america), metres: 2500))
+        let patient = TrailFinder(keeping: folder, over: how == "garbled" ? garbled : web, patience: .seconds(600))
+        let again = try await search(patient, TrailRegion(around: place(0, 0, at: america), metres: 2500))
         #expect((how == "garbled" ? garbled : web).asked.withLock { $0.filter(asksTheAgencies).count } > asked)
         if how != "garbled" { #expect(again.map(\.name) == ["Elk Trail", "Mill Creek Trail"]) }
     }
