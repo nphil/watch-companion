@@ -203,8 +203,10 @@ public struct ZipReader: Sendable {
         let tail = min(source.count, 22 + 65_535)
         guard tail >= 22 else { throw ZipError.notAZip }
         let bytes = try source.bytes(at: source.count - tail, count: tail)
+        // It reaches to the very end: in a download that was cut off, an archive inside must not pass for the whole.
         guard let found = stride(from: tail - 22, through: 0, by: -1).first(where: {
             bytes[$0] == 0x50 && bytes[$0 + 1] == 0x4B && bytes[$0 + 2] == 0x05 && bytes[$0 + 3] == 0x06
+                && $0 + 22 + number(bytes, $0 + 20, 2) == tail
         }) else { throw ZipError.notAZip }
         let endRecord = source.count - tail + found
         var count = number(bytes, found + 10, 2), length = number(bytes, found + 12, 4)
