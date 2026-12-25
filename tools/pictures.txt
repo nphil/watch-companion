@@ -12,6 +12,13 @@ sleep-held -sample normal -page sleep.200
 sleep-contrast -sample normal -page sleep look=light contrast=high
 activities-dark -sample normal -page acts
 activities-light -sample normal -page acts look=light
+ways-dark -sample years -page ways wait=25
+ways-light -sample years -page ways look=light wait=25
+ways-large -sample years -page ways text=accessibility-large wait=25
+ways-year -sample years -page waysyear wait=25
+ways-touched -sample years -page waystouched wait=25
+ways-touched-light -sample years -page waystouched look=light wait=25
+ways-touched-large -sample years -page waystouched text=accessibility-large wait=25
 hike-dark -sample normal -page hike
 hike-light -sample normal -page hike look=light
 run-dark -sample normal -page run

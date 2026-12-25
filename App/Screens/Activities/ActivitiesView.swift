@@ -66,10 +66,13 @@ struct ActivitiesView: View {
     }
 
     private var head: some View {
-        let title = PageTitle("Activities").layoutPriority(1)
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { title.fixedSize(); Spacer(minLength: 0); trails }
-            VStack(alignment: .leading, spacing: 8) { title; trails }
+        // Beside "Trails", once some activity has a line: the map of everywhere walked.
+        WaysEntry(book: book) { ways in
+            let title = PageTitle("Activities").layoutPriority(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { title.fixedSize(); Spacer(minLength: 0); ways; trails }
+                VStack(alignment: .leading, spacing: 8) { title; HStack(spacing: 8) { ways; trails } }
+            }
         }
     }
 

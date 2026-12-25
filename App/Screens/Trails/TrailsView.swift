@@ -98,7 +98,7 @@ struct TrailsView: View {
 }
 
 /// A round button that floats, or a part of one that holds several.
-private struct RoundGlass: ViewModifier {
+struct RoundGlass: ViewModifier {
     var isAlone = true
 
     func body(content: Content) -> some View {

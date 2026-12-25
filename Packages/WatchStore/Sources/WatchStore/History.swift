@@ -99,6 +99,11 @@ extension WatchStore {
         }
     }
 
+    /// Whether any activity has a way, without reading one.
+    public func hasWays() throws -> Bool {
+        try database.read { try Bool.fetchOne($0, sql: "SELECT EXISTS(SELECT 1 FROM way)") ?? false }
+    }
+
     public func way(ofActivity id: String) throws -> [ActivityWay.Position]? {
         try database.read { try Data.fetchOne($0, sql: "SELECT line FROM way WHERE activity = ?", arguments: [id]) }
             .map(Self.positions)
