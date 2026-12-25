@@ -123,6 +123,7 @@ extension WatchStore {
                     DELETE FROM vo2_max;
                     DELETE FROM workout_minute;
                     """)
+                try Self.clearReadiness(db)
                 var writer = try Writer(db, now: now())
                 let start = writer.number
                 let stored = try Row.fetchAll(db, sql: "SELECT key, path, utc_offset FROM file ORDER BY id")
