@@ -2,8 +2,9 @@ import AppSources
 import Foundation
 import Outland
 
-/// The tiles in which trails are found, and those with the heights. They come from the two map services, four at a time,
-/// and stay in a folder: looking at the same land again costs nothing, and works without a network.
+/// The tiles in which trails are found, those with the heights and the squares of official trails. They come from the two
+/// map services and the U.S. Geological Survey, four at a time, and stay in a folder: looking at the same land again costs
+/// nothing, and works without a network.
 actor TrailTiles {
     enum Kind: String { case map, heights }
 
@@ -17,6 +18,7 @@ actor TrailTiles {
 
     /// The open map is made anew every week, but trails hardly change.
     private static let freshFor = 30 * 86_400.0
+    private static let officialFreshFor = 90 * 86_400.0
     private static let mostKept = 150_000_000
 
     init(keeping folder: URL, over web: any Web) {
@@ -27,20 +29,42 @@ actor TrailTiles {
     func content(_ kind: Kind, _ tile: Tile) async throws -> [UInt8] {
         let name = "\(kind.rawValue)-\(tile.z)-\(tile.x)-\(tile.y)"
         if let under = loading[name] { return try await under.value }
-        let task = Task { try await load(kind, tile, folder.appending(path: name)) }
+        let task = Task {
+            try await kept(name, for: Self.freshFor) { try await download.get(kind == .map ? mapAddress() : OpenSources.heights, tile) }
+        }
         loading[name] = task
         defer { loading[name] = nil }
         return try await task.value
     }
 
-    private func load(_ kind: Kind, _ tile: Tile, _ file: URL) async throws -> [UInt8] {
+    /// The official trails of one square, or a failure at `end` at the latest. Unlike a tile it is not shared with whoever
+    /// else asks, so that it stops with the one who does.
+    func official(_ square: Tile, until end: ContinuousClock.Instant) async throws -> [UInt8] {
+        try await kept("trails-\(square.z)-\(square.x)-\(square.y)", for: Self.officialFreshFor) { [download] in
+            guard ContinuousClock.now < end else { throw AreaError.unreachable }
+            return try await withThrowingTaskGroup(of: [UInt8].self) { group in
+                group.addTask { try await OfficialTrails.answer(of: square, over: download) }
+                group.addTask {
+                    try await Task.sleep(until: end, clock: .continuous)
+                    throw AreaError.unreachable
+                }
+                defer { group.cancelAll() }
+                return try await group.next()!
+            }
+        }
+    }
+
+    /// What the folder has of this name, unless it is older than that and there is a newer one to be had.
+    private func kept(_ name: String, for freshFor: Double, or get: () async throws -> [UInt8]) async throws -> [UInt8] {
+        let file = folder.appending(path: name)
         let kept = try? Data(contentsOf: file)
         let made = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let kept, let made, Date.now.timeIntervalSince(made) < Self.freshFor { return [UInt8](kept) }
+        if let kept, let made, Date.now.timeIntervalSince(made) < freshFor { return [UInt8](kept) }
         await enter()
         defer { leave() }
         do {
-            let bytes = try await download.get(kind == .map ? mapAddress() : OpenSources.heights, tile)
+            try Task.checkCancellation()
+            let bytes = try await get()
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? Data(bytes).write(to: file, options: .atomic)
             return bytes
@@ -90,6 +114,8 @@ struct NamedWays: Sendable {
         var name: String
         var kind: Trail.Kind
         var lines: [[Point]]
+        /// Nil for the open map.
+        var publisher: String?
     }
 
     private(set) var ways: [Way] = []

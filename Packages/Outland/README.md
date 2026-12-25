@@ -73,7 +73,8 @@ no network, so it works while iOS has the app awake for a moment only.
 
 ## Trails
 
-The second library, `Trails`, finds hiking trails in the same open map, for any watch. It needs no app on the watch.
+The second library, `Trails`, finds hiking trails in the same open map, and in the United States those that agencies have
+besides, for any watch. It needs no app on the watch.
 
 ```swift
 let finder = TrailFinder(keeping: folder)     // tiles stay there, up to 150 MB; a place for caches will do
@@ -81,6 +82,7 @@ for try await search in finder.trails(in: TrailRegion(around: place)) { … }  /
 try await finder.profile(of: trail)           // heights, up, down, seconds, grade; worked out once
 try await finder.route(of: trail)             // a `Route` with heights, for the library and the watch
 TrailFinder.credits                           // to be shown where trails are
+trail.publisher                               // nil from the open map, else "U.S. Forest Service", "State of …"
 ```
 
 - **What is a trail:** everything in the layer `transportation_name` that is a path or a track, and what belongs to a walking route
@@ -97,9 +99,24 @@ TrailFinder.credits                           // to be shown where trails are
 - **Limits:** 800 tiles a search (about 55 by 55 km), four downloads at once, tiles are fresh for 30 days; without a network old ones do.
 - Where most paths have no name (the Alps) the open map's tiles know only parts of the signed routes, and so does this.
 - Nothing about a place, a tile or a name goes to a log.
+- **Official trails** (`OfficialTrails`): the U.S. Geological Survey's National Digital Trails
+  (`partnerships.nationalmap.gov`, public domain), where the 48 states, Alaska, Hawaii and Puerto Rico are. It is asked by
+  squares of about 30 km, at most two at a time, while the map is read; a square is 50 to 600 kB, takes under a second and
+  is kept for 90 days, longer without a network. Cancelling the search stops it. When the server fails or takes more than
+  8 s, the search ends with the open map's trails alone. Their pieces join like the open map's, but no gap is bridged.
+- **Which of them are added:** named ones of 500 m or more, without water and snow trails, of which less than half runs
+  within 30 m of what the open map has by name. Not one whose name the open map has within 150 m, trail numbers aside
+  ("Elk Trail #25" is "Elk"). One on a path that the map has without a name is added. A trail of which less than half and
+  less than 2 km shows in the area cannot be judged, and is left to a search where it is.
+- **Their names** are written as on a sign: "BEAR CK LOOP TRL #112" reads "Bear Creek Loop Trail", of "road - trail" the
+  trail is taken.
+- **What goes to whom:** the map and the heights as for every tile; the Geological Survey learns which square of about
+  30 km somebody looks at, and nothing else.
 
 Tried on land of 28 by 28 km: mountains with 71 trails (49 of them dirt roads), a city with 75, the Alps with 343; 3 to 6 s over the
-network, 1 to 2 s from the folder.
+network, 1 to 2 s from the folder. Official trails on about 25 by 25 km: forest mountains 9 added (42 km, almost all of it on
+no path of the open map), a city 43 (61 km, mostly park paths without a name), a ridge in a national park 4 (4 km),
+western wilderness 1 (1 km: the open map has that land well).
 
 ## Making a map of a place
 

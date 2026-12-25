@@ -26,7 +26,7 @@ struct TrailNet {
     }
 
     /// Ends this close to each other, about 60 m, are the two sides of a road: the trail goes on there.
-    private static let across = 30.0
+    static let across = 30.0
 
     private var branches: [Branch] = []
     private var places: [Point] = []
