@@ -151,7 +151,7 @@ struct NamedWays: Sendable {
 /// All ways on one tile that somebody on foot may take, and the car parks: for what the names leave out.
 struct AllWays: Sendable {
     struct Way: Sendable {
-        /// How little a hiker likes to walk there: 1, gladly.
+        /// How little a hiker likes to walk there: 1, gladly. Never on a highway, but one may arrive on it.
         var dislike: Double
         var isRoad: Bool
         var line: [Point]
@@ -174,6 +174,7 @@ struct AllWays: Sendable {
             case "service", "minor": (dislike, isRoad) = (1.2, true)
             case "tertiary": (dislike, isRoad) = (1.4, true)
             case "secondary", "primary": (dislike, isRoad) = (2, true)
+            case "trunk": (dislike, isRoad) = (.infinity, true)
             default: continue
             }
             for part in lines.flatMap({ cut($0, into: whole, edge: OpenMap.edge).flatMap(\.pieces) }) {

@@ -91,6 +91,7 @@ TrailFinder.credits                           // to be shown where trails are
   1.7 times as long; `AllWays` says how little one likes to walk where.
 - **Ends:** a trail is followed beyond the land searched, up to 60 km; longer ones stay `isOpenEnded`.
 - **Direction:** from the end where a car park or a road is nearest, else from the west. A ring begins there, too.
+  `canStartAtEnd` says that the other end would do as well: the app then starts at the lower one.
 - **Climb:** heights every 15 m from the terrain tiles, steps below 3 m left out. Against the 10 m model of the U.S. Geological Survey
   that is 5 % too much on ten trails of 70 km. Time: DIN 33466. Grade: the scale of Shenandoah National Park.
 - **Limits:** 800 tiles a search (about 55 by 55 km), four downloads at once, tiles are fresh for 30 days; without a network old ones do.
