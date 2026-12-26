@@ -12,7 +12,7 @@ struct WordsField: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            TextField(example, text: $text, axis: .vertical)
+            TextField(label, text: $text, prompt: Text(example).foregroundStyle(Color.ink2), axis: .vertical)
                 .lineLimit(1...4).focused($isWriting).submitLabel(.done)
                 .padding(.leading, 16).padding(.vertical, 14)
                 .accessibilityLabel(label)
