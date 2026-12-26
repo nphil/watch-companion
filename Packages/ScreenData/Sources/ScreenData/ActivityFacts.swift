@@ -22,6 +22,12 @@ public struct ActivityFacts: Equatable, Sendable {
     /// Percent.
     public var solar: Double?
 
+    /// Seconds stood still, and how often for 3 minutes or more.
+    public var stopped: Double?, breaks: Int?
+    /// Metres above the sea.
+    public var highest: Double?, lowest: Double?
+    public var longestClimb: Climb?
+
     public init() {}
 
     init(_ sessions: [ActivitySession], row: ActivityRow) {

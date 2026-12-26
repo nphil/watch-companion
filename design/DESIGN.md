@@ -178,14 +178,15 @@ Reduce Motion: the marks jump and one stretch fades into the other.
 ### One activity
 Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - **Bars** run clockwise from just after the round window (56 degrees) to just before the top (345 degrees), 144 of them, 40 deep. Colour is effort, in four steps: easy `quiet`, steady `steady`, hard `hard`, very hard `heart`. The mock-up starts them at 0, 112, 128 and 148 bpm; the app uses the person's own zones.
-- **With a route:** distance runs along the ring, bar length is height, and the map fills the inside. **Without:** time runs along it, bar length is heart rate, and the centre shows the average.
+- **With a route:** distance runs along the ring, bar length is height, and the map fills the inside. A touch inside the ring, or the small round button with two arrows at the lower right of the map (VoiceOver: "Whole map"), opens the whole map. **Without:** time runs along it, bar length is heart rate, and the centre shows the average.
 - The round window (29 %) shows the heart rate at the hand.
 - **Finger on the bars** (the outer third of the ring): the hand follows, the dot walks the route, the map leans in, and the three figures below change from the whole (Distance 11.1 mi, Climb 2,620 ft, Time 5 h 39 m) to the moment (6.2 mi, Elevation 4,120 ft, 3 h 10 m). Letting go brings the whole back. Inside the ring the page scrolls as normal.
-- Below, in this order: the name (a text field; emptied it brings back the watch's own), day and times, three figures, the strips, the splits, "Heart rate zones" with the time in each of the same four steps and colours, the figures, and the same way.
+- Below, in this order: the name (a text field; emptied it brings back the watch's own), day and times, three figures, the trail, the strips, the splits, "Heart rate zones" with the time in each of the same four steps and colours, the figures, and the same way.
+- **The trail** it was on, where a saved route fits: at least 60 % of the walked way within 60 m of it, or 60 % of the route walked; one named like the recording wins. A row with the route's small picture, its name, and **All of it** or how much of the route was walked (**84%**). A touch opens the route's page. Nothing fits: no row.
 - **Strips:** heart rate, pace (speed for a ride), elevation and, where recorded, cadence, power and temperature. Full width, 96 high, each on its own scale with its highest and lowest written at it, the name at the left and the value at the finger at the right. By distance where there is a way, else by time; heart in the colour of its effort, elevation in the colour of its steepness, the others `quiet`. Pauses are thin gaps, a stop is a gap in the pace (smoothed over some 25 seconds), never a spike.
 - **One finger place** for ring and strips: moving on a strip moves the hand on the ring, the dot on the map and every strip's value, and the other way round. It clicks like the night, harder at every whole mile or kilometre.
 - **Splits:** every mile or kilometre, by the iPhone's units, the last shorter one marked with its length; per row number, pace (speed for a ride), a bar that is longer the faster, climb, average heart. The fastest full one is in the accent colour. **Laps** instead where the person pressed them (more than one that is not an automatic mile or kilometre lap), with a switch only when both exist. Without a way, the laps are Sets (Lengths for a swim); fewer than two show nothing. At accessibility text sizes a row has no bar and no columns.
-- **Figures:** cards of label and value without headings, only what the watch recorded: moving and total time (when a minute apart), climb, descent, average and best pace or speed; average and highest heart rate, calories, cadence, power, temperature from to; aerobic and anaerobic effect, training load, energy before and after, solar.
+- **Figures:** cards of label and value without headings, only what the watch recorded: moving and total time (when a minute apart), climb, descent, highest and lowest point, the longest climb (its metres and length, when over 50 m), how often a break of 3 minutes or more was taken and how long one stood still in all, average and best pace or speed; average and highest heart rate, calories, cadence, power, temperature from to; aerobic and anaerobic effect, training load, energy before and after, solar.
 - **Same way:** shown from the second time on (same start within 200 m, length within 10 %, 80 % of the line within 60 m, same sport): how many times, best and usual time. A tap opens the list: date, time, and how much longer or shorter than this one.
 - VoiceOver: the ring is adjustable, "Move along the activity", *"6.2 miles, 4,120 feet, heart 128"*; steps of 2 %. A strip reads its lowest and highest, a split row all its values.
 - The menu in the bar: **Save as route** and **GPX file** (with times and heart rate) for an activity with a route, **Picture** (1080 x 1350: name, date, ring with map and figures, the app's name small; light or dark as the iPhone is) and **Delete activity**, which asks first and goes back.
@@ -201,6 +202,27 @@ Page with Back; no large title. The ring is `min(width - 24, 0.47 x height)`.
 - **Race times** (5 km, 10 km, Half, Marathon), only where the watch writes them.
 
 A finger on any graph shows that day or week in the card's head, one to one, with a click for each step and a stop at both ends; letting go brings today back. VoiceOver: each graph is adjustable. Courses over days (readiness, VO2 max) have one switch, **3 months, Year, All**, at the top of the first of them, once there is more than three months of history. The row that opens Training says the first of: **Readiness** (today's), **Recovery**, **Training load**, **VO2 max**, an older readiness, **Intensity minutes**; with none the row and the page are not there.
+
+### The whole map
+The way of one activity on the whole screen. It grows out of the round map and shrinks back into it with the cross (with Reduce Motion it fades).
+
+**The map** is the trail finder's: calm, with parking, camp sites and parks; the globe turns it into pictures from above. North is up, and the whole way is in sight above the panel. From the bottom up:
+- the trail it was on: a wide pale line in the accent colour with an edge of ground;
+- the walked way, 4.5 wide with an edge of ground, in the colour of what the panel shows: elevation by steepness, heart rate by effort, pace from `quiet` to accent;
+- where it began (play) and ended (chequered flag), one sign where those are within 60 m; a small disc with a pause sign where one stood for 3 minutes or more; a mountain with its height at the highest point, if there was more than 100 m of climb;
+- numbered dots every mile or kilometre, only as far apart as lets them be read and at most 12 in sight;
+- the dot under the finger. The map moves only as far as the dot would otherwise leave what is free of it.
+
+**What each touch does:** the way, a move of the finger's place there; a break, how long and when (*"12 min, 11:40 AM"*); the button with two arrows inward, which appears once the person moved the map, the whole way again; the cross, back.
+
+**The panel** stands at the bottom as the trail finder's does (ground at 86 % over blur, rounded), one height, nothing to pull:
+1. the activity's name, and at the right the trail's name with a signpost (the signpost alone where both are named alike);
+2. three figures: **Distance, Climb, Time** (**Moving** with the moving time when that is more than a minute less); under the finger **Distance, Elevation, Time** up to there;
+3. **Elevation, Heart rate, Pace** (Speed for a ride), only those recorded: it changes the graph and the colour of the way together;
+4. the value at the finger, and small beside it the heart rate and pace of the moment;
+5. the graph, full width.
+
+The finger's place is the page's own: it clicks as on the page, and closing the map leaves ring and strips where the finger left it. VoiceOver: the graph is adjustable; breaks and the highest point are read out.
 
 ### Routes
 Ways to follow on the watch. They stay on the iPhone and go to the watch only; Home Assistant and Apple Health do not get them. They come from **Find trails**, from **Draw on map**, as files opened in the app or shared to it (GPX, TCX, KML, KMZ, GeoJSON, FIT courses) or picked with **Add route** (+), or from an activity.

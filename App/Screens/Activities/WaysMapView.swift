@@ -36,13 +36,13 @@ struct WaysMapView: UIViewRepresentable {
 
     func makeCoordinator() -> WaysMapKeeper { WaysMapKeeper(self) }
 
-    func makeUIView(context: Context) -> TrailMapView {
-        let map = TrailMapView()
+    func makeUIView(context: Context) -> LaidOutMapView {
+        let map = LaidOutMapView()
         context.coordinator.furnish(map)
         return map
     }
 
-    func updateUIView(_ map: TrailMapView, context: Context) {
+    func updateUIView(_ map: LaidOutMapView, context: Context) {
         context.coordinator.show(self, on: map)
     }
 }
@@ -75,20 +75,11 @@ final class WaysMapKeeper: NSObject {
 
     init(_ view: WaysMapView) { self.view = view }
 
-    func furnish(_ map: TrailMapView) {
+    func furnish(_ map: LaidOutMapView) {
         map.delegate = self
         map.preferredConfiguration = Self.style(isSatellite: view.isSatellite)
-        map.insetsLayoutMarginsFromSafeArea = false
-        map.showsCompass = false
+        map.standUnderButtons()
         map.isPitchEnabled = false
-        let compass = MKCompassButton(mapView: map)
-        compass.compassVisibility = .adaptive
-        compass.translatesAutoresizingMaskIntoConstraints = false
-        map.addSubview(compass)
-        NSLayoutConstraint.activate([
-            compass.trailingAnchor.constraint(equalTo: map.trailingAnchor, constant: -16),
-            compass.topAnchor.constraint(equalTo: map.safeAreaLayoutGuide.topAnchor, constant: 112),
-        ])
         let touch = UITapGestureRecognizer(target: self, action: #selector(touch(_:)))
         let twice = UITapGestureRecognizer()
         twice.numberOfTapsRequired = 2
@@ -97,7 +88,7 @@ final class WaysMapKeeper: NSObject {
         touch.require(toFail: twice)  // two are the map's own: closer
         map.addGestureRecognizer(twice)
         map.addGestureRecognizer(touch)
-        map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: TrailMapView, _: UITraitCollection) in
+        map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: LaidOutMapView, _: UITraitCollection) in
             self?.drawAgain(on: map)
         }
         isUnfinished = true
@@ -106,7 +97,7 @@ final class WaysMapKeeper: NSObject {
 
     // MARK: Following the page
 
-    func show(_ view: WaysMapView, on map: TrailMapView) {
+    func show(_ view: WaysMapView, on map: LaidOutMapView) {
         let last = self.view
         self.view = view
         guard !map.bounds.isEmpty else {
@@ -128,7 +119,7 @@ final class WaysMapKeeper: NSObject {
         follow(on: map)
     }
 
-    private func start(on map: TrailMapView) {
+    private func start(on map: LaidOutMapView) {
         cover(map)
         drawn = view.lines
         let page = view.model.page
@@ -138,11 +129,11 @@ final class WaysMapKeeper: NSObject {
         follow(on: map)
     }
 
-    private func cover(_ map: TrailMapView) {
+    private func cover(_ map: LaidOutMapView) {
         map.layoutMargins = UIEdgeInsets(top: view.covered.top, left: 0, bottom: view.covered.bottom, right: 0)
     }
 
-    private func follow(on map: TrailMapView) {
+    private func follow(on map: LaidOutMapView) {
         guard let next = view.fit, next.id != fit else { return }
         let isFirst = fit == nil
         fit = next.id
@@ -160,7 +151,7 @@ final class WaysMapKeeper: NSObject {
 
     // MARK: Drawing
 
-    private func drawAgain(on map: TrailMapView) {
+    private func drawAgain(on map: LaidOutMapView) {
         map.removeOverlays(map.overlays)
         partial = nil
         chosen = []
@@ -190,7 +181,7 @@ final class WaysMapKeeper: NSObject {
                 months[last].month < shown.lowerBound || months[first].month > shown.upperBound)
     }
 
-    private func showMonths(on map: TrailMapView) {
+    private func showMonths(on map: LaidOutMapView) {
         let split = years.indices.first { year in
             let part = coverage(year)
             return !part.isWhole && !part.isNone
@@ -223,7 +214,7 @@ final class WaysMapKeeper: NSObject {
     }
 
     /// How strongly each drawing stands. Nothing is drawn again for this.
-    private func shade(on map: TrailMapView, keeping year: Int? = nil) {
+    private func shade(on map: LaidOutMapView, keeping year: Int? = nil) {
         for lines in drawings.joined() where lines.year != year {
             map.renderer(for: lines)?.alpha = alpha(lines)
         }
@@ -238,7 +229,7 @@ final class WaysMapKeeper: NSObject {
         return year != partial?.year && coverage(year).isWhole ? strength : 0
     }
 
-    private func drawChosen(on map: TrailMapView) {
+    private func drawChosen(on map: LaidOutMapView) {
         map.removeOverlays(chosen)
         chosen = []
         let ids = Set(view.touched)
@@ -270,10 +261,10 @@ final class WaysMapKeeper: NSObject {
     // MARK: Touches
 
     @objc private func touch(_ touch: UITapGestureRecognizer) {
-        guard let map = touch.view as? TrailMapView else { return }
+        guard let map = touch.view as? LaidOutMapView else { return }
         let place = touch.location(in: map)
         let here = map.convert(place, toCoordinateFrom: map)
-        let beside = map.convert(CGPoint(x: place.x + 22, y: place.y), toCoordinateFrom: map)
+        let beside = map.convert(CGPoint(x: place.x + LaidOutMapView.reach, y: place.y), toCoordinateFrom: map)
         let reach = MKMapPoint(here).distance(to: MKMapPoint(beside))
         view.model.touch(Place(latitude: here.latitude, longitude: here.longitude), within: reach)
     }

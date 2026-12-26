@@ -45,6 +45,16 @@ public struct ActivityRow: Equatable, Sendable, Identifiable, Hashable {
 /// How hard the heart worked, in the person's own zones.
 public enum Effort: Int, CaseIterable, Sendable {
     case easy, steady, hard, veryHard
+
+    /// What a slope feels like on foot, up or down: over 6, 12 and 20 %.
+    public init(slope: Double) {
+        self = switch slope {
+        case ..<0.06: .easy
+        case ..<0.12: .steady
+        case ..<0.2: .hard
+        default: .veryHard
+        }
+    }
 }
 
 /// One activity along its way: by distance where there is a route, by time where there is none.
@@ -76,6 +86,10 @@ public struct ActivityPage: Equatable, Sendable {
     public var facts = ActivityFacts()
     /// Metres from start to end where the page runs by distance, else 0: it then runs by time.
     public var metres = 0.0
+    /// The name the watch gave the recording, which a new name does not change.
+    public var recordedName: String?
+    /// Where the person stood, in order. Only along a way.
+    public var stops: [Stop] = []
     /// Empty without a position.
     public var route: [Place]
     /// Minutes in each zone; empty without a heart rate.
@@ -144,6 +158,7 @@ extension Pages {
 
         var page = ActivityPage(row: row, route: [], zones: [:], moments: [], limits: limits, ends: 0...1)
         page.facts = ActivityFacts(recording.sessions, row: row)
+        page.recordedName = recording.sessions.first?.name
         guard track.count > 1 else {
             page.laps = Split.laps(recording.laps, hasWay: row.distance != nil)
             return page
@@ -171,7 +186,25 @@ extension Pages {
         let hasWay = row.distance != nil
         if hasWay && row.doing != .swimming { page.splits = Split.along(line, track: track, unit: unit) }
         page.laps = Split.laps(recording.laps, hasWay: hasWay && row.doing != .swimming)
-        if isRoute { page.metres = line.metres.last ?? 0 }
+        if isRoute {
+            page.metres = line.metres.last ?? 0
+            page.stops = stops(track, places: places, pauses: recording.pauses, offsets: offsets)
+            let stopped = page.stops.reduce(0) { $0 + $1.seconds }
+            if stopped >= 60 {
+                page.facts.stopped = stopped
+                let breaks = page.stops.count(where: \.isBreak)
+                if breaks > 0 { page.facts.breaks = breaks }
+            }
+            var heights: [Double] = [], along: [Double] = []
+            for i in 0..<track.count {
+                guard let height = track.altitude(at: i), !line.metres.isEmpty else { continue }
+                heights.append(height)
+                along.append(line.metres[i])
+            }
+            page.facts.highest = heights.max()
+            page.facts.lowest = heights.min()
+            page.facts.longestClimb = Climb.longest(heights: heights, metres: along)
+        }
         if !line.shares.isEmpty {
             page.breaks = line.breaks
             page.strips = strips(track, line, page)
@@ -217,6 +250,19 @@ extension Pages {
         }
         page.averageSpeed = page.facts.averageSpeed
         return page
+    }
+
+    private func stops(_ track: Track, places: [Int], pauses: [DateInterval], offsets: ClockOffsets) -> [Stop] {
+        let fixes = places.map {
+            Stop.Fix(time: track.time(at: $0).timeIntervalSince1970,
+                     place: Place(latitude: track.latitude(at: $0)!, longitude: track.longitude(at: $0)!),
+                     distance: track.distance(at: $0))
+        }
+        let paused = pauses.map { (from: $0.start.timeIntervalSince1970, to: $0.end.timeIntervalSince1970) }
+        return Stop.spans(fixes, pauses: paused).map { span in
+            let start = span.from / 60 + Double(offsets.offset(at: Int(span.from))) / 60
+            return Stop(start: start, seconds: span.to - span.from, place: span.place)
+        }
     }
 
     /// Every strip from one walk through the points.

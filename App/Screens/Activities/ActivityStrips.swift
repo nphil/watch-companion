@@ -33,26 +33,52 @@ private struct StripView: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(name).foregroundStyle(Color.ink2)
+                Text(strip.kind.name(doing)).foregroundStyle(Color.ink2)
                 Spacer(minLength: 8)
                 Text(share.flatMap(strip.value).map(written) ?? " ").fontWeight(.semibold).foregroundStyle(Color.ink)
             }
             .font(.subheadline).monospacedDigit().lineLimit(1).titleSize()
-            plot.frame(height: 96)
+            StripPlot(strip: strip, breaks: breaks, doing: doing, words: words, share: share, move: move, tap: tap)
+                .frame(height: 96)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(share.flatMap(strip.value).map(written) ?? "\(written(strip.low)) to \(written(strip.high))")
-        .accessibilityAdjustableAction { direction in
-            tap(min(max((share ?? 0) + (direction == .increment ? 0.02 : -0.02), 0), 1))
-        }
+        .stripAccessibility(strip, doing: doing, words: words, share: share, tap: tap)
     }
 
-    private var plot: some View {
+    private func written(_ value: Double) -> String { strip.kind.written(value, doing, words) }
+}
+
+extension View {
+    /// Read out as one thing, and moved along like the ring.
+    func stripAccessibility(_ strip: Strip, doing: Doing, words: Words, share: Double?,
+                            tap: @escaping (Double) -> Void) -> some View {
+        func written(_ value: Double) -> String { strip.kind.written(value, doing, words) }
+        return accessibilityElement(children: .ignore)
+            .accessibilityLabel(strip.kind.name(doing))
+            .accessibilityValue(share.flatMap(strip.value).map(written)
+                ?? "\(written(strip.low)) to \(written(strip.high))")
+            .accessibilityAdjustableAction { direction in
+                tap(min(max((share ?? 0) + (direction == .increment ? 0.02 : -0.02), 0), 1))
+            }
+    }
+}
+
+/// The line of one strip with its scale, and the finger's place on it.
+struct StripPlot: View {
+    var strip: Strip
+    var breaks: [Double]
+    var doing: Doing
+    var words: Words
+    var share: Double?
+    var move: (Double?) -> Void
+    var tap: (Double) -> Void
+    /// Pace in its colours, as the way on the full map has it.
+    var isShaded = false
+
+    var body: some View {
         GeometryReader { space in
             let width = max(space.size.width, 1)
             ZStack(alignment: .topLeading) {
-                StripCurve(strip: strip, breaks: breaks).equatable()
+                StripCurve(strip: strip, breaks: breaks, isShaded: isShaded).equatable()
                 VStack(alignment: .leading) {
                     Text(written(strip.high))
                     Spacer(minLength: 0)
@@ -70,8 +96,12 @@ private struct StripView: View {
         }
     }
 
-    private var name: String {
-        switch strip.kind {
+    private func written(_ value: Double) -> String { strip.kind.written(value, doing, words) }
+}
+
+extension Strip.Kind {
+    func name(_ doing: Doing) -> String {
+        switch self {
         case .heart: "Heart rate"
         case .speed: doing == .cycling ? "Speed" : "Pace"
         case .height: "Elevation"
@@ -81,8 +111,8 @@ private struct StripView: View {
         }
     }
 
-    private func written(_ value: Double) -> String {
-        switch strip.kind {
+    func written(_ value: Double, _ doing: Doing, _ words: Words) -> String {
+        switch self {
         case .heart: "\(Int(value.rounded())) bpm"
         case .speed: doing == .cycling ? words.speed(value) : words.pace(value)
         case .height: words.height(value)
@@ -93,12 +123,23 @@ private struct StripView: View {
     }
 }
 
+/// The colour of a shade of the way, the same in a graph and on a map: the effort, or pace from quiet to accent.
+enum WayShade {
+    static func color(_ kind: Strip.Kind, _ shade: Int) -> Color {
+        kind == .speed
+            ? Color.quiet.mix(with: .accent, by: Double(shade) / Double(ActivityPage.paceShades - 1))
+            : (Effort(rawValue: shade) ?? .easy).color
+    }
+}
+
 /// The line itself. A finger on it changes nothing about it.
 private struct StripCurve: View, Equatable {
     var strip: Strip
     var breaks: [Double]
+    var isShaded: Bool
 
     var body: some View {
+        let shades = isShaded ? ActivityPage.shades(of: strip) : []
         Canvas { context, size in
             let span = max(strip.scale.upperBound - strip.scale.lowerBound, .leastNonzeroMagnitude)
             let count = strip.values.count
@@ -147,6 +188,12 @@ private struct StripCurve: View, Equatable {
             }
             if !paths.isEmpty {
                 for (effort, path) in paths { context.stroke(path, with: .color(effort.color), style: style) }
+            } else if isShaded, strip.kind == .speed {
+                let stops = shades.enumerated().map { i, shade in
+                    Gradient.Stop(color: WayShade.color(.speed, shade), location: (Double(i) + 0.5) / Double(count))
+                }
+                context.stroke(line, with: .linearGradient(Gradient(stops: stops), startPoint: .zero,
+                                                           endPoint: CGPoint(x: size.width, y: 0)), style: style)
             } else if strip.slopes.count > 1 {
                 let stops = strip.slopes.enumerated().map { i, slope in
                     Gradient.Stop(color: Effort(slope: slope).color, location: (Double(i) + 0.5) / Double(count))
