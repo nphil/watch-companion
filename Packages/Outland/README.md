@@ -49,6 +49,8 @@ no network, so it works while iOS has the app awake for a moment only.
   Outland 0.12, which tells a crash from being closed. A crash ends the trial for good, a refusal goes on to the next way
   at once, no word at all to a second try. The one try before, on 24 December, ended without a word and does not count.
   Pieces of maps are never packed.
+  **Tried on 26 December 2026** (Outland 0.13, zlib): Outland crashed within 9 seconds of the packed answer and said neither
+  `unpacked` nor `error`. 0.13 was new in the same start, so the answer is the likely cause, not the proven one. The app no longer asks for the trial.
 - Every map carries the credits the app has to show (`MapInfo.credits`).
 - The list of maps is a JSON file: `{"format": 1, "maps": [{"id", "name", "region", "made", "bounds": [south, west,
   north, east], "url", "bytes", "sha256"}]}`, addresses relative to it.

@@ -132,7 +132,7 @@ final class LinkModel {
     /// The maps. They can be downloaded again, so they stay out of the iPhone's backup.
     private static func openShelf() -> MapShelf? {
         var folder = URL.applicationSupportDirectory.appending(path: "maps", directoryHint: .isDirectory)
-        guard let shelf = try? MapShelf(folder: folder, triesPacking: true) else { return nil }
+        guard let shelf = try? MapShelf(folder: folder) else { return nil }
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
