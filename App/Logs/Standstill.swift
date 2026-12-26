@@ -24,10 +24,15 @@ enum Standstill {
     static func follow(_ journal: Journal) {
         if let words = try? String(contentsOf: file, encoding: .utf8) { journal.note("The screen stood still: \(words)", .problem) }
         try? FileManager.default.removeItem(at: file)
+        timer = makeTimer()
+    }
+
+    /// Made off the main actor: a closure written there may only run there.
+    private static func makeTimer() -> any DispatchSourceTimer {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(300))
         timer.setEventHandler { look() }
-        self.timer = timer
+        return timer
     }
 
     /// Only in front: in the background iOS stops the app whenever it likes.
