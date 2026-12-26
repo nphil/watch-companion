@@ -1,8 +1,8 @@
 import ScreenData
 import SwiftUI
 
-/// The clock of Today: a real one, with the last hours around it, each at its place. While a finger turns it, the hands fold
-/// into the middle, which opens and tells the time in figures; at rest they swing out again, to the moment chosen.
+/// The clock of Today: a real one, with the last hours around it, each at its place. While a finger turns it, its hands go
+/// along, as on a clock that is being set, and stay at the moment chosen.
 struct ClockView: View {
     @Bindable var model: TodayModel
     var size: Double
@@ -17,7 +17,6 @@ struct ClockView: View {
     var held: () -> Void
 
     @State private var grown = 1.0
-    @State private var fold = 0.0
     /// 1: the clock tells the time, as every clock does. 0: it shows what is in hand, from the newest reading on.
     @State private var lead = 1.0
     @State private var finger: Finger?
@@ -27,11 +26,6 @@ struct ClockView: View {
     @GestureState private var isTouched = false
     @Environment(\.accessibilityReduceMotion) private var isStill
     @Environment(\.colorScheme) private var scheme
-
-    private struct Pose: Equatable {
-        var isTurning: Bool
-        var tellsTime: Bool
-    }
 
     private struct Finger {
         var angle: Double
@@ -51,12 +45,16 @@ struct ClockView: View {
             DialCanvas(face: face, theme: theme).equatable().id(face).transition(.opacity)
             HoursCanvas(ring: model.ring, measure: model.measure, face: face, theme: theme, moment: moment, grown: grown)
             if face == .wheel { WheelNames(moment: moment, size: size, is12Hour: words.hasHalves) }
-            Fact(text: fact, ground: theme).offset(y: size * 0.135).opacity(face == .wheel ? 0 : 1 - fold)
+            if face == .wheel {
+                Middle(time: words.clock(time.told), fact: fact, size: size)
+            } else {
+                Fact(text: [half, fact].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", "), ground: theme)
+                    .offset(y: size * 0.135)
+            }
             if let hands = face.hands(theme) {
-                HandsView(hands: hands, moment: moment, isRunning: isRunning && time.isLive, fold: fold, size: size)
+                HandsView(hands: hands, moment: moment, isRunning: isRunning && time.isLive, size: size)
                     .shadow(color: theme.shade, radius: 1.5, y: 1.5)
             }
-            Middle(time: words.clock(time.told), fact: fact, isPlain: face == .wheel, fold: face == .wheel ? 1 : fold, size: size)
             MarkView(kind: face.mark, theme: theme, size: size, moment: moment, isFixed: face == .wheel)
         }
         .frame(width: size, height: size)
@@ -66,17 +64,10 @@ struct ClockView: View {
         .fixedPlaceSize()
         .onChange(of: model.measure) { grow() }
         .animation(isStill ? nil : .easeOut(duration: 0.25), value: face)
-        .onChange(of: face) {
-            // The new clock comes with its hands folded and swings them out.
-            fold = face == .wheel ? 0 : 1
-            withAnimation(isStill ? nil : .spring(response: 0.62, dampingFraction: 0.6)) { fold = 0 }
-            grow()
-        }
+        .onChange(of: face) { grow() }
         .onChange(of: model.ring.range == nil) { grow() }
-        .onChange(of: Pose(isTurning: time.isTurning, tellsTime: time.isLive && !time.isTurning)) { _, pose in
-            let motion = pose.isTurning ? Animation.spring(response: 0.3, dampingFraction: 1)
-                : .spring(response: 0.52, dampingFraction: 0.62)
-            withAnimation(isStill ? nil : motion) { (fold, lead) = (pose.isTurning ? 1 : 0, pose.tellsTime ? 1 : 0) }
+        .onChange(of: time.isLive && !time.isTurning) { _, tellsTime in
+            withAnimation(isStill ? nil : .settle) { lead = tellsTime ? 1 : 0 }
         }
         .onChange(of: isStill, initial: true) { time.isStill = isStill }
         .onChange(of: isTouched) {
@@ -97,6 +88,8 @@ struct ClockView: View {
     }
 
     private var fact: String { model.fact ?? news ?? "" }
+    /// Hands do not say whether it is morning or evening. Now everybody knows.
+    private var half: String? { model.time.isLive ? nil : words.clock(model.time.told).half }
 
     private func grow() {
         guard !isStill else { return }
@@ -223,76 +216,60 @@ private struct Hand: View {
     }
 }
 
-/// The hands. Folding, they draw into the middle; coming out they turn the last bit into place.
+/// The hands.
 private struct HandsView: View, Animatable {
     var hands: ClockFace.Hands
     var moment: Moment
     var isRunning: Bool
-    var fold: Double
     var size: Double
 
-    nonisolated var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(fold, moment.lead) }
-        set { (fold, moment.lead) = (newValue.first, newValue.second) }
+    nonisolated var animatableData: Double {
+        get { moment.lead }
+        set { moment.lead = newValue }
     }
 
     var body: some View {
-        // Nothing can be drawn at a length of nothing.
-        let hour = moment.hourHand, out = max(1 - fold, 0.001), swing = Angle.degrees(-26 * fold)
+        let hour = moment.hourHand
         ZStack {
-            Hand(parts: hands.hour, size: size).scaleEffect(x: 1, y: out).rotationEffect(hour + swing)
-            Hand(parts: hands.minute, size: size).scaleEffect(x: 1, y: out).rotationEffect(hour * 12 + swing * 1.7)
+            Hand(parts: hands.hour, size: size).rotationEffect(hour)
+            Hand(parts: hands.minute, size: size).rotationEffect(hour * 12)
             if isRunning {
                 TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { context in
                     let second = context.date.timeIntervalSinceReferenceDate.rounded(.down).truncatingRemainder(dividingBy: 60)
                     Hand(parts: hands.second, size: size).rotationEffect(.degrees(second * 6))
                 }
-                .scaleEffect(out).transition(.opacity)
+                .transition(.opacity)
             }
-            Hand(parts: hands.hub, size: size).opacity(out > 0.02 ? 1 : 0)
+            Hand(parts: hands.hub, size: size)
         }
         .animation(.easeOut(duration: 0.15), value: isRunning)
     }
 }
 
-/// The middle that opens while the clock turns: the time in figures, and what is known about it.
-private struct Middle: View, Animatable {
+/// The middle of the wheel, which has no hands: the time in figures, and what is known about it.
+private struct Middle: View {
     var time: (time: String, half: String?)
     var fact: String
-    /// Always open, and without a plate.
-    var isPlain: Bool
-    var fold: Double
     var size: Double
     @ScaledMetric(relativeTo: .title) private var grows = 1.0
 
-    nonisolated var animatableData: Double {
-        get { fold }
-        set { fold = newValue }
-    }
-
     var body: some View {
-        let figure = size * (isPlain ? 0.115 : 0.1) * min(grows, 1.1), clear = min(max((fold - 0.45) / 0.45, 0), 1)
-        ZStack {
-            if !isPlain { Circle().fill(Color.raised).shadow(color: .black.opacity(0.12), radius: 9, y: 5) }
-            VStack(spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: figure * 0.08) {
-                    Text(time.time).font(.figure(figure, .semibold)).monospacedDigit().tracking(-0.8).foregroundStyle(Color.ink)
-                    if let half = time.half {
-                        Text(half).font(.system(size: figure * 0.42, weight: .bold)).foregroundStyle(Color.ink2)
-                    }
+        let figure = size * 0.115 * min(grows, 1.1)
+        VStack(spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: figure * 0.08) {
+                Text(time.time).font(.figure(figure, .semibold)).monospacedDigit().tracking(-0.8).foregroundStyle(Color.ink)
+                if let half = time.half {
+                    Text(half).font(.system(size: figure * 0.42, weight: .bold)).foregroundStyle(Color.ink2)
                 }
-                Text(fact.isEmpty ? " " : fact)
-                    .font(.system(size: max(12, size * 0.037), weight: .medium)).foregroundStyle(Color.ink2)
             }
-            .fixedSize().opacity(clear)
+            Text(fact.isEmpty ? " " : fact)
+                .font(.system(size: max(12, size * 0.037), weight: .medium)).foregroundStyle(Color.ink2)
         }
-        .frame(width: size * 0.43, height: size * 0.43)
-        .scaleEffect(isPlain ? 1 : max(fold, 0))
-        .opacity(min(max(fold * 3, 0), 1))
+        .fixedSize()
     }
 }
 
-/// What is known, while the hands are out: small, under the middle, and still to be read when a hand passes.
+/// What is known: small, under the middle, and still to be read when a hand passes.
 private struct Fact: View {
     var text: String
     var ground: Theme

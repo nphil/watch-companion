@@ -55,6 +55,8 @@ final class NoticesModel {
     /// The automation has handed something over at least once.
     var isSetUp: Bool { saved.lastHeard != nil }
     var hasModel: Bool { judge.hasModel }
+    /// What there is to choose. A watch that takes none of the app's own has nothing between all and none.
+    var modes: [Mode] { saved.isProven == false && mode != .chosen ? [.all, .none] : Mode.allCases }
     /// What iOS sends the watch for apps stays on until the automation has handed something over: no gap between the two.
     private var wantsApps: Bool { mode == .all || (mode == .chosen && !isSetUp) }
 
@@ -113,7 +115,7 @@ final class NoticesModel {
                 if saved.isProven != true {
                     _ = await link.offerNotices(false)
                     if mode == self.mode { giveUp(isOn ? .all : .none) }
-                    return
+                    continue  // something else was chosen meanwhile
                 }
             }
             if isOn != wantsApps {
@@ -127,6 +129,12 @@ final class NoticesModel {
                 note("Notices: \(mode.rawValue)", .normal)
             }
         } while isPending
+    }
+
+    /// The wearer saw one of the app's own on the watch, or none, on the page Test.
+    func prove(_ isProven: Bool) {
+        saved.isProven = isProven
+        save()
     }
 
     private func giveUp(_ before: Mode) {

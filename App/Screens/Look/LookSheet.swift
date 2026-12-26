@@ -77,7 +77,7 @@ struct LookSheet: View {
             WidgetCenter.shared.reloadAllTimelines()
         } label: {
             VStack(spacing: 7) {
-                ClockPicture(face: face, theme: theme)
+                ClockPicture(face: face, theme: theme).equatable()
                     .frame(width: 96, height: 104).clipShape(.rect(cornerRadius: 20))
                     .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.edge) }
                     .padding(3)
@@ -93,39 +93,36 @@ struct LookSheet: View {
     }
 }
 
-/// A clock in a theme, small and still, at nine past ten, as in every shop window.
-struct ClockPicture: View {
+/// A clock in a theme, small and still, at nine past ten, as in every shop window. One drawing of a fixed size: twenty of
+/// them stand in a row and are drawn again with every choice.
+struct ClockPicture: View, Equatable {
     var face: ClockFace
     var theme: Theme
 
     private static let minute = 3 * 1440 + 609.0
 
     var body: some View {
-        GeometryReader { space in
-            let size = space.size, radius = min(size.width, size.height) * 0.4
-            ZStack {
-                Ground(shown: theme)
-                Canvas { context, box in
-                    // The motif is drawn for a page and made smaller, or its lines would be too thick.
-                    let scale = radius / 173, middle = CGPoint(x: box.width / 2 / scale, y: box.height / 2 / scale)
-                    var page = context
-                    page.scaleBy(x: scale, y: scale)
-                    let clock = CGRect(x: middle.x - 173, y: middle.y - 173, width: 346, height: 346)
-                    let whole = CGSize(width: box.width / scale, height: box.height / scale)
-                    MotifDrawing(theme: theme, size: whole, clock: clock).draw(&page)
-                    context.translateBy(x: box.width / 2, y: box.height / 2)
-                    ClockHours(ring: Self.day, measure: .heart, face: face, theme: theme, shown: Self.minute, isSmall: true)
-                        .draw(&context, radius: radius)
-                    context.scaleBy(x: radius / 100, y: radius / 100)
-                    face.draw(&context, theme)
-                    if let hands = face.hands(theme) {
-                        draw(hands.hour, &context, turned: Self.minute / 720)
-                        draw(hands.minute, &context, turned: Self.minute / 60)
-                        draw(hands.hub, &context, turned: 0)
-                    } else {
-                        context.draw(Text("10:09").font(.figure(34, .semibold)).foregroundStyle(theme.color(.ink)), at: .zero)
-                    }
-                }
+        Canvas { context, size in
+            let radius = min(size.width, size.height) * 0.4
+            Ground.draw(theme, context, size)
+            // The motif is drawn for a page and made smaller, or its lines would be too thick.
+            let scale = radius / 173, middle = CGPoint(x: size.width / 2 / scale, y: size.height / 2 / scale)
+            var page = context
+            page.scaleBy(x: scale, y: scale)
+            let clock = CGRect(x: middle.x - 173, y: middle.y - 173, width: 346, height: 346)
+            let whole = CGSize(width: size.width / scale, height: size.height / scale)
+            MotifDrawing(theme: theme, size: whole, clock: clock).draw(&page)
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            ClockHours(ring: Self.day, measure: .heart, face: face, theme: theme, shown: Self.minute, isSmall: true)
+                .draw(&context, radius: radius)
+            context.scaleBy(x: radius / 100, y: radius / 100)
+            face.draw(&context, theme)
+            if let hands = face.hands(theme) {
+                draw(hands.hour, &context, turned: Self.minute / 720)
+                draw(hands.minute, &context, turned: Self.minute / 60)
+                draw(hands.hub, &context, turned: 0)
+            } else {
+                context.draw(Text("10:09").font(.figure(34, .semibold)).foregroundStyle(theme.color(.ink)), at: .zero)
             }
         }
         .accessibilityHidden(true)

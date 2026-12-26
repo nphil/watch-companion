@@ -69,6 +69,7 @@ final class NoticeTrial {
         isReported = true
         let numbers: String = seen.isEmpty ? "none" : seen.sorted().map(String.init).joined(separator: ", ")
         link.journal.note("Notice trial: seen on the watch: \(numbers)")
+        link.notices.prove(!seen.isDisjoint(with: [1, 2, 4, 5]))
         if seen.contains(3) || seen.contains(6) { link.trial.pass(.notification) }
         let sent = (1...Self.count).filter { $0 % 3 == 0 }.map { "notice-trial-\($0)" }
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: sent)

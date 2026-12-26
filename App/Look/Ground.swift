@@ -6,15 +6,15 @@ struct Ground: View {
     var clock: CGRect?
     /// The motif ends here, where the sheet begins.
     var foot = 0.0
-    /// Another theme than the one in use, for a picture of it.
-    var shown: Theme?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let theme = shown ?? Look.shared.theme(scheme)
+        let theme = Look.shared.theme(scheme)
         ZStack(alignment: .top) {
             theme.color(.ground)
-            Lights(theme: theme)
+            GeometryReader { space in
+                ZStack { ForEach(Self.lights(space.size)) { light($0, theme) } }
+            }
             if let clock, theme.motif != .none {
                 Canvas { context, size in MotifDrawing(theme: theme, size: size, clock: clock).draw(&context) }
                     .frame(height: foot).id(theme.id)
@@ -24,24 +24,35 @@ struct Ground: View {
         .accessibilityHidden(true)
     }
 
-    private struct Lights: View {
-        var theme: Theme
+    private struct Light: Identifiable {
+        var id: Theme.Role
+        var center: CGPoint
+        /// From the middle to where nothing of it is left.
+        var across: Double, down: Double
+    }
 
-        var body: some View {
-            GeometryReader { space in
-                let size = space.size, reach = max(size.width, 1)
-                ZStack {
-                    light(.glowA, UnitPoint(x: 0.04, y: 0), 1.2 * reach * 0.72, 0.52 * size.height * 0.72, size)
-                    light(.glowB, UnitPoint(x: 1.04, y: 0.4), 1.05 * reach * 0.74, 0.5 * size.height * 0.74, size)
-                }
-            }
-        }
+    /// The two lights of a page: ovals that fade out.
+    private static func lights(_ size: CGSize) -> [Light] {
+        let w = max(size.width, 1), h = max(size.height, 1)
+        return [Light(id: .glowA, center: CGPoint(x: 0.04 * w, y: 0), across: 1.2 * 0.72 * w, down: 0.52 * 0.72 * h),
+                Light(id: .glowB, center: CGPoint(x: 1.04 * w, y: 0.4 * h), across: 1.05 * 0.74 * w, down: 0.5 * 0.74 * h)]
+    }
 
-        /// An oval of light: a round one, stretched.
-        private func light(_ role: Theme.Role, _ center: UnitPoint, _ across: Double, _ down: Double, _ size: CGSize) -> some View {
-            EllipticalGradient(colors: [theme.color(role, theme.lift), theme.color(role, 0)], center: .center)
-                .frame(width: across * 2, height: down * 2)
-                .position(x: center.x * size.width, y: center.y * size.height)
+    private func light(_ light: Light, _ theme: Theme) -> some View {
+        EllipticalGradient(colors: [theme.color(light.id, theme.lift), theme.color(light.id, 0)], center: .center)
+            .frame(width: light.across * 2, height: light.down * 2).position(light.center)
+    }
+
+    /// The same ground without the motif, in a picture of a theme.
+    static func draw(_ theme: Theme, _ context: GraphicsContext, _ size: CGSize) {
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.color(.ground)))
+        for light in lights(size) {
+            var own = context
+            own.translateBy(x: light.center.x, y: light.center.y)
+            own.scaleBy(x: light.across, y: light.down)
+            let colors = Gradient(colors: [theme.color(light.id, theme.lift), theme.color(light.id, 0)])
+            own.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                     with: .radialGradient(colors, center: .zero, startRadius: 0, endRadius: 1))
         }
     }
 }

@@ -191,10 +191,15 @@ extension Words {
 }
 
 extension View {
+    /// The page's name for the journal, should the screen stand still while it is there.
+    func called(_ name: String) -> some View {
+        onAppear { Standstill.entered(name) }.onDisappear { Standstill.left(name) }
+    }
+
     /// For the pictures: once this page, asked for under one of `names`, has what it shows, it counts as settled after
-    /// its animation (`Show.settled`).
+    /// its animation (`Show.settled`). The first name also says where somebody was, should the screen stand still.
     func settles(_ names: String..., when isReady: Bool = true, after animation: Duration = .seconds(1)) -> some View {
-        task(id: isReady) {
+        called(names.first ?? "?").task(id: isReady) {
             if isReady, let page: String = Show.asked.page, names.contains(page) { Show.settled(after: animation) }
         }
     }

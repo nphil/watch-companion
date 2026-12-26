@@ -145,6 +145,7 @@ final class LinkModel {
         journal.note("--- Launched\(isBackground ? " in the background" : "")")
         trial.launched()
         CrashNotes.follow()
+        Standstill.follow(journal)
         Awakening.arrange()
         removeInterview()
         Ringer.shared.cleanUp()

@@ -28,13 +28,14 @@ struct NoticesView: View {
         .background { Ground() }
         .modifier(Answer(text: Binding { notices.problem } set: { notices.problem = $0 }))
         .navigationTitle("iPhone notifications").navigationBarTitleDisplayMode(.inline)
-        .task(id: book.watch.isConnected) { if !book.isSample { await notices.settle() } }
+        // Goes on when the page is left: half an answer is not a no.
+        .onChange(of: book.watch.isConnected, initial: true) { if !book.isSample { Task { await notices.settle() } } }
         .settles("notifications", "notificationsnew")
     }
 
     private var modes: some View {
         Picker("Shown on the watch", selection: Binding { notices.mode } set: { notices.set($0) }) {
-            ForEach(NoticesModel.Mode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+            ForEach(notices.modes, id: \.self) { mode in Text(mode.title).tag(mode) }
         }
         .pickerStyle(.segmented)
     }

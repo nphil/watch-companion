@@ -37,6 +37,7 @@ struct TodayView: View {
         .task(id: Clock.day(of: model.time.told)) { await model.reachBack(book) }
         .task { await open() }
         .task(id: goal) { await follow() }
+        .called("today")
     }
 
     private func follow() async {
