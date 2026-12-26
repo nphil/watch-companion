@@ -40,7 +40,7 @@ struct LookSheet: View {
                 }
                 .scrollIndicators(.hidden)
                 .id(shelf)
-                .onAppear { reader.scrollTo(chosen(choice), anchor: .center) }
+                .task(id: shelf) { reader.scrollTo(chosen(choice), anchor: .center) }  // once the row is laid out
             }
             .frame(height: 142)
         }
