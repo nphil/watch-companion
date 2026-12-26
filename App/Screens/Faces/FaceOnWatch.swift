@@ -77,12 +77,14 @@ struct LiveFace: View {
     var design: FaceDesign
     var part: WatchPart
     var glass: CGFloat
+    /// Filled in like this instead.
+    var wished: WishedFace?
     var drawn: (FacePicture) -> Void = { _ in }
 
     @State private var picture: FacePicture?
 
     var body: some View {
-        TimelineView(.everyMinute) { _ in face(book.faces.order(design, minute: book.now)) }
+        TimelineView(.everyMinute) { _ in face(book.faces.order(design, wished: wished, minute: book.now)) }
     }
 
     private func face(_ order: FaceOrder) -> some View {

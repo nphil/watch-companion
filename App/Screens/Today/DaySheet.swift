@@ -59,6 +59,7 @@ struct DaySheet: View {
         if let briefing {
             Text(briefing).font(.system(.body, weight: .medium)).foregroundStyle(Color.ink)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .onAppear { if !book.isSample { LinkModel.shared.journal.note("Briefing: on Today") } }
         }
         if let day {
             switch day.night {

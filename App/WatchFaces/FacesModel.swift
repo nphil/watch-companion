@@ -198,10 +198,12 @@ final class FacesModel {
         return home?.first { $0.id == id }?.name ?? "--"
     }
 
-    func order(_ design: FaceDesign, minute: Double) -> FaceOrder {
-        let (choices, ids) = choices(for: design).numbered(design)
+    /// `wished`: as somebody's words would have it, not as it is.
+    func order(_ design: FaceDesign, wished: WishedFace? = nil, minute: Double) -> FaceOrder {
+        let (choices, ids) = (wished?.choices ?? choices(for: design)).numbered(design)
         return FaceOrder(design: design, choices: choices, is12Hour: is12Hour, minute: Int(minute.rounded(.down)),
-                         data: dataEdition, home: (home ?? []).placed(ids).map { $0.map(FaceData.Home.init) })
+                         data: dataEdition, home: (home ?? []).placed(ids).map { $0.map(FaceData.Home.init) },
+                         zone: wished?.city.map(FaceData.Zone.init))
     }
 
     /// `app` is the watch's half, as the page Apps lists it; nil when only the watch tells of it.
@@ -243,6 +245,18 @@ final class FacesModel {
 
     func set(_ word: String, in slot: String, of design: String) { change { $0.set(word, in: slot, of: design) } }
     func set(isBlack: Bool, of design: String) { change { $0.set(isBlack: isBlack, of: design) } }
+
+    /// The faces for somebody's own words.
+    func faces(for words: String) -> [WishedFace] {
+        _ = edition
+        return shelf.faces(for: words, home: home ?? [])
+    }
+
+    func take(_ face: WishedFace) {
+        note("Faces: \(face.id) filled in from words", .normal)
+        change { $0.take(face) }
+        if let city = face.city { set(city: city) }
+    }
 
     func set(city: FaceCity) {
         change { $0.set(city: city) }

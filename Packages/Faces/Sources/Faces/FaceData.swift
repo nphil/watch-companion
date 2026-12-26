@@ -13,7 +13,7 @@ public struct FaceData: Codable, Equatable, Sendable {
         public init(at: Int, name: String) { (self.at, self.name) = (at, name) }
     }
 
-    public struct Zone: Codable, Equatable, Sendable {
+    public struct Zone: Codable, Hashable, Sendable {
         public var name: String, offset: Int
         public init(_ city: FaceCity) { (name, offset) = (city.name, city.offset) }
     }

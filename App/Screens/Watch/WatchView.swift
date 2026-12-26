@@ -41,6 +41,7 @@ struct WatchView: View {
             .task { await showAsked() }
             .task(id: goal) { await follow() }
             .onChange(of: HistoryModel.shared.isAsked, initial: true) { comeUpHistory() }
+            .onChange(of: book.isAskedForFaces, initial: true) { comeUpFaces() }
             .modifier(FeedsFaces(book: book))
             .settles("watch", when: isRead && (isDrawn || !book.takesFaces))
     }
@@ -164,7 +165,7 @@ struct WatchView: View {
     private func destination(_ page: Page) -> some View {
         switch page {
         case .battery: batteryPage
-        case .faces: FacesView(book: book, zoom: zoom)
+        case .faces: FacesView(book: book, zoom: zoom) { path.append(.face($0)) }
         case .face(let id): facePage(id)
         case .city: CityList(book: book)
         case .home: HomeView(book: book, home: home)
@@ -224,6 +225,12 @@ struct WatchView: View {
         guard HistoryModel.shared.isAsked else { return }
         path = [.history]
         HistoryModel.shared.isAsked = false
+    }
+
+    private func comeUpFaces() {
+        guard book.isAskedForFaces else { return }
+        if book.takesFaces { path = [.faces] }
+        book.isAskedForFaces = false
     }
 
     private func openSettings() {

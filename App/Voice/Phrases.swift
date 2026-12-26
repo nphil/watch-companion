@@ -26,6 +26,11 @@ struct Phrases: AppShortcutsProvider {
             phrases: ["Use \(\.$face) in \(.applicationName)", "Use the \(.applicationName) face \(\.$face)"],
             shortTitle: "Use face", systemImageName: "applewatch.watchface")
         AppShortcut(
+            intent: MakeFace(),
+            phrases: ["Make a watch face with \(.applicationName)", "Make a watch face in \(.applicationName)",
+                      "New watch face in \(.applicationName)"],
+            shortTitle: "Make a face", systemImageName: "wand.and.stars")
+        AppShortcut(
             intent: FindTrails(),
             phrases: ["Find trails with \(.applicationName)", "Find trails in \(.applicationName)", "Open \(.applicationName) trails"],
             shortTitle: "Find trails", systemImageName: "signpost.right.and.left")

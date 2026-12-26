@@ -211,6 +211,9 @@ apps-away -sample away -page apps
 apps-fresh -sample fresh -page apps
 faces-dark -sample normal -page faces
 faces-light -sample normal -page faces look=light
+faces-words -sample normal -page facewords
+faces-wordslight -sample normal -page facewordsmany look=light
+faces-wordslarge -sample normal -page facewordsmany text=accessibility-large
 face-dark -sample normal -page face
 face-light -sample normal -page face look=light
 face-large -sample normal -page face text=accessibility-large

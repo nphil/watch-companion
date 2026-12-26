@@ -59,35 +59,25 @@ struct WorkoutsView: View {
 /// A workout in somebody's own words. What they come to stands below while they are written, and a touch keeps it.
 private struct WorkoutWriter: View {
     var book: Book
-    @FocusState private var isWriting: Bool
 
     var body: some View {
         @Bindable var book: Book = book
         let workout: Workout? = Workout(book.workoutWords)
         VStack(spacing: 6) {
-            TextField("10 min warm up, 5 x 3 min hard, 2 min easy", text: $book.workoutWords, axis: .vertical)
-                .lineLimit(1...4).focused($isWriting).submitLabel(.done)
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .background(Color.panel, in: .rect(cornerRadius: 20, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.edge) }
-                .accessibilityLabel("Workout in your own words")
+            WordsField(example: "10 min warm up, 5 x 3 min hard, 2 min easy", label: "Workout in your own words",
+                       text: $book.workoutWords) {
+                if let workout = Workout(book.workoutWords) { keep(workout) }
+            }
             if let workout {
                 Button { keep(workout) } label: { WorkoutRow(workout: workout, words: book.words, isNew: true) }
                     .buttonStyle(PressStyle())
             }
         }
         .animation(.settle, value: workout != nil)
-        .onChange(of: book.workoutWords) { _, words in
-            // Return ends it and is no new line.
-            guard words.contains("\n") else { return }
-            book.workoutWords = words.replacing("\n", with: "")
-            isWriting = false
-            if let workout = Workout(book.workoutWords) { keep(workout) }
-        }
     }
 
     private func keep(_ workout: Workout) {
-        isWriting = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         book.workoutWords = ""
         Task { await book.workouts.add(workout) }
     }

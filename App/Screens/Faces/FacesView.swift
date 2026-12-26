@@ -1,21 +1,34 @@
 import Faces
 import SwiftUI
 
-/// All faces in their groups, each as the watch would show it now.
+/// All faces in their groups, each as the watch would show it now. While somebody writes what theirs should be like, the
+/// ones that fit stand there instead, filled in that way.
 struct FacesView: View {
     var book: Book
     var zoom: Namespace.ID
+    var open: (String) -> Void
 
     @Environment(\.displayScale) private var scale
     @State private var drawn: Set<String> = []
 
     var body: some View {
-        ScrollView { groups }
+        @Bindable var book: Book = book
+        let wished: [WishedFace] = book.faces.faces(for: book.faceWords)
+        ScrollView {
+            VStack(spacing: 0) {
+                WordsField(example: "Mountains, heart rate, sunset, white", label: "Watch face in your own words",
+                           text: $book.faceWords)
+                if wished.isEmpty { groups } else { grid(wished.map(\.design), wished).padding(.top, 24) }
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
+            .animation(.settle, value: wished.map(\.id))
+        }
+            .scrollDismissesKeyboard(.interactively)
             .fadesUnderBar()
             .background { Ground() }
             .navigationTitle("Faces").navigationBarTitleDisplayMode(.inline)
             .modifier(FeedsFaces(book: book))
-            .settles("faces", when: drawn.count >= 5)
+            .settles("faces", "facewords", "facewordsmany", when: drawn.count >= (wished.isEmpty ? 5 : wished.count))
     }
 
     private var groups: some View {
@@ -26,26 +39,35 @@ struct FacesView: View {
                 grid(group.designs)
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 24)
     }
 
-    private func grid(_ designs: [FaceDesign]) -> some View {
+    private func grid(_ designs: [FaceDesign], _ wished: [WishedFace] = []) -> some View {
         let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
         return LazyVGrid(columns: columns, spacing: 24) {
-            ForEach(designs) { design in cell(design) }
+            ForEach(designs) { design in cell(design, wished.first { $0.id == design.id }) }
         }
     }
 
-    private func cell(_ design: FaceDesign) -> some View {
-        NavigationLink(value: WatchView.Page.face(design.id)) {
+    private func cell(_ design: FaceDesign, _ wished: WishedFace?) -> some View {
+        Button {
+            if let wished { book.take(wished) }
+            open(design.id)
+        } label: {
             VStack(spacing: 10) {
-                LiveFace(book: book, design: design, part: .disc, glass: WatchPart.disc.display(within: 172, scale)) { _ in
+                LiveFace(book: book, design: design, part: .disc, glass: WatchPart.disc.display(within: 172, scale),
+                         wished: wished) { _ in
                     drawn.insert(design.id)
                 }
                     .matchedTransitionSource(id: design.id, in: zoom)
                 VStack(spacing: 2) {
                     Text(design.name).font(.system(.body, weight: .semibold)).foregroundStyle(Color.ink)
-                    FaceMark(book: book, design: design)
+                    if let wished, !wished.missing.isEmpty {
+                        Text("No \(wished.missing.joined(separator: ", "))").font(.footnote).foregroundStyle(Color.ink2)
+                            .multilineTextAlignment(.center)
+                    } else if wished == nil || wished?.choices == book.faces.choices(for: design) {
+                        // The watch may show the same design filled in otherwise.
+                        FaceMark(book: book, design: design)
+                    }
                 }
             }
             .frame(maxWidth: .infinity).contentShape(.rect)

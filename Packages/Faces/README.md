@@ -13,6 +13,8 @@ shelf.designs                                             // [FaceDesign], witho
 shelf.choices(for: design); shelf.set("moon", in: "window", of: "opera"); shelf.set(isBlack: false, of: "opera")
 FaceShelf.values(of: slot); FaceValue.title("moon")       // what can stand there, and what it is called
 shelf.set(is12Hour: true, missing: ["event"])             // the iPhone's clock, and what the phone cannot give now
+shelf.faces(for: "mountains, sunset, white", home: values)  // [WishedFace]: designs that fit, filled in; empty: nothing understood
+shelf.take(face)                                          // fills that design in
 shelf.use("opera"); shelf.status                          // waiting, onWatch, refused; what the watch shows; when it asked
 shelf.set(FaceValue.home(id), in: "left", of: "deco")     // a value of the home, kept by its ID
 shelf.holdsHome                                           // the watch's face shows one: ask the home first
@@ -28,6 +30,9 @@ watch asks about every five minutes, only while it shows this watch face, and na
 reads there which design it shows. `kept`: the watch has it, but its owner has to look at it or pick the watch face first;
 `look` finds out later. `refused`: not this way, it goes with the next question.
 
+- **In one's own words:** `FaceWish` knows the words for values, places, looks and grounds (`table`), each design's name and
+  group, and what a design draws. A new design is found by those; give it a word of its own in `table` when it has a look
+  of its own.
 - The number in a design's bytes is the phone's own (2 to 255): every change of a choice gives a new one, so "on the
   watch" is exactly what the watch repeats. Until a design has come the watch shows the plain time and repeats nothing.
 - A design sent several times without the watch taking it counts as refused, and is not sent again until it is chosen anew.

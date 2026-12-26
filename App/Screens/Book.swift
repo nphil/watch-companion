@@ -106,6 +106,16 @@ final class Book {
         workouts.request = .list
     }
 
+    /// What somebody said a watch face should be like, for the page Faces to read.
+    var faceWords = ""
+    /// That page is asked for.
+    var isAskedForFaces = false
+
+    func makeFace(_ words: String) {
+        faceWords = words
+        isAskedForFaces = true
+    }
+
     /// The same, ready for a route somebody draws.
     func drawRoute() {
         trails.drawing.open(beside: routes)
@@ -285,6 +295,12 @@ final class Book {
             apps.get(app, isWatchThere: watch.isConnected)
         }
         faces.use(id)
+    }
+
+    /// Fills a design in as somebody's words had it.
+    func take(_ face: WishedFace) {
+        if face.choices.slots.values.contains("event"), !hasCalendar { setCalendar(true) }
+        faces.take(face)
     }
 
     /// Takes the face back while the watch's half is still on its way.

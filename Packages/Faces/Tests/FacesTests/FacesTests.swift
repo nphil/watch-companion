@@ -475,3 +475,113 @@ struct FaceShelfTests {
         #expect(open().answer(WebRequest(id: 1, address: "https://map.invalid/1/now")) == .status(404))
     }
 }
+
+struct WishTests {
+    let designs = FaceDesign.list(builtIn)!.designs
+    let home = [FaceHome(id: "g", name: "Garage door", text: "Shut"), FaceHome(id: "t", name: "Living room", text: "68°")]
+
+    private func faces(_ words: String, missing: Set<String> = []) -> [WishedFace] {
+        FaceWish(words, designs: designs, home: home).faces(of: designs, missing: missing)
+    }
+
+    /// The value in the place with this name.
+    private func value(_ place: String, _ face: WishedFace) -> String? {
+        face.design.slots.first { $0.name == place }.flatMap { face.choices.slots[$0.id] }
+    }
+
+    @Test func aLookValuesAndAGround() throws {
+        let faces = faces("Mountains with my heart rate, sunset, white background")
+        #expect(Set(faces.map(\.id)) == ["ridge", "contour"])
+        for face in faces {
+            #expect(face.choices.isBlack == false && face.missing.isEmpty)
+            #expect(Set(face.choices.slots.values).isSuperset(of: ["pulse", "sun"]))
+        }
+    }
+
+    @Test func placesAreKept() throws {
+        let quartz = try #require(faces("retro: steps bottom left, moon at the top and battery in the round window").first)
+        #expect(quartz.id == "quartz")
+        #expect(value("Bottom left", quartz) == "steps")
+        #expect(value("Top", quartz) == "moon")
+        #expect(value("Round window", quartz) == "battery")
+        let after = try #require(faces("retro, sunset, bottom right").first)
+        #expect(value("Bottom right", after) != "sun", "its designer left the sun out there")
+        #expect(after.choices.slots.values.contains("sun"))
+    }
+
+    @Test func longNamesGoBeforeShortOnes() throws {
+        let digits = try #require(faces("digits, body battery").first)
+        #expect(digits.choices.slots.values.contains("energy") && !digits.choices.slots.values.contains("battery"))
+        let days = try #require(faces("digits, days left").first)
+        #expect(days.choices.slots.values.contains("days"))
+        for face in faces("daylight left") {
+            #expect(face.choices.slots.values.contains("light") && face.choices.isBlack == face.design.isBlack)
+        }
+    }
+
+    @Test func whatIsNotWantedStandsNowhere() throws {
+        let faces = faces("no heart rate or steps and stress, black")
+        #expect(!faces.isEmpty)
+        for face in faces {
+            #expect(face.choices.isBlack == true)
+            #expect(Set(face.choices.slots.values).isDisjoint(with: ["pulse", "steps", "stress"]), "\(face.id)")
+        }
+        #expect(self.faces("not black").allSatisfy { $0.choices.isBlack == false })
+    }
+
+    @Test func aSimpleOneIsEmptyWhereItCanBe() throws {
+        let digits = try #require(faces("simple, steps").first { $0.id == "digits" })
+        #expect(digits.choices.slots == ["window": "steps", "block": "none"])
+    }
+
+    @Test func whatHasNoPlaceIsNamed() throws {
+        let deco = try #require(faces("art deco, heart rate, steps, moon, stress, calories").first)
+        #expect(deco.id == "deco" && deco.missing.count == 2)
+        #expect(Set(deco.choices.slots.values).count == 3, "each value stands once")
+        #expect(faces("deco, garage door, living room").first?.missing.count == 1)
+    }
+
+    @Test func theHomeAndACity() throws {
+        let door = try #require(faces("Dial with the garage door").first)
+        #expect(door.id == "dial" && door.choices.slots.values.contains("home:g"))
+        let world = try #require(faces("world map, time in Tokyo").first)
+        #expect(world.id == "world" && world.city?.zone == "Asia/Tokyo")
+        #expect(world.choices.slots.values.contains("zone"))
+        #expect(faces("São Paulo").first?.city?.zone == "America/Sao_Paulo")
+    }
+
+    @Test func whatThePhoneCannotGiveIsOnlyThereWhenAskedFor() {
+        #expect(faces("classic", missing: ["event"]).allSatisfy { !$0.choices.slots.values.contains("event") })
+        #expect(faces("next meeting", missing: ["event"]).allSatisfy { $0.choices.slots.values.contains("event") })
+    }
+
+    @Test(arguments: ["", " ", "a cat", "something nice for my watch", "the", "Mou", "|||", "🦷"])
+    func otherWordsSayNothing(words: String) { #expect(faces(words).isEmpty) }
+
+    @Test func everyAnswerIsAFaceTheWatchCanDraw() throws {
+        for words in ["white", "only the date", "outdoor, wind, rain, pressure, climb, elevation", "analog, moon, no date",
+                      "big, seconds", "elegant dinner", "time zone and messages, alarms",
+                      String(repeating: "steps, moon and ", count: 200)] {
+            let faces = faces(words)
+            #expect((1...4).contains(faces.count), "\(words)")
+            for face in faces {
+                for slot in face.design.slots {
+                    #expect(slot.values.contains(face.choices.slots[slot.id] ?? ""), "\(words) \(face.id)")
+                }
+                #expect((try? face.design.payload(face.choices.numbered(face.design).choices)) != nil)
+            }
+        }
+    }
+
+    @Test func aFaceFoundIsKept() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shelf = FaceShelf(folder: folder, builtIn: builtIn)
+        let face = try #require(shelf.faces(for: "world map, time in Tokyo, steps, white").first)
+        #expect(shelf.choices(for: face.design) != face.choices, "looking changes nothing")
+        shelf.take(face)
+        let later = FaceShelf(folder: folder, builtIn: builtIn)
+        #expect(later.choices(for: face.design) == face.choices)
+        #expect(later.city.name == "Tokyo")
+    }
+}

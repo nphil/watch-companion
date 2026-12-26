@@ -4,7 +4,7 @@ import Synchronization
 import WatchLink
 
 /// The second city of a face that shows one.
-public struct FaceCity: Codable, Equatable, Sendable {
+public struct FaceCity: Codable, Hashable, Sendable {
     public var name: String
     /// Its time zone, by the name systems use: `Europe/London`.
     public var zone: String
@@ -13,6 +13,13 @@ public struct FaceCity: Codable, Equatable, Sendable {
 
     /// Minutes from UTC now: a city changes its clocks too.
     public var offset: Int { (TimeZone(identifier: zone)?.secondsFromGMT() ?? 0) / 60 }
+
+    /// The system's cities by name, without its technical zones.
+    public static let all: [FaceCity] = TimeZone.knownTimeZoneIdentifiers.compactMap { zone in
+        guard zone.contains("/"), let last = zone.split(separator: "/").last else { return nil }
+        return FaceCity(name: last.replacingOccurrences(of: "_", with: " "), zone: zone)
+    }
+    .sorted { $0.name < $1.name }
 
     /// Until one is chosen: far away from most people who are not in one of the two.
     static var usual: FaceCity {
@@ -217,6 +224,20 @@ public final class FaceShelf: Sendable {
 
     public func set(isBlack: Bool, of design: String) {
         change { $0.memory.choices[design, default: FaceChoices()].isBlack = isBlack }
+    }
+
+    /// The faces that fit somebody's own words best, at most four. Empty when nothing in them says anything about a face.
+    public func faces(for words: String, home: [FaceHome] = []) -> [WishedFace] {
+        let designs = designs
+        return FaceWish(words, designs: designs, home: home).faces(of: designs, missing: state.withLock { $0.missing })
+    }
+
+    /// Fills the design in as it was found.
+    public func take(_ face: WishedFace) {
+        change { state in
+            state.memory.choices[face.id] = face.choices
+            if let city = face.city { state.memory.city = city }
+        }
     }
 
     public var city: FaceCity { state.withLock { $0.memory.city ?? .usual } }

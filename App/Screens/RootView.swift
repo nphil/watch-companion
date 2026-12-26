@@ -73,6 +73,7 @@ struct RootView: View {
         .onChange(of: book.routes.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: book.workouts.request, initial: true) { if $1 != nil { place = .activities } }
         .onChange(of: HistoryModel.shared.isAsked, initial: true) { if $1 { place = .watch } }
+        .onChange(of: book.isAskedForFaces, initial: true) { if $1 { place = .watch } }
         .onChange(of: book.isChoosingLook) { if $1 { place = .today } }
         .sensoryFeedback(.success, trigger: book.apps.installs)
     }
@@ -107,6 +108,8 @@ struct RootView: View {
         case "route", "routemap", "routeheld": book.routes.request = book.routes.items?.first.map { .item($0.id) }
         case "workouts": book.workouts.request = .list
         case "workoutwords": book.planWorkout("10 min warm up, 6 x 800 m hard, 2 min easy, 10 min cool down")
+        case "facewords": book.makeFace("Mountains with my heart rate, sunset, white")
+        case "facewordsmany": book.makeFace("Deco, heart rate, steps, moon, stress, time in Tokyo")
         case "workout", "workout-step": book.workouts.request = book.workouts.items?.first.map { .item($0.id) }
         case "apps", "app", "source", "addsource", "maps", "addmap", "around", "aroundoff": place = .apps
         case "watch", "battery", "home", "health", "history", "test", "logs", "notices", "notifications", "notificationsnew",
