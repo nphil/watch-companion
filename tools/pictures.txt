@@ -63,6 +63,13 @@ run-light -sample normal -page run look=light
 hike-strips -sample normal -page hike.101
 hike-splits -sample normal -page hike.102
 hike-figures -sample normal -page hike.103
+trip-dark -sample normal -page trip wait=30
+trip-light -sample normal -page trip look=light wait=30
+trip-held -sample normal -page tripheld.46 wait=30
+trip-heart -sample normal -page tripheart wait=30
+trip-satellite -sample normal -page tripsatellite wait=30
+trip-break -sample normal -page tripbreak wait=30
+trip-large -sample normal -page trip text=accessibility-large wait=30
 run-splits -sample normal -page run.102 look=light
 run-large -sample normal -page run text=accessibility-large
 run-splits-large -sample normal -page run.102 text=accessibility-large

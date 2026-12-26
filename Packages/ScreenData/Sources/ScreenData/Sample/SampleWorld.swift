@@ -215,12 +215,14 @@ struct SampleWorld: Sendable {
             let t = outing.start + Double(tick) / 6
             let share = share(of: outing, at: t)
             var point = TrackPoint(time: date(t), heartRate: Int(heart(of: outing, at: t).rounded()))
+            // Once off the planned way of the long hike, to a place to look from: some 200 m of it away from the line.
+            let aside = index == 0 ? route?.aside(at: share, from: 0.63, length: 420, metres: -170) : nil
             if let miles = outing.miles { point.distance = share * miles * 1609.344 }
             if outing.sport != .training, t > outing.start {
                 point.cadence = Int((outing.sport == .running ? 84 : 56) + 3 * sin(t / 5))
             }
             point.temperature = Int((14 + 7 * share + sin(t / 31)).rounded())
-            if let place = route?.place(at: share) {
+            if let place = aside ?? route?.place(at: share) {
                 (point.latitude, point.longitude, point.altitude) = (place.latitude, place.longitude, place.elevation)
             }
             activity.track.append(point)
@@ -238,7 +240,9 @@ struct SampleWorld: Sendable {
         }
         activity.sessions = [ActivitySession(
             sport: outing.sport, name: outing.name, start: date(outing.start), elapsedTime: outing.length * 60,
-            timerTime: outing.length * 60, distance: outing.miles.map { $0 * 1609.344 },
+            timerTime: outing.length * 60,
+            movingTime: outing.miles == 11.1 ? (outing.length - Self.stops.reduce(0) { $0 + $1.1 }) * 60 : nil,
+            distance: outing.miles.map { $0 * 1609.344 },
             ascent: outing.climb.map { Int(Double($0) * 0.3048) }, calories: outing.calories,
             averageHeartRate: outing.heart, maximumHeartRate: outing.highest,
             minimumTemperature: 14, maximumTemperature: 22, aerobicTrainingEffect: 3.2, anaerobicTrainingEffect: 0.6,
@@ -277,6 +281,31 @@ struct Route: Sendable {
             places.append((start.latitude + y / 111_200, start.longitude + x / (111_200 * narrow),
                            520 + rise * Double(climb) * 0.3048))
         }
+    }
+
+    /// The points of the loop.
+    var points: [(latitude: Double, longitude: Double, elevation: Double)] { places }
+
+    /// A bulge to one side of the line: `length` metres of it from `from` on, `metres` away at its middle. Nil outside.
+    func aside(at share: Double, from: Double, length: Double, metres: Double)
+        -> (latitude: Double, longitude: Double, elevation: Double)? {
+        let narrow = cos(places[0].latitude * .pi / 180)
+        func flat(_ a: (latitude: Double, longitude: Double, elevation: Double),
+                  _ b: (latitude: Double, longitude: Double, elevation: Double)) -> (x: Double, y: Double) {
+            ((b.longitude - a.longitude) * 111_200 * narrow, (b.latitude - a.latitude) * 111_200)
+        }
+        let whole = zip(places, places.dropFirst()).reduce(0) { sum, pair in
+            let step = flat(pair.0, pair.1)
+            return sum + hypot(step.x, step.y)
+        }
+        let along = (share - from) * whole / length
+        guard along > 0, along < 1 else { return nil }
+        let across = flat(place(at: from), place(at: from + length / whole))
+        let size = max(hypot(across.x, across.y), 1), out = pow(sin(along * .pi), 2) * metres
+        var here = place(at: share)
+        here.longitude += across.y / size * out / (111_200 * narrow)
+        here.latitude -= across.x / size * out / 111_200
+        return here
     }
 
     func place(at share: Double) -> (latitude: Double, longitude: Double, elevation: Double) {

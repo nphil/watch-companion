@@ -180,7 +180,7 @@ struct ActivitiesView: View {
             chosen = rows.filter { $0.day == rows[0].day }.max { $0.effort < $1.effort }?.id
         }
         switch Show.asked.page {
-        case "hike": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
+        case "hike", "trip", "tripheld", "tripheart", "tripsatellite", "tripbreak": if path.isEmpty, let row = rows.first(where: { $0.doing == .hiking }) { path.append(row) }
         case "run": if path.isEmpty, let row = rows.first(where: { $0.doing == .running }) { path.append(row) }
         case "log", "logheld", "logsearch": if path.isEmpty { path.append(Place.log) }
         case "trends", "trendsheld", "trendsopen": if path.isEmpty { path.append(Place.trends) }

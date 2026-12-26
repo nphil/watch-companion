@@ -189,7 +189,7 @@ final class Book {
         if let made {
             let apps = await SampleApps.model(state, held: held)
             let share = Show.asked.page == "route" ? Show.asked.value.map { $0 / 100 } : nil
-            let routes = await SampleRoutes.model(made.pages, state, held: share)
+            let routes = await SampleRoutes.model(made, state, held: share)
             let mapRoutes = MapRoutes(apps: apps, library: routes)
             if ["routes", "routemap"].contains(Show.asked.page), let first = routes.items?.first {
                 mapRoutes.add(first.id, isWatchThere: true)

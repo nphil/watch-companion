@@ -36,6 +36,12 @@ struct ActivityFigures: View {
         }
         add("arrow.up.right", "Climb", facts.climb.map { words.height(Double($0)) })
         add("arrow.down.right", "Descent", facts.descent.map { words.height(Double($0)) })
+        add("mountain.2", "Highest point", facts.highest.map(words.height))
+        add("arrow.down.to.line", "Lowest point", facts.lowest.map(words.height))
+        add("chart.line.uptrend.xyaxis", "Longest climb",
+            facts.longestClimb.map { "\(words.height($0.gain)) in \(words.distance($0.length))" })
+        add("pause", "Breaks", facts.breaks.map { words.number(Double($0)) })
+        add("figure.stand", "Stopped", facts.stopped.map { words.length($0 / 60) })
         let isPaced = [.running, .walking, .hiking].contains(doing)
         add("speedometer", isPaced ? "Avg pace" : "Avg speed",
             facts.averageSpeed.map { isPaced ? words.pace($0) : words.speed($0) })

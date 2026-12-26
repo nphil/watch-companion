@@ -42,26 +42,14 @@ struct TrailMap: UIViewRepresentable {
 
     func makeCoordinator() -> TrailMapKeeper { TrailMapKeeper(self) }
 
-    func makeUIView(context: Context) -> TrailMapView {
-        let map = TrailMapView()
+    func makeUIView(context: Context) -> LaidOutMapView {
+        let map = LaidOutMapView()
         context.coordinator.furnish(map)
         return map
     }
 
-    func updateUIView(_ map: TrailMapView, context: Context) {
+    func updateUIView(_ map: LaidOutMapView, context: Context) {
         context.coordinator.show(self, on: map)
-    }
-}
-
-/// Tells once when it has its size: only then land can be fitted into it.
-final class TrailMapView: MKMapView {
-    var whenLaidOut: (() -> Void)?
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard !bounds.isEmpty, let whenLaidOut else { return }
-        self.whenLaidOut = nil
-        whenLaidOut()
     }
 }
 
@@ -104,22 +92,11 @@ final class TrailMapKeeper: NSObject {
 
     init(_ page: TrailMap) { self.page = page }
 
-    func furnish(_ map: TrailMapView) {
+    func furnish(_ map: LaidOutMapView) {
         map.delegate = self
-        map.preferredConfiguration = Self.style(isSatellite: page.isSatellite)
+        map.preferredConfiguration = FootMap.style(isSatellite: page.isSatellite)
         map.tintColor = .systemBlue
-        // The margins are what covers it, and say so by themselves.
-        map.insetsLayoutMarginsFromSafeArea = false
-        // Ours sits below the round buttons.
-        map.showsCompass = false
-        let compass = MKCompassButton(mapView: map)
-        compass.compassVisibility = .adaptive
-        compass.translatesAutoresizingMaskIntoConstraints = false
-        map.addSubview(compass)
-        NSLayoutConstraint.activate([
-            compass.trailingAnchor.constraint(equalTo: map.trailingAnchor, constant: -16),
-            compass.topAnchor.constraint(equalTo: map.safeAreaLayoutGuide.topAnchor, constant: 112),
-        ])
+        map.standUnderButtons()
         let touch = UITapGestureRecognizer(target: self, action: #selector(touch(_:)))
         let twice = UITapGestureRecognizer()
         twice.numberOfTapsRequired = 2
@@ -131,7 +108,7 @@ final class TrailMapKeeper: NSObject {
         placing.delegate = self
         self.touching = touch
         for tap in [twice, touch, placing] { map.addGestureRecognizer(tap) }
-        map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: TrailMapView, _: UITraitCollection) in
+        map.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (map: LaidOutMapView, _: UITraitCollection) in
             self?.drawAgain(on: map)
         }
         isUnfinished = true
@@ -140,7 +117,7 @@ final class TrailMapKeeper: NSObject {
 
     // MARK: Following the page
 
-    func show(_ page: TrailMap, on map: TrailMapView) {
+    func show(_ page: TrailMap, on map: LaidOutMapView) {
         let last = self.page
         self.page = page
         guard !map.bounds.isEmpty else {
@@ -151,7 +128,7 @@ final class TrailMapKeeper: NSObject {
             return
         }
         if page.isSatellite != last.isSatellite {
-            map.preferredConfiguration = Self.style(isSatellite: page.isSatellite)
+            map.preferredConfiguration = FootMap.style(isSatellite: page.isSatellite)
             drawAgain(on: map)
         }
         if page.covered != last.covered { cover(map) }
@@ -163,7 +140,7 @@ final class TrailMapKeeper: NSObject {
         follow(on: map)
     }
 
-    private func start(on map: TrailMapView) {
+    private func start(on map: LaidOutMapView) {
         cover(map)
         map.showsUserLocation = page.showsPerson
         drawAll(on: map)
@@ -173,7 +150,7 @@ final class TrailMapKeeper: NSObject {
         follow(on: map)
     }
 
-    private func follow(on map: TrailMapView) {
+    private func follow(on map: LaidOutMapView) {
         guard let next = page.goal, next.id != goal else { return }
         let isFirst = goal == nil
         goal = next.id
@@ -185,17 +162,17 @@ final class TrailMapKeeper: NSObject {
         show(part, on: map, air: .zero, isAnimated: !isFirst)
     }
 
-    private func cover(_ map: TrailMapView) {
+    private func cover(_ map: LaidOutMapView) {
         map.layoutMargins = UIEdgeInsets(top: page.covered.top, left: 0, bottom: page.covered.bottom, right: 0)
     }
 
-    private func show(_ rect: MKMapRect, on map: TrailMapView, air: UIEdgeInsets, isAnimated: Bool) {
+    private func show(_ rect: MKMapRect, on map: LaidOutMapView, air: UIEdgeInsets, isAnimated: Bool) {
         map.setVisibleMapRect(rect, edgePadding: air, animated: isAnimated && !UIAccessibility.isReduceMotionEnabled)
     }
 
     // MARK: Drawing
 
-    private func drawAgain(on map: TrailMapView) {
+    private func drawAgain(on map: LaidOutMapView) {
         drawAll(on: map)
         drawOne(on: map, isNew: false)
         drawWay(on: map, last: page.drawn)
@@ -204,7 +181,7 @@ final class TrailMapKeeper: NSObject {
         map.addAnnotations(spots)
     }
 
-    private func drawAll(on map: TrailMapView) {
+    private func drawAll(on map: LaidOutMapView) {
         map.removeOverlays(all)
         var paths: [MKPolyline] = [], tracks: [MKPolyline] = [], walkedPaths: [MKPolyline] = [], walkedTracks: [MKPolyline] = []
         for trail in page.trails {
@@ -222,7 +199,7 @@ final class TrailMapKeeper: NSObject {
         for (i, lines) in all.enumerated() { map.insertOverlay(lines, at: i, level: .aboveRoads) }
     }
 
-    private func drawOne(on map: TrailMapView, isNew: Bool) {
+    private func drawOne(on map: LaidOutMapView, isNew: Bool) {
         map.removeOverlays(one)
         one = []
         dim(on: map)
@@ -246,12 +223,12 @@ final class TrailMapKeeper: NSObject {
     }
 
     /// The others step back while one is looked at.
-    private func dim(on map: TrailMapView) {
+    private func dim(on map: LaidOutMapView) {
         for lines in all { map.renderer(for: lines)?.alpha = page.chosen == nil ? 1 : 0.4 }
     }
 
     /// Of a drawing only the finger has one: its places have their own.
-    private func moveDot(on map: TrailMapView) {
+    private func moveDot(on map: LaidOutMapView) {
         guard let place = page.spot ?? page.chosen.map({ page.line?.first ?? $0.start }) else {
             dot.map(map.removeAnnotation)
             return dot = nil
@@ -264,7 +241,7 @@ final class TrailMapKeeper: NSObject {
 
     // MARK: The drawing
 
-    private func drawWay(on map: TrailMapView, last: TrailMap.Drawn?) {
+    private func drawWay(on map: LaidOutMapView, last: TrailMap.Drawn?) {
         let old = way, drawn = page.drawn
         placing.isEnabled = drawn != nil
         touching?.isEnabled = drawn == nil
@@ -295,7 +272,7 @@ final class TrailMapKeeper: NSObject {
     }
 
     /// A place that was touched goes to the trail it meant, instead of another one appearing there.
-    private func pin(_ places: [MapPlace], on map: TrailMapView) {
+    private func pin(_ places: [MapPlace], on map: LaidOutMapView) {
         if pins.count > places.count {
             map.removeAnnotations(Array(pins[places.count...]))
             pins.removeLast(pins.count - places.count)
@@ -320,32 +297,17 @@ final class TrailMapKeeper: NSObject {
         MKPolyline(coordinates: places.map(\.coordinate), count: places.count)
     }
 
-    private static func style(isSatellite: Bool) -> MKMapConfiguration {
-        guard !isSatellite else {
-            // Flat: laid over hills the lines come out several times as wide.
-            let style = MKHybridMapConfiguration(elevationStyle: .flat)
-            style.pointOfInterestFilter = places
-            return style
-        }
-        let style = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
-        style.pointOfInterestFilter = places
-        return style
-    }
-
-    /// What matters to someone on foot.
-    private static let places = MKPointOfInterestFilter(including: [.parking, .hiking, .campground, .nationalPark, .park])
-
     // MARK: Touches
 
     @objc private func touch(_ touch: UITapGestureRecognizer) {
-        guard let map = touch.view as? TrailMapView else { return }
+        guard let map = touch.view as? LaidOutMapView else { return }
         let (spot, reach) = spot(touch.location(in: map), on: map)
         let near = page.trails.map { (trail: $0, off: $0.distance(from: spot)) }.min { $0.off < $1.off }
         if let near, near.off <= reach { page.touched(near.trail) }
     }
 
     @objc private func place(_ touch: UITapGestureRecognizer) {
-        guard let map = touch.view as? TrailMapView else { return }
+        guard let map = touch.view as? LaidOutMapView else { return }
         let at = touch.location(in: map), now = ProcessInfo.processInfo.systemUptime
         if let placed, now - placed.time < 0.35, hypot(at.x - placed.at.x, at.y - placed.at.y) < 40 {
             self.placed = nil
@@ -357,9 +319,9 @@ final class TrailMapKeeper: NSObject {
     }
 
     /// A place on the screen as one on the ground, and the metres that a finger covers there.
-    private func spot(_ place: CGPoint, on map: TrailMapView) -> (MapPlace, reach: Double) {
+    private func spot(_ place: CGPoint, on map: LaidOutMapView) -> (MapPlace, reach: Double) {
         let here = map.convert(place, toCoordinateFrom: map)
-        let beside = map.convert(CGPoint(x: place.x + 22, y: place.y), toCoordinateFrom: map)
+        let beside = map.convert(CGPoint(x: place.x + LaidOutMapView.reach, y: place.y), toCoordinateFrom: map)
         let reach = MKMapPoint(here).distance(to: MKMapPoint(beside))
         return (MapPlace(latitude: here.latitude, longitude: here.longitude), reach)
     }
@@ -396,7 +358,7 @@ extension TrailMapKeeper: MKMapViewDelegate {
     func mapView(_ map: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
         guard let spot = annotation as? Spot else { return nil }
         let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
-        view.image = Self.dot(map.traitCollection, size: spot.kind == .main ? 23 : 15)
+        view.image = FootMap.dot(map.traitCollection, size: spot.kind == .main ? 23 : 15)
         view.displayPriority = .required
         view.collisionMode = .none
         view.zPriority = spot.kind == .main ? .max : .defaultUnselected
@@ -425,22 +387,6 @@ extension TrailMapKeeper: MKMapViewDelegate {
         guard isUnfinished, fullyRendered else { return }
         isUnfinished = false
         Show.unfinished -= 1
-    }
-
-    /// The same dot as on a route's round map.
-    private static func dot(_ traits: UITraitCollection, size: CGFloat) -> UIImage {
-        let size = CGSize(width: size, height: size)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            let whole = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
-            UIColor(Color.ground).resolvedColor(with: traits).setFill()
-            context.cgContext.fillEllipse(in: whole)
-            let ink = UIColor(Color.ink).resolvedColor(with: traits)
-            ink.setStroke()
-            context.cgContext.setLineWidth(2)
-            context.cgContext.strokeEllipse(in: whole)
-            ink.setFill()
-            context.cgContext.fillEllipse(in: whole.insetBy(dx: size.width * 0.22, dy: size.width * 0.22))
-        }
     }
 }
 

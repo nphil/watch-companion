@@ -98,7 +98,7 @@ struct RootView: View {
         guard let state = Show.asked.sample, state != .new, !book.isSample else { return }
         await book.lookAround(state, day: SampleWatch.pictureDay)
         switch Show.asked.page {
-        case "acts", "activity", "hike", "run", "log", "logheld", "logsearch", "records", "ways", "waysyear", "waystouched",
+        case "acts", "activity", "hike", "run", "trip", "tripheld", "tripheart", "tripsatellite", "tripbreak", "log", "logheld", "logsearch", "records", "ways", "waysyear", "waystouched",
              "trends", "trendsheld", "trendsopen":
             place = .activities
         case "routes": book.routes.request = .list

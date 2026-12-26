@@ -197,18 +197,6 @@ private struct Hills: View, Equatable {
     }
 }
 
-extension Effort {
-    /// What a slope feels like on foot, up or down: over 6, 12 and 20 %.
-    init(slope: Double) {
-        self = switch slope {
-        case ..<0.06: .easy
-        case ..<0.12: .steady
-        case ..<0.2: .hard
-        default: .veryHard
-        }
-    }
-}
-
 extension TrailGrade {
     /// The same four steps in the same colours as everywhere.
     var effort: Effort {

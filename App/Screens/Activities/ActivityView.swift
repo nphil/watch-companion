@@ -1,3 +1,4 @@
+import Outland
 import ScreenData
 import SwiftUI
 
@@ -10,10 +11,13 @@ struct ActivityView: View {
     @State private var clicks = Clicks.night
     @State private var asksToDelete = false
     @State private var bars: [ActivityPage.Bar] = []
-    /// Where the hand stands, 0 to 1. It stays where the finger left it.
-    @State private var hand = 0.5
-    @State private var isHeld = false
-    @State private var touches = 0
+    @State private var finger: WayFinger
+    /// The saved route the way was on, once looked for.
+    @State private var trail: TripTrail?
+    @State private var hasLooked = false
+    @State private var isWhole = false
+    @State private var opensTrail = false
+    @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
@@ -23,10 +27,9 @@ struct ActivityView: View {
         _row = State(initialValue: row)
         _page = State(initialValue: known)
         _bars = State(initialValue: known?.bars(144) ?? [])
-        if Show.asked.page == "hike" || Show.asked.page == "run", let value = Show.asked.value, value <= 100 {
-            _hand = State(initialValue: value / 100)
-            _isHeld = State(initialValue: true)
-        }
+        let isAsked = ["hike", "run", "tripheld"].contains(Show.asked.page)
+        let held = isAsked ? Show.asked.value.flatMap { $0 <= 100 ? $0 / 100 : nil } : nil
+        _finger = State(initialValue: WayFinger(share: held))
     }
 
     var body: some View {
@@ -52,19 +55,41 @@ struct ActivityView: View {
             }
             history = await book.read { try $0.history(ofActivity: id) } ?? nil
         }
+        .task(id: page != nil && book.routes.items != nil) { await lookForTrail() }
+        .fullScreenCover(isPresented: $isWhole) { whole }
+        .navigationDestination(isPresented: $opensTrail) {
+            if let trail { RouteView(book: book, id: trail.id) }
+        }
         .confirmationDialog("Delete activity", isPresented: $asksToDelete, titleVisibility: .hidden) {
             Button("Delete activity", role: .destructive) { Task { await delete() } }
         }
-        .task(id: touches) {
-            guard touches > 0, (try? await Task.sleep(for: .seconds(1.8))) != nil else { return }
-            isHeld = false
+        .sensoryFeedback(.selection, trigger: finger.isHeld)
+        .settles("hike", "run", when: page != nil && hasLooked)
+    }
+
+    @ViewBuilder private var whole: some View {
+        if let page {
+            let trip = TripView(title: row.title, page: page, words: book.words,
+                                trail: trail.map { ($0.name, $0.line) }, finger: finger, close: { isWhole = false })
+            // Out of the round map and back into it.
+            if reducesMotion {
+                trip.navigationTransition(.crossFade)
+            } else {
+                trip.navigationTransition(.zoom(sourceID: "map", in: zoom))
+            }
         }
-        .sensoryFeedback(.selection, trigger: isHeld)
-        .settles("hike", "run", when: page != nil)
+    }
+
+    private func lookForTrail() async {
+        guard let page, let routes = book.routes.items else { return }
+        trail = await TripTrail.find(page, among: routes, shelf: book.routes.shelf)
+        hasLooked = true
+        // For the pictures of the full map.
+        if Show.asked.page?.hasPrefix("trip") == true, !isWhole { isWhole = true }
     }
 
     private func content(_ page: ActivityPage, _ layout: ActivityLayout) -> some View {
-        let moment = isHeld ? page.moment(at: hand) : nil
+        let moment = finger.isHeld ? page.moment(at: finger.share) : nil
         return VStack(spacing: 0) {
             ring(page, layout)
             VStack(spacing: 4) {
@@ -73,8 +98,10 @@ struct ActivityView: View {
             }
             .padding(.top, 18)
             figures(page, moment).padding(.top, 20)
+            if let trail { trailRow(trail).padding(.top, 20) }
             if !page.strips.isEmpty {
-                ActivityStrips(page: page, words: book.words, share: isHeld ? hand : nil, move: { hold($0) }, tap: { tap($0) })
+                ActivityStrips(page: page, words: book.words, share: finger.isHeld ? finger.share : nil,
+                               move: { hold($0) }, tap: { finger.tap($0) })
                     .padding(.top, 30).id(Part.strips)
             }
             if !page.splits.isEmpty || !page.laps.isEmpty {
@@ -145,31 +172,8 @@ struct ActivityView: View {
         dismiss()
     }
 
-    /// The finger is at a place along the way, or has left. A click for every bit of it, a harder one at every whole
-    /// mile or kilometre.
     private func hold(_ share: Double?) {
-        guard let share else { return isHeld = false }
-        defer { (hand, isHeld) = (share, true) }
-        guard isHeld else {
-            clicks = .night
-            return Clicker.shared.wake()
-        }
-        // As far apart under the finger as those of a night of eight hours.
-        let step: Click? = clicks.move(from: hand * 480, to: share * 480, within: 0...480,
-                                       at: ProcessInfo.processInfo.systemUptime)
-        let each = (page?.metres ?? 0) / (book.words.isImperial ? 1609.344 : 1000)
-        if step == .end {
-            Clicker.shared.play(.end)
-        } else if each > 0, Int(hand * each) != Int(share * each) {
-            Clicker.shared.play(.mark)
-        } else if let step {
-            Clicker.shared.play(step)
-        }
-    }
-
-    private func tap(_ share: Double) {
-        (hand, isHeld) = (share, true)
-        touches += 1
+        finger.hold(share, metres: page?.metres ?? 0, words: book.words)
     }
 
     private var times: String {
@@ -178,13 +182,17 @@ struct ActivityView: View {
     }
 
     private func ring(_ page: ActivityPage, _ layout: ActivityLayout) -> some View {
-        let moment = page.moment(at: hand), angle = layout.angle(hand), window = layout.size * 0.145
+        let moment = page.moment(at: finger.share), angle = layout.angle(finger.share), window = layout.size * 0.145
+        let isHeld = finger.isHeld
         return ZStack {
             ActivityBars(bars: bars, layout: layout)
             if page.hasRoute {
                 RouteMap(id: row.id, route: page.route, dot: isHeld ? moment?.place : page.route.first, size: layout.map,
                          isNear: isHeld && !reducesMotion)
                     .animation(.page, value: isHeld)
+                    .matchedTransitionSource(id: "map", in: zoom) {
+                        $0.clipShape(RoundedRectangle(cornerRadius: layout.map / 2))
+                    }
             } else {
                 HeartInRing(row: row)
             }
@@ -207,14 +215,44 @@ struct ActivityView: View {
         .gesture(Scrub(begins: { start, _ in Self.isOnBars(start, layout) },
                        move: { hold(layout.share($0)) }, end: { hold(nil) }))
         .onTapGesture { place in
-            guard Self.isOnBars(place, layout) else { return }
-            tap(layout.share(place))
+            // The bars are the finger's; what is inside them opens the whole map.
+            if Self.isOnBars(place, layout) {
+                finger.tap(layout.share(place))
+            } else if page.hasRoute {
+                isWhole = true
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Move along the activity").accessibilityValue(moment.map { spoken($0) } ?? "")
-        .accessibilityAdjustableAction { direction in
-            tap(min(max(hand + (direction == .increment ? 0.02 : -0.02), 0), 1))
+        .accessibilityAdjustableAction { finger.step($0 == .increment) }
+        .overlay {
+            if page.hasRoute {
+                // On the lower edge of the round map, to one side: a way mostly starts in the middle of the edge.
+                Button("Whole map", systemImage: "arrow.up.left.and.arrow.down.right") { isWhole = true }
+                    .labelStyle(.iconOnly).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink)
+                    .frame(width: 32, height: 32).glassEffect(.regular.interactive(), in: .circle)
+                    .frame(width: 44, height: 44).contentShape(.circle)
+                    .offset(x: (layout.map / 2 - 20) * 0.71, y: (layout.map / 2 - 20) * 0.71)
+            }
         }
+    }
+
+    /// The saved route it was on: a touch opens its page.
+    private func trailRow(_ trail: TripTrail) -> some View {
+        let walked = trail.isAll ? "All of it" : "\(Int((trail.covered * 100).rounded()))%"
+        return Button { opensTrail = true } label: {
+            HStack(spacing: 14) {
+                LinePicture(places: trail.line.map { MapPlace(latitude: $0.latitude, longitude: $0.longitude) })
+                Text(trail.name).font(.body).foregroundStyle(Color.ink).lineLimit(2)
+                Spacer(minLength: 4)
+                Text(walked).font(.body).foregroundStyle(Color.ink2).monospacedDigit().lineLimit(1).fixedSize()
+                Chevron()
+            }
+            .padding(.leading, 10).padding(.trailing, 16).padding(.vertical, 10)
+            .contentShape(.rect).panel()
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Trail \(trail.name), \(trail.isAll ? "all of it" : walked) walked")
     }
 
     private static func isOnBars(_ place: CGPoint, _ layout: ActivityLayout) -> Bool {

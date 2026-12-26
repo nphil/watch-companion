@@ -63,6 +63,9 @@ public final class SampleWatch: Sendable {
         try add("training 0")
     }
 
+    /// The route the long hike was planned on: the walk leaves it once.
+    public var plannedHike: [(latitude: Double, longitude: Double, elevation: Double)] { world.hike.points }
+
     /// Brings what was still on its way.
     public func finishSync() throws {
         guard state == .syncing else { return }

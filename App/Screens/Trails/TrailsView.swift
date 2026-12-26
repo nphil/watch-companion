@@ -35,8 +35,7 @@ struct TrailsView: View {
                 .presentationDetents([book.trails.isDrawing ? .trailsDraw : .trailsLow, .trailsMiddle, .large], selection: $stop)
                 .presentationBackgroundInteraction(.enabled(upThrough: .trailsMiddle))
                 .presentationDragIndicator(.visible)
-                // Glass alone takes the map's colours, whatever they are, and the words on it lose theirs.
-                .presentationBackground { Color.ground.opacity(0.86).background(.ultraThinMaterial) }
+                .presentationBackground { PanelGround() }
                 // Turned on its side, too: over the whole screen it would hide the cross.
                 .presentationCompactAdaptation(horizontal: .sheet, vertical: .sheet)
                 .interactiveDismissDisabled()
@@ -94,23 +93,6 @@ struct TrailsView: View {
         book.trails.stop()
         (book.trails.visit, book.trails.isDrawing) = (nil, false)
         isPanelShown = false
-    }
-}
-
-/// A round button that floats, or a part of one that holds several.
-struct RoundGlass: ViewModifier {
-    var isAlone = true
-
-    func body(content: Content) -> some View {
-        let button = content.labelStyle(.iconOnly).font(.system(size: 18, weight: .medium)).foregroundStyle(Color.ink)
-            .buttonStyle(RoundStyle())
-        if isAlone { button.glassEffect(.regular.interactive(), in: .circle) } else { button }
-    }
-
-    private struct RoundStyle: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.frame(width: 46, height: 46).contentShape(.circle).opacity(configuration.isPressed ? 0.6 : 1)
-        }
     }
 }
 
