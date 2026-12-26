@@ -17,13 +17,13 @@ struct LookSheet: View {
     var body: some View {
         let choice = Look.shared.choice, theme = Look.shared.theme(scheme)
         VStack(spacing: 14) {
-            Picker("Look", selection: $shelf) {
+            Picker("Look", selection: Binding { shelf } set: { turn(to: $0) }) {
                 ForEach(Shelf.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).padding(.horizontal, 16)
             ScrollViewReader { reader in
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 10) {
+                    HStack(spacing: 10) {
                         if shelf == .clocks {
                             ForEach(ClockFace.allCases) { face in
                                 tile(face.id, face.name, choice.clock == face.id, face, theme) { $0.clock = face.id }
@@ -40,23 +40,32 @@ struct LookSheet: View {
                 }
                 .scrollIndicators(.hidden)
                 .id(shelf)
-                .onAppear { reader.scrollTo(chosen(choice, theme), anchor: .center) }
+                .onAppear { reader.scrollTo(chosen(choice), anchor: .center) }
             }
             .frame(height: 142)
         }
         .padding(.top, 26)
         .frame(maxHeight: .infinity, alignment: .top)
-        .onChange(of: shelf, initial: true) { if shelf != .clocks { Self.fade(to: shelf == .dark ? .dark : .light) } }
-        .onDisappear { Self.fade(to: .unspecified) }
+        .task { if shelf != .clocks { turn(to: shelf) } }
         .sensoryFeedback(.selection, trigger: choice)
         .settles("look", after: .seconds(2))
     }
 
-    /// The whole app goes softly from one look to the other: a canvas cannot do that by itself. Light or dark, it shows
-    /// what is being chosen, whatever the iPhone is set to.
+    /// Light or dark, the app shows what is being chosen, whatever the iPhone is set to. Only a touch may do that, never the
+    /// sheet's coming and going: the change draws the whole app anew, and what follows from being drawn could begin it again.
+    private func turn(to shelf: Shelf) {
+        self.shelf = shelf
+        if shelf != .clocks { Self.fade(to: shelf == .dark ? .dark : .light) }
+    }
+
+    /// The sheet was closed: as the iPhone is set again.
+    static func end() { fade(to: .unspecified) }
+
+    /// The whole app goes softly from one look to the other: a canvas cannot do that by itself.
     private static func fade(to style: UIUserInterfaceStyle? = nil, _ change: () -> Void = {}) {
         for scene in UIApplication.shared.connectedScenes {
-            guard let window = (scene as? UIWindowScene)?.keyWindow else { continue }
+            guard let window = (scene as? UIWindowScene)?.keyWindow, style == nil || window.overrideUserInterfaceStyle != style
+            else { continue }
             let fade = CATransition()
             fade.type = .fade
             fade.duration = 0.3
@@ -66,7 +75,13 @@ struct LookSheet: View {
         change()
     }
 
-    private func chosen(_ choice: Look.Choice, _ theme: Theme) -> String { shelf == .clocks ? choice.clock : theme.id }
+    private func chosen(_ choice: Look.Choice) -> String {
+        switch shelf {
+        case .clocks: choice.clock
+        case .light: choice.light
+        case .dark: choice.dark
+        }
+    }
 
     private func tile(_ id: String, _ name: String, _ isChosen: Bool, _ face: ClockFace, _ theme: Theme,
                       _ change: @escaping (inout Look.Choice) -> Void) -> some View {

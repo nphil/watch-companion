@@ -33,6 +33,7 @@ struct TodayView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground { Color.panel }
         }
+        .onChange(of: book.isChoosingLook) { if !$1 { LookSheet.end() } }
         .task(id: book.edition) { await model.load(book) }
         .task(id: Clock.day(of: model.time.told)) { await model.reachBack(book) }
         .task { await open() }
