@@ -57,9 +57,8 @@ Linux.
     is not known yet. A piece that the watch confirms after more than 2 s leaves a line in the journal: `Slow answer:
     5.7 s, there after 5.5 s, sent again 2x`. Late there and sent again: lost on the way. There at once and confirmed
     late: the watch was busy. `others waiting`: other messages were still on their way when the confirmation came.
-    `WebAnswer.packed` sends the content smaller (`Packer`: Base64 letters in six bits instead of eight, wrapped as zlib
-    or gzip) with its size before packing in field 5. Which wrapper the watch reads is not known yet; whether it asks for
-    packed answers at all is `WebRequest.takesPacked` (field 7).
+    **Never send a packed answer.** The format has a field for it (5, the size before packing) and the watch asks for it
+    (field 7), but on the real watch the app crashed within 2 s of the only one ever sent (zlib, 2026-12-26).
   - The watch's **own requests** (service 2, field 5) come out as `WatchEvent.web` with `Format.raw` when
     `LinkOptions.hasInternet` is on, for the weather and satellite data on `api.gcs.garmin.com` only; its owner's
     contacts, tracking, registrations and logs stay refused. They are passed on as they are, with the watch's own

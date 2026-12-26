@@ -26,11 +26,9 @@ public struct WebRequest: Equatable, Sendable {
     public var format: Format
     /// The most bytes the content of the answer may have, where the watch says so.
     public var maxBytes: Int?
-    /// The watch says that the content of the answer may come packed. Not which way.
-    public var takesPacked: Bool
 
     public init(id: Int, method: Method = .get, address: String, headers: [String: String] = [:], body: [UInt8] = [],
-                format: Format = .text, maxBytes: Int? = nil, takesPacked: Bool = false) {
+                format: Format = .text, maxBytes: Int? = nil) {
         self.id = id
         self.method = method
         self.address = address
@@ -38,22 +36,14 @@ public struct WebRequest: Equatable, Sendable {
         self.body = body
         self.format = format
         self.maxBytes = maxBytes
-        self.takesPacked = takesPacked
     }
 
     public var host: String? { URLComponents(string: address)?.host?.lowercased() }
 }
 
-/// Ways to pack the content of an answer: both wrappers of the same thing, and one that says it needs little memory.
-public enum Packing: String, CaseIterable, Codable, Sendable {
-    case zlib, gzip, smallZlib
-}
-
 public enum WebAnswer: Equatable, Sendable {
     /// Content for an app that asked for `Format.text`.
     case text(String)
-    /// The same, smaller on its way. Only for a request that `takesPacked`, and which way the watch reads is not known.
-    case packed(String, Packing)
     /// What the web said to a request for `Format.raw`, with the headers the watch may care about.
     case content([UInt8], status: Int = 200, headers: [String: String] = [:])
     /// No content, only the web's number for what went wrong, for example 404.

@@ -54,8 +54,6 @@ public final class MapShelf: Sendable {
         var leaving: Set<String> = []
         var watch = Watch()
         /// Optional like everything new here: without it in the file the maps must still be found.
-        /// Under `trial` an older app may have kept one that ended without a word.
-        var packing: PackingTrial?
         /// Newest first.
         var routes: [RouteShelf.Entry]?
         /// Routes, by their content, that are not wanted on the watch any more, but perhaps still there.
@@ -83,9 +81,6 @@ public final class MapShelf: Sendable {
         /// The furthest block asked for since the last plan.
         var reached: [String: Int] = [:]
         var listeners: [UUID: AsyncStream<ShelfEvent>.Continuation] = [:]
-        /// When an answer was packed to see whether the watch can read it.
-        var triedAt: Date?
-        var hasToldWish = false
         var making: Making?
         /// What the watch has not heard yet.
         var failure: (area: Rectangle, error: AreaError)?
@@ -109,15 +104,12 @@ public final class MapShelf: Sendable {
     private let web: any Web
     /// What the maps may take on the watch.
     private let room: Int
-    private let triesPacking: Bool
     let state: Mutex<State>
 
     /// Opens the shelf. A map or route whose file is gone or damaged is left out.
     ///
     /// The watch gives an app 10 MB: 9 for maps, the rest for pieces fetched on the way. `web` is where maps are made from.
-    /// `triesPacking` lets it find out on the real watch whether that reads packed answers (`PackingTrial`): only when its
-    /// owner has said yes.
-    public init(folder: URL, room: Int = 9_000_000, web: (any Web)? = nil, triesPacking: Bool = false) throws {
+    public init(folder: URL, room: Int = 9_000_000, web: (any Web)? = nil) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var state = State()
         if let saved = try? Data(contentsOf: Self.memory(in: folder)),
@@ -129,7 +121,7 @@ public final class MapShelf: Sendable {
         }
         state.memory.maps.removeAll { state.files[$0.id] == nil }
         Self.loadRoutes(&state, in: folder)
-        (self.folder, self.room, self.web, self.triesPacking) = (folder, room, web ?? OpenSources.web, triesPacking)
+        (self.folder, self.room, self.web) = (folder, room, web ?? OpenSources.web)
         self.state = Mutex(state)
         beginRouteWork()
     }
@@ -288,40 +280,11 @@ public final class MapShelf: Sendable {
         case "note":
             guard let text = values["text"], text.count <= 200, text.allSatisfy(Self.isPlain) else { return .status(400) }
             tell(.note(text))
-            return done(with: text, request)
+            bytes = Message.done
         default:
             bytes = nil
         }
         return bytes.map { .text(Data($0).base64EncodedString()) } ?? .status(404)
-    }
-
-    /// The answer to a note. Now and then it is packed, to find out whether the watch can read that.
-    private func done(with note: String, _ request: WebRequest) -> WebAnswer {
-        let plain = WebAnswer.text(Data(Message.done).base64EncodedString())
-        guard triesPacking else { return plain }
-        var news: [String] = [], way: Packing?
-        change { state in
-            if !state.hasToldWish {
-                state.hasToldWish = true
-                news.append("The watch \(request.takesPacked ? "asks for" : "does not ask for") packed answers")
-            }
-            var trial = state.memory.packing ?? PackingTrial()
-            if let word = trial.hear(note) { news.append(word) }
-            // Outland 0.12 says what became of it, also when it crashed. Its word comes within seconds.
-            let isWaiting = trial.isOpen && state.triedAt.map { $0.timeIntervalSinceNow > -120 } ?? false
-            if request.takesPacked, state.memory.watch.app ?? 0 >= 14, !isWaiting {
-                if trial.isOpen { news.append("No word from the watch about the packed answer") }
-                way = trial.begin()
-                if let way {
-                    state.triedAt = Date()
-                    news.append("A packed answer goes to the watch (\(way.rawValue))")
-                }
-            }
-            state.memory.packing = trial
-        }
-        news.forEach { tell(.note($0)) }
-        guard let way else { return plain }
-        return .packed(Data(Message.done + [PackingTrial.number(of: way)]).base64EncodedString(), way)
     }
 
     /// `routes`: nil when the watch says nothing about them, which one of an older Outland does not.

@@ -48,7 +48,7 @@ while let line = readLine() {
         } catch { say("no map: \(error)") }
     default:
         switch shelf.answer(WebRequest(id: 0, address: line)) {
-        case .text(let text), .packed(let text, _): say("200 \(text)")
+        case .text(let text): say("200 \(text)")
         case .status(let status): say("\(status)")
         case .unreachable, .content: say("0")
         }

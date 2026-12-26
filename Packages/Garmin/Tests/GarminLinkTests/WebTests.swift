@@ -64,31 +64,6 @@ struct WebTests {
         #expect(slow.allSatisfy { $0.contains(/^Slow answer: \d+\.\d s, (there after \d+\.\d s|others waiting), sent again [1-9]\d*x$/) })
     }
 
-    @Test(arguments: Packing.allCases)
-    func packsAnAnswer(packing: Packing) throws {
-        let long = String(repeating: "Zm9yIHRoZSB3YXRjaA+/", count: 280)
-        let answer = try #require(fetch(answer: .packed(long, packing)).watch.webAnswers.first)
-        let content = try #require(answer.data(3))
-        #expect(answer.number(1) == 100 && answer.number(2) == 200 && answer.number(6) == 2)
-        #expect(content.count < long.utf8.count * 4 / 5)
-        let unpacked = try #require(Unpacker.unpack(Array(content), as: packing))
-        #expect(answer.number(5) == UInt64(unpacked.count), "the size before packing")
-        #expect(WatchObject(unpacked) == .text(long))
-    }
-
-    @Test func knowsWhetherTheWatchTakesPackedAnswers() {
-        for takesPacked in [false, true] {
-            var wire = Wire(), watch = PretendGarmin(), options = LinkOptions()
-            options.webHosts = ["maps.invalid"]
-            var phone = GarminConversation(phone: .test, options: options)
-            phone.open(packetSize: 147, now: 0)
-            _ = wire.run(&phone, &watch, seconds: 60)
-            watch.fetch(Self.address, takesPacked: takesPacked)
-            let asked = wire.run(&phone, &watch, seconds: 60).compactMap { if case .web(let request) = $0 { request } else { nil } }
-            #expect(asked.map(\.takesPacked) == [takesPacked])
-        }
-    }
-
     @Test func refusesEverythingElseAsBefore() {
         let ours: Set = ["maps.invalid"]
         let others: [(String, Set<String>)] = [

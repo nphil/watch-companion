@@ -126,10 +126,9 @@ public struct PretendGarmin: Sendable {
     }
 
     /// An app on it asks for a page as plain text.
-    package mutating func fetch(_ address: String, headers: [WatchObject.Entry] = [], limit: UInt64 = 60_000,
-                                takesPacked: Bool = false) {
+    package mutating func fetch(_ address: String, headers: [WatchObject.Entry] = [], limit: UInt64 = 60_000) {
         let request = Fields().with(1, address).with(2, 1).with(3, data: WatchObject.dictionary(headers).bytes)
-        ask(Fields().with(2, Fields().with(1, request.with(5, limit).with(7, takesPacked ? 1 : 0).with(8, 2))))
+        ask(Fields().with(2, Fields().with(1, request.with(5, limit).with(7, 1).with(8, 2))))
     }
 
     /// It asks for a page itself, as it does for the weather.
