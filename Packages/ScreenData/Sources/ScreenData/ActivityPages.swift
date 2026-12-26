@@ -182,7 +182,9 @@ extension Pages {
             page.route = kept.map { Place(latitude: track.latitude(at: $0)!, longitude: track.longitude(at: $0)!) }
         }
 
-        let line = TrackLine(track, pauses: recording.pauses, byDistance: isRoute)
+        // A way whose points say no distance runs by time.
+        let byDistance = isRoute && (0..<track.count).contains { (track.distance(at: $0) ?? 0) > 0 }
+        let line = TrackLine(track, pauses: recording.pauses, byDistance: byDistance)
         let hasWay = row.distance != nil
         if hasWay && row.doing != .swimming { page.splits = Split.along(line, track: track, unit: unit) }
         page.laps = Split.laps(recording.laps, hasWay: hasWay && row.doing != .swimming)
@@ -212,7 +214,7 @@ extension Pages {
 
         // Moments evenly along the distance or the time, found by walking through the points once.
         func along(_ i: Int) -> Double? {
-            isRoute ? track.distance(at: i) : track.time(at: i).timeIntervalSince(track.time(at: 0))
+            byDistance ? track.distance(at: i) : track.time(at: i).timeIntervalSince(track.time(at: 0))
         }
         let known = (0..<track.count).filter { along($0) != nil }
         guard known.count > 1, let whole = along(known.last!), whole > 0 else { return page }
@@ -232,7 +234,7 @@ extension Pages {
             let utc = track.time(at: i).timeIntervalSince1970
             page.moments.append(ActivityPage.Moment(
                 minute: utc / 60 + Double(offsets.offset(at: Int(utc))) / 60, heart: heart,
-                distance: isRoute ? want : distance, elevation: elevation, place: isRoute ? place : nil))
+                distance: byDistance ? want : distance, elevation: elevation, place: isRoute ? place : nil))
         }
         // What came before the first reading of a kind is that first reading.
         if let first = page.moments.first(where: { $0.heart != nil })?.heart {
