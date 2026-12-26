@@ -218,7 +218,7 @@ public struct GarminConversation: WatchConversation {
 
     // MARK: Requests
 
-    public mutating func askBattery() {
+    private mutating func askBattery() {
         ask(Fields().with(8, Fields().with(2, Fields())))
     }
 
@@ -237,6 +237,7 @@ public struct GarminConversation: WatchConversation {
         guard stage == .ready, sync == nil else { return }
         guard !isCarryingFiles else { return nextSync = (marksSynced, wish) }
         nextSync = nil
+        askBattery()  // the watch does not say when it slowly runs down, and a link holds for days
         sync = FileSync(resuming: cutOff, marksSynced: marksSynced) {
             $0.kind.isData || $0.kind.isFault ? wish($0.piece) : .ignore
         }

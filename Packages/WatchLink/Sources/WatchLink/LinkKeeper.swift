@@ -94,10 +94,6 @@ public struct LinkKeeper: Sendable {
         if phase == .connecting { connect() }  // nothing to drop, so nothing would report a loss
     }
 
-    public mutating func askBattery() {
-        conversation?.askBattery()
-    }
-
     /// False when no watch is there to ring. See `WatchConversation.findWatch`.
     public mutating func findWatch(seconds: Int) -> Bool {
         guard phase == .ready else { return false }

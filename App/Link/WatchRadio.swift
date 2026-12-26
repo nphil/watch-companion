@@ -195,13 +195,6 @@ final class WatchRadio: NSObject, @unchecked Sendable {
         queue.async { [self] in hurry() }
     }
 
-    func readBattery() {
-        queue.async { [self] in
-            keeper.askBattery()
-            work()
-        }
-    }
-
     /// Makes the watch ring or vibrate. False when none answered that it does.
     func findWatch(seconds: Int) async -> Bool {
         await wait(for: finding, seconds: 10) { $0.findWatch(seconds: seconds) } ?? false

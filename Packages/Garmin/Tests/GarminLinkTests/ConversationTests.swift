@@ -78,6 +78,14 @@ struct ConversationTests {
         #expect(events.last == .battery(Battery(percent: 41)))
     }
 
+    @Test func everySyncReadsTheBattery() {
+        let (events, _, _) = meet { phone, watch in
+            watch.profile.batteryPercent = 82  // it says nothing about it
+            phone.startSync(marksSynced: false, wish: { _ in .ignore }, now: 60)
+        }
+        #expect(events.contains(.battery(Battery(percent: 82))))
+    }
+
     @Test func makesTheWatchRingAndStops() {
         let (events, watch, _) = meet { phone, _ in phone.findWatch(seconds: 20) }
         #expect(events.last == .find(.ringing))

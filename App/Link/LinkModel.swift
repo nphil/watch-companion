@@ -200,7 +200,6 @@ final class LinkModel {
         Glances.shared.clear()
     }
 
-    func readBattery() { radio.readBattery() }
     func reconnect() { radio.restart() }
     /// The app is in front again: asks for the watch, should no request be open, and goes on with what was cut off.
     func wake() {
@@ -418,6 +417,7 @@ final class LinkModel {
             workouts.meet(serial: watch.serial)
         case .event(.battery(let battery)):
             self.battery = battery.percent
+            journal.note("Battery: \(battery.percent) %")
             trial.batteryWasRead()
             Glances.shared.heard(battery: battery.percent)
         case .event(.trace(let line, let live)):

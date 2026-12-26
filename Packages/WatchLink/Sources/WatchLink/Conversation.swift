@@ -41,7 +41,6 @@ public protocol WatchConversation: Sendable {
     var deadline: Double? { get }
     mutating func takeEvents() -> [WatchEvent]
 
-    mutating func askBattery()
     /// Makes the watch ring or vibrate for at most `seconds`. Only after `ready`; `WatchEvent.find` says what
     /// the watch answered.
     mutating func findWatch(seconds: Int)
@@ -49,6 +48,7 @@ public protocol WatchConversation: Sendable {
     /// Fetches the wanted pieces, one after the other. `marksSynced`: the watch hears which of those that pile up are
     /// stored, so that it makes room for new ones. The maker's own app does not get them any more.
     /// Does nothing before `ready` or while a sync is running; an app on its way to the watch goes first.
+    /// Every sync reads the battery too.
     mutating func startSync(marksSynced: Bool, wish: @escaping @Sendable (WatchPiece) -> PieceWish, now: Double)
     var isSyncing: Bool { get }
     /// Answers `SyncEvent.received`: the piece is safely on disk, or could not be kept.
